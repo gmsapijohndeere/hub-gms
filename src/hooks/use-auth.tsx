@@ -41,6 +41,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Defer DB call out of the auth callback.
       setTimeout(() => {
         void getUserRole(u.id).then((role) => {
+          if (!role) {
+            // E-mail sem papel cadastrado no HUB: não entra.
+            void sb.auth.signOut();
+            setUser(null);
+            setStatus("signedOut");
+            return;
+          }
           setUser({ id: u.id, email: u.email ?? "", role, demo: false });
           setStatus("signedIn");
         });
