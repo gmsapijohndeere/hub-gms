@@ -1,0 +1,37 @@
+import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { AppHeader } from "@/components/layout/app-header";
+import { useAuth } from "@/hooks/use-auth";
+
+// Session lives in browser storage, so the protected area renders client-side only.
+export const Route = createFileRoute("/_app")({
+  ssr: false,
+  component: AppLayout,
+});
+
+function AppLayout() {
+  const { status } = useAuth();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (status === "signedOut") void navigate({ to: "/login" });
+  }, [status, navigate]);
+
+  if (status !== "signedIn") {
+    return <div className="grid min-h-screen place-items-center text-muted-foreground">Carregando…</div>;
+  }
+  return (
+    <SidebarProvider>
+      <div className="flex min-h-screen w-full">
+        <AppSidebar />
+        <SidebarInset className="bg-background">
+          <AppHeader />
+          <main className="flex-1 p-4 md:p-8">
+            <Outlet />
+          </main>
+        </SidebarInset>
+      </div>
+    </SidebarProvider>
+  );
+}

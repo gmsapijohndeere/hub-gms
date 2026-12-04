@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- All data access goes through src/lib/api.ts (query options in src/lib/queries.ts); screens never call Supabase directly — keeps wiring to the external DB in one place.
+- Data lives in an external Supabase project (schema `hub`), configured via VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY; do not enable Lovable Cloud — user's explicit choice.
+- api.ts serves mock data (src/lib/mock-data.ts) while Supabase is unconfigured or demo mode is on — app usable before DB connection.
+- Protected area is the pathless `_app` layout with ssr:false — session lives in browser storage.
