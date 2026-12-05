@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/layout/page-header";
 import { MockNotice } from "@/components/layout/mock-notice";
 import { TalhoesTab } from "@/components/cadastros/talhoes-tab";
+import { MaquinasTab } from "@/components/cadastros/maquinas-tab";
 import { SimpleListTab } from "@/components/cadastros/simple-list-tab";
 import { culturasQuery, fazendasQuery, produtosQuery, talhoesQuery, variedadesQuery } from "@/lib/queries";
 
@@ -57,6 +58,7 @@ function CadastrosPage() {
           <TabsTrigger value="culturas">Culturas</TabsTrigger>
           <TabsTrigger value="variedades">Variedades</TabsTrigger>
           <TabsTrigger value="produtos">Produtos</TabsTrigger>
+          <TabsTrigger value="maquinas">Máquinas</TabsTrigger>
         </TabsList>
         <TabsContent value="talhoes">
           <TalhoesTab fazenda={search.fazenda ?? ""} q={search.q ?? ""} onChange={set} />
@@ -72,6 +74,9 @@ function CadastrosPage() {
         </TabsContent>
         <TabsContent value="produtos">
           <SimpleListTab columns={["Produto", "Unidade"]} rows={produtos.map((p) => ({ id: p.id, cells: [p.nome, p.unidade] }))} />
+        </TabsContent>
+        <TabsContent value="maquinas">
+          <MaquinasTab />
         </TabsContent>
       </Tabs>
     </div>
