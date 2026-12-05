@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { ExportarPdf } from "@/components/export-pdf";
 import { encerrarPlanejamento, listAndamento, listForaPlano, type Situacao } from "@/lib/andamento";
 
 export const Route = createFileRoute("/_app/andamento")({
@@ -32,6 +33,7 @@ function Andamento() {
   const [fazenda, setFazenda] = useState("");
   const [cultura, setCultura] = useState("");
   const [situacao, setSituacao] = useState("");
+  const areaRef = useRef<HTMLDivElement>(null);
 
   const a = useQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra) });
   const fp = useQuery({ queryKey: ["fora-plano", safra], queryFn: () => listForaPlano(safra) });
@@ -54,18 +56,28 @@ function Andamento() {
     return { meta, real, sobre, restante: Math.max(meta - real, 0), pct: meta > 0 ? (100 * real) / meta : null, cont };
   }, [f]);
 
+  const aplicarEscopo = (e: string) => {
+    const ant = { fazenda, cultura, situacao };
+    setFazenda(e.startsWith("f:") ? e.slice(2) : ""); setCultura(""); setSituacao("");
+    return () => { setFazenda(ant.fazenda); setCultura(ant.cultura); setSituacao(ant.situacao); };
+  };
+  const descAtual = [fazenda && `Fazenda ${fazenda}`, cultura && (CULT[cultura] ?? cultura), situacao && SIT[situacao as Situacao]?.nome, aba === "fora" ? "Fora do planejamento" : "Planejado × realizado"].filter(Boolean).join(" · ");
   const fora = (fp.data ?? []).filter((d) => !fazenda || d.fazenda === fazenda);
 
   return (
-    <div className="space-y-6 p-6">
+    <div ref={areaRef} className="space-y-6 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="text-2xl font-bold">Andamento da Atividade · Safra {safra}</h1>
         <p className="text-sm text-muted-foreground">
           Planejado × realizado (dados John Deere). Um talhão conclui quando a área trabalhada atinge 98% da área real; o excedente é sobreposição.
         </p>
       </div>
+        <ExportarPdf titulo="Andamento da Atividade" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
+          opcoes={fazendas.map((x) => ({ value: `f:${x}`, label: `Fazenda ${x}` }))} />
+      </div>
 
-      <div className="flex flex-wrap gap-3 text-sm">
+      <div className="no-print flex flex-wrap gap-3 text-sm">
         <select value={fazenda} onChange={(e) => setFazenda(e.target.value)} className="rounded border px-2 py-1">
           <option value="">Todas as fazendas</option>
           {fazendas.map((t) => <option key={t}>{t}</option>)}

@@ -1,17 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/page-header";
 import { MockNotice } from "@/components/layout/mock-notice";
 import { Field, SelectField } from "@/components/planejamento/field";
+import { PlanejamentosLista } from "@/components/planejamento/planejamentos-lista";
 import { TalhaoPicker } from "@/components/planejamento/talhao-picker";
 import { savePlanejamento } from "@/lib/api";
 import { validatePlanejamento } from "@/lib/planejamento";
 import { culturasQuery, fazendasQuery, produtosQuery, safrasQuery, talhoesQuery, variedadesQuery } from "@/lib/queries";
-import type { Operacao, PlanejamentoInput } from "@/lib/types";
+import type { FormaAplicacao, Operacao, PlanejamentoInput } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/planejamento")({
   head: () => ({
@@ -50,8 +52,8 @@ function PlanejamentoPage() {
   const [talhaoIds, setTalhaoIds] = useState<string[]>([]);
   const [insumoId, setInsumoId] = useState("");
   const [quantidade, setQuantidade] = useState("");
-  const [dataInicio, setDataInicio] = useState("");
-  const [dataFim, setDataFim] = useState("");
+  const [forma, setForma] = useState<FormaAplicacao | "">("");
+  const qc = useQueryClient();
 
   // Changing a filter resets everything below it in the cascade.
   const pick = (key: keyof typeof empty, value: string) => {
@@ -62,6 +64,7 @@ function PlanejamentoPage() {
     setF(next);
     if (key === "safraId" || key === "fazendaId") setTalhaoIds([]);
     setInsumoId("");
+    setForma("");
   };
 
   const ready = Boolean(f.safraId && f.fazendaId && f.operacao && f.culturaId);
@@ -69,11 +72,15 @@ function PlanejamentoPage() {
   const talhoesFazenda = talhoes.filter((t) => t.ativo && t.fazendaId === f.fazendaId);
   const insumos = plantio
     ? variedades.filter((v) => v.culturaId === f.culturaId).map((v) => ({ value: v.id, label: v.nome }))
-    : produtos.map((p) => ({ value: p.id, label: `${p.nome} (${p.unidade})` }));
+    : produtos.filter((p) => p.unidade === forma).map((p) => ({ value: p.id, label: p.nome }));
 
   const mutation = useMutation({
     mutationFn: savePlanejamento,
-    onSuccess: () => toast.success("Planejamento salvo."),
+    onSuccess: () => {
+      toast.success("Planejamento salvo.");
+      void qc.invalidateQueries({ queryKey: ["planejamentos"] });
+      void qc.invalidateQueries({ queryKey: ["andamento"] });
+    },
     onError: () => toast.error("Não foi possível salvar o planejamento."),
   });
 
@@ -81,7 +88,8 @@ function PlanejamentoPage() {
     if (!f.operacao) return;
     const input: PlanejamentoInput = {
       safraId: f.safraId, fazendaId: f.fazendaId, operacao: f.operacao, culturaId: f.culturaId,
-      talhaoIds, insumoId, quantidade: Number(quantidade), dataInicio, dataFim,
+      talhaoIds, insumoId, quantidade: Number(quantidade.replace(",", ".")),
+      forma: plantio ? undefined : (forma || undefined),
     };
     const errors = validatePlanejamento(input);
     if (errors.length) {
@@ -95,6 +103,9 @@ function PlanejamentoPage() {
     <div className="max-w-5xl">
       <PageHeader title="Planejamento" description="Defina safra, fazenda, operação e cultura para planejar os talhões." />
       <MockNotice />
+      <Tabs defaultValue="novo">
+      <TabsList className="mb-4"><TabsTrigger value="novo">Novo planejamento</TabsTrigger><TabsTrigger value="criados">Planejamentos criados</TabsTrigger></TabsList>
+      <TabsContent value="novo">
       <section className="mb-6 grid gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <SelectField label="Safra" value={f.safraId} onChange={(v) => pick("safraId", v)}
           options={safras.map((s) => ({ value: s.id, label: s.nome }))} />
@@ -117,16 +128,20 @@ function PlanejamentoPage() {
             <TalhaoPicker talhoes={talhoesFazenda} selected={talhaoIds} onChange={setTalhaoIds} />
           </section>
           <section className="grid gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
-            <SelectField label={plantio ? "Variedade" : "Produto"} value={insumoId} onChange={setInsumoId} options={insumos} />
-            <Field label={plantio ? "População (plantas/ha)" : "Dose (por ha)"} htmlFor="quantidade">
+            {!plantio && (
+              <SelectField label="Aplicação" value={forma} onChange={(v) => { setForma(v as FormaAplicacao); setInsumoId(""); }}
+                options={[{ value: "LIQUIDO", label: "Líquido (L/ha)" }, { value: "SOLIDO", label: "Sólido (kg/ha)" }]} />
+            )}
+            <SelectField label={plantio ? "Variedade" : "Produto"} value={insumoId} onChange={setInsumoId} options={insumos}
+              disabled={!plantio && !forma} placeholder={!plantio && !forma ? "Escolha líquido ou sólido" : "Selecione"} />
+            <Field label={plantio ? "População (plantas/ha)" : `Dose (${forma === "LIQUIDO" ? "L/ha" : forma === "SOLIDO" ? "kg/ha" : "por ha"})`} htmlFor="quantidade">
               <Input id="quantidade" type="number" min="0" step="any" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
             </Field>
-            <Field label="Início da janela" htmlFor="inicio">
-              <Input id="inicio" type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />
-            </Field>
-            <Field label="Fim da janela" htmlFor="fim">
-              <Input id="fim" type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} />
-            </Field>
+            {!plantio && forma && insumos.length === 0 && (
+              <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">
+                Nenhum produto {forma === "LIQUIDO" ? "líquido" : "sólido"} cadastrado. Cadastre em Cadastros › Produtos.
+              </p>
+            )}
           </section>
           <div className="flex justify-end">
             <Button size="lg" onClick={onSave} disabled={mutation.isPending}>
@@ -135,6 +150,11 @@ function PlanejamentoPage() {
           </div>
         </div>
       )}
+      </TabsContent>
+      <TabsContent value="criados">
+        <PlanejamentosLista safras={safras} variedades={variedades} produtos={produtos} />
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }

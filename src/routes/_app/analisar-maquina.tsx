@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
 import { listMaquinaDia } from "@/lib/maquina";
+import { ExportarPdf } from "@/components/export-pdf";
+import { RelatorioMaquinas } from "@/components/relatorios/relatorio-maquinas";
 
 export const Route = createFileRoute("/_app/analisar-maquina")({
   component: AnalisarMaquina,
@@ -19,12 +21,23 @@ function AnalisarMaquina() {
   const [fim, setFim] = useState(hoje);
   const [tipo, setTipo] = useState("");
   const [fazenda, setFazenda] = useState("");
+  const [maquina, setMaquina] = useState("");
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [aba, setAba] = useState<"analise" | "relatorio">("analise");
 
   const q = useQuery({ queryKey: ["maquina-dia", ini, fim], queryFn: () => listMaquinaDia(ini, fim) });
   const dados = q.data ?? [];
   const tipos = useMemo(() => [...new Set(dados.map((d) => d.tipo))].sort(), [dados]);
   const fazendas = useMemo(() => [...new Set(dados.map((d) => d.fazenda).filter(Boolean))].sort(), [dados]);
-  const filtrado = dados.filter((d) => (!tipo || d.tipo === tipo) && (!fazenda || d.fazenda === fazenda));
+  const maquinas = useMemo(() => [...new Set(dados.map((d) => d.maquina).filter(Boolean))].sort(), [dados]);
+  const filtrado = dados.filter((d) => (!tipo || d.tipo === tipo) && (!fazenda || d.fazenda === fazenda) && (!maquina || d.maquina === maquina));
+  const aplicarEscopo = (e: string) => {
+    const ant = { tipo, fazenda, maquina };
+    setTipo(""); setFazenda(e.startsWith("f:") ? e.slice(2) : ""); setMaquina(e.startsWith("m:") ? e.slice(2) : "");
+    return () => { setTipo(ant.tipo); setFazenda(ant.fazenda); setMaquina(ant.maquina); };
+  };
+  const dmy = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
+  const descAtual = [fazenda && `Fazenda ${fazenda}`, maquina && `Máquina ${maquina}`, tipo, `${dmy(ini)} a ${dmy(fim)}`].filter(Boolean).join(" · ");
 
   const resumo = useMemo(() => {
     const s = { ha: 0, hDentro: 0, litros: 0 };
@@ -46,14 +59,32 @@ function AnalisarMaquina() {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, v]) => v);
   }, [filtrado]);
 
+  if (aba === "relatorio") {
+    return (
+      <div className="space-y-4 p-6">
+        <button onClick={() => setAba("analise")} className="rounded border px-3 py-1 text-sm">← Voltar para a análise</button>
+        <RelatorioMaquinas />
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold">Analisar Máquina</h1>
-        <p className="text-sm text-muted-foreground">Dados John Deere · horas, área e combustível por máquina/dia</p>
+    <div ref={areaRef} className="space-y-6 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Analisar Máquina</h1>
+          <p className="text-sm text-muted-foreground">Dados John Deere · horas, área e combustível por máquina/dia</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <ExportarPdf titulo="Analisar Máquina" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
+          opcoes={[...fazendas.map((x) => ({ value: `f:${x}`, label: `Fazenda ${x}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
+        <button onClick={() => setAba("relatorio")} className="rounded px-3 py-2 text-sm no-print" style={{ background: "#3E5923", color: "#F1F0E7" }}>
+          Relatório semanal (impressão)
+        </button>
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 text-sm">
+      <div className="no-print flex flex-wrap gap-3 text-sm">
         <label>De <input type="date" value={ini} onChange={(e) => setIni(e.target.value)} className="ml-1 rounded border px-2 py-1" /></label>
         <label>Até <input type="date" value={fim} onChange={(e) => setFim(e.target.value)} className="ml-1 rounded border px-2 py-1" /></label>
         <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="rounded border px-2 py-1">
@@ -63,6 +94,10 @@ function AnalisarMaquina() {
         <select value={fazenda} onChange={(e) => setFazenda(e.target.value)} className="rounded border px-2 py-1">
           <option value="">Todas as fazendas</option>
           {fazendas.map((t) => <option key={t}>{t}</option>)}
+        </select>
+        <select value={maquina} onChange={(e) => setMaquina(e.target.value)} className="rounded border px-2 py-1">
+          <option value="">Todas as máquinas</option>
+          {maquinas.map((t) => <option key={t}>{t}</option>)}
         </select>
       </div>
 

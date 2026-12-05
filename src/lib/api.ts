@@ -113,8 +113,7 @@ export async function savePlanejamento(input: PlanejamentoInput): Promise<{ ok: 
     variedade_id: plantio ? input.insumoId : null,
     produto_id: plantio ? null : input.insumoId,
     populacao_alvo: plantio ? input.quantidade : null,
-    janela_ini: input.dataInicio,
-    janela_fim: input.dataFim,
+    forma_aplicacao: plantio ? null : input.forma ?? null,
     talhoes: input.talhaoIds.map((id) => ({ field_id: id, area_prevista_ha: areaDe.get(id) ?? null })),
     parcelas: plantio ? [] : [{ ordem: 1, dose_kg_ha: input.quantidade, referencia: "PRE_PLANTIO", dias: 0 }],
   };

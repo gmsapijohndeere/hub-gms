@@ -45,6 +45,7 @@ export interface Safra {
 }
 
 export type Operacao = "plantio" | "aplicacao";
+export type FormaAplicacao = "SOLIDO" | "LIQUIDO";
 
 export interface PlanejamentoInput {
   safraId: string;
@@ -56,6 +57,6 @@ export interface PlanejamentoInput {
   insumoId: string;
   /** População (plantas/ha) or dose (por ha). */
   quantidade: number;
-  dataInicio: string;
-  dataFim: string;
+  /** Aplicação: sólido (kg/ha) ou líquido (L/ha). */
+  forma?: FormaAplicacao;
 }

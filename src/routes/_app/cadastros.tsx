@@ -1,11 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/layout/page-header";
 import { MockNotice } from "@/components/layout/mock-notice";
 import { TalhoesTab } from "@/components/cadastros/talhoes-tab";
+import { CulturasTab } from "@/components/cadastros/culturas-tab";
+import { NovoTalhao } from "@/components/cadastros/novo-talhao";
+import { ProdutosTab } from "@/components/cadastros/produtos-tab";
+import { VariedadesTab } from "@/components/cadastros/variedades-tab";
+import { DieselTab } from "@/components/cadastros/diesel-tab";
 import { MaquinasTab } from "@/components/cadastros/maquinas-tab";
-import { SimpleListTab } from "@/components/cadastros/simple-list-tab";
 import { culturasQuery, fazendasQuery, produtosQuery, talhoesQuery, variedadesQuery } from "@/lib/queries";
 
 interface Search { tab?: string; fazenda?: string; q?: string }
@@ -42,10 +45,6 @@ export const Route = createFileRoute("/_app/cadastros")({
 function CadastrosPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data: culturas } = useSuspenseQuery(culturasQuery);
-  const { data: variedades } = useSuspenseQuery(variedadesQuery);
-  const { data: produtos } = useSuspenseQuery(produtosQuery);
-  const culturaNome = new Map(culturas.map((c) => [c.id, c.nome]));
   const set = (next: Search) => void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true });
 
   return (
@@ -59,24 +58,26 @@ function CadastrosPage() {
           <TabsTrigger value="variedades">Variedades</TabsTrigger>
           <TabsTrigger value="produtos">Produtos</TabsTrigger>
           <TabsTrigger value="maquinas">Máquinas</TabsTrigger>
+          <TabsTrigger value="diesel">Diesel</TabsTrigger>
         </TabsList>
         <TabsContent value="talhoes">
+          <NovoTalhao />
           <TalhoesTab fazenda={search.fazenda ?? ""} q={search.q ?? ""} onChange={set} />
         </TabsContent>
         <TabsContent value="culturas">
-          <SimpleListTab columns={["Cultura"]} rows={culturas.map((c) => ({ id: c.id, cells: [c.nome] }))} />
+          <CulturasTab />
         </TabsContent>
         <TabsContent value="variedades">
-          <SimpleListTab
-            columns={["Variedade", "Cultura"]}
-            rows={variedades.map((v) => ({ id: v.id, cells: [v.nome, culturaNome.get(v.culturaId) ?? "—"] }))}
-          />
+          <VariedadesTab />
         </TabsContent>
         <TabsContent value="produtos">
-          <SimpleListTab columns={["Produto", "Unidade"]} rows={produtos.map((p) => ({ id: p.id, cells: [p.nome, p.unidade] }))} />
+          <ProdutosTab />
         </TabsContent>
         <TabsContent value="maquinas">
           <MaquinasTab />
+        </TabsContent>
+        <TabsContent value="diesel">
+          <DieselTab />
         </TabsContent>
       </Tabs>
     </div>

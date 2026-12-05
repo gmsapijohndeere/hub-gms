@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { listTrabalhoDia } from "@/lib/trabalho";
+import { ExportarPdf } from "@/components/export-pdf";
 
 export const Route = createFileRoute("/_app/analisar-trabalho")({
   component: AnalisarTrabalho,
@@ -32,13 +33,22 @@ function AnalisarTrabalho() {
   const [fim, setFim] = useState(format(new Date(), "yyyy-MM-dd"));
   const [fazenda, setFazenda] = useState("");
   const [atividade, setAtividade] = useState("");
+  const [maquina, setMaquina] = useState("");
+  const areaRef = useRef<HTMLDivElement>(null);
   const [visao, setVisao] = useState<"detalhe" | "talhao">("detalhe");
 
   const q = useQuery({ queryKey: ["trabalho-dia", ini, fim], queryFn: () => listTrabalhoDia(ini, fim) });
   const dados = q.data ?? [];
   const fazendas = useMemo(() => [...new Set(dados.map((d) => d.fazenda).filter(Boolean))].sort(), [dados]);
   const atividades = useMemo(() => [...new Set(dados.map((d) => d.atividade))].sort(), [dados]);
-  const f = dados.filter((d) => (!fazenda || d.fazenda === fazenda) && (!atividade || d.atividade === atividade));
+  const maquinas = useMemo(() => [...new Set(dados.map((d) => d.maquina).filter(Boolean))].sort(), [dados]);
+  const f = dados.filter((d) => (!fazenda || d.fazenda === fazenda) && (!atividade || d.atividade === atividade) && (!maquina || d.maquina === maquina));
+  const aplicarEscopo = (e: string) => {
+    const ant = { fazenda, atividade, maquina };
+    setFazenda(e.startsWith("f:") ? e.slice(2) : ""); setAtividade(""); setMaquina(e.startsWith("m:") ? e.slice(2) : "");
+    return () => { setFazenda(ant.fazenda); setAtividade(ant.atividade); setMaquina(ant.maquina); };
+  };
+  const descAtual = [fazenda && `Fazenda ${fazenda}`, maquina && `Máquina ${maquina}`, atividade && (NOME[atividade] ?? atividade), `${dm(ini)} a ${dm(fim)}`].filter(Boolean).join(" · ");
 
   const kpi = useMemo(() => {
     const talhoes = new Set(f.map((d) => d.fazenda + d.talhao));
@@ -55,7 +65,7 @@ function AnalisarTrabalho() {
       x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha;
       m.set(d.dia, x);
     });
-    return [...m.values()].sort((a, b) => String(a["_k"]).localeCompare(String(b["_k"])));
+    return [...m.values()].sort((a, b) => String(a._k).localeCompare(String(b._k)));
   }, [f]);
 
   const porTalhao = useMemo(() => {
@@ -72,18 +82,26 @@ function AnalisarTrabalho() {
   const usadas = atividades.filter((a) => porDia.some((r) => r[a] != null));
 
   return (
-    <div className="space-y-6 p-6">
+    <div ref={areaRef} className="space-y-6 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="text-2xl font-bold">Analisar Trabalho</h1>
         <p className="text-sm text-muted-foreground">Dados John Deere · operações por talhão, máquina e operador</p>
       </div>
+        <ExportarPdf titulo="Analisar Trabalho" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
+          opcoes={[...fazendas.map((x) => ({ value: `f:${x}`, label: `Fazenda ${x}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
+      </div>
 
-      <div className="flex flex-wrap gap-3 text-sm">
+      <div className="no-print flex flex-wrap gap-3 text-sm">
         <label>De <input type="date" value={ini} onChange={(e) => setIni(e.target.value)} className="ml-1 rounded border px-2 py-1" /></label>
         <label>Até <input type="date" value={fim} onChange={(e) => setFim(e.target.value)} className="ml-1 rounded border px-2 py-1" /></label>
         <select value={fazenda} onChange={(e) => setFazenda(e.target.value)} className="rounded border px-2 py-1">
           <option value="">Todas as fazendas</option>
           {fazendas.map((t) => <option key={t}>{t}</option>)}
+        </select>
+        <select value={maquina} onChange={(e) => setMaquina(e.target.value)} className="rounded border px-2 py-1">
+          <option value="">Todas as máquinas</option>
+          {maquinas.map((t) => <option key={t}>{t}</option>)}
         </select>
         <select value={atividade} onChange={(e) => setAtividade(e.target.value)} className="rounded border px-2 py-1">
           <option value="">Todas as atividades</option>
