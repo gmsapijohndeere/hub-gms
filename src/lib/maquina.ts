@@ -24,15 +24,9 @@ const n = (v: unknown): number | null => (v == null ? null : Number(v));
 export async function listMaquinaDia(ini: string, fim: string): Promise<MaquinaDia[]> {
   const sb = getSupabase();
   if (!sb) throw new Error("não conectado");
-  const { data, error } = await sb
-    .from("app_maquina_dia")
-    .select("*")
-    .gte("dia", ini)
-    .lte("dia", fim)
-    .order("dia", { ascending: false })
-    .limit(5000);
+  const { data, error } = await sb.rpc("app_maquina_dia_rpc", { p_ini: ini, p_fim: fim });
   if (error) throw new Error(error.message);
-  return (data ?? []).map((r: Record<string, unknown>) => ({
+  return ((data ?? []) as Record<string, unknown>[]).sort((a, b) => String(b.dia).localeCompare(String(a.dia))).map((r) => ({
     dia: String(r.dia),
     serial: String(r.serial ?? ""),
     maquina: String(r.maquina ?? r.serial ?? ""),
