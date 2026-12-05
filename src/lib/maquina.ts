@@ -45,3 +45,34 @@ export async function listMaquinaDia(ini: string, fim: string): Promise<MaquinaD
     parcial: Boolean(r.total_parcial),
   }));
 }
+
+export type Maquina = {
+  serial: string;
+  nome: string;
+  tipo: string;
+  modelo: string;
+  arquivada: boolean;
+  fazenda: string;
+};
+
+export async function listMaquinas(): Promise<Maquina[]> {
+  const sb = getSupabase();
+  if (!sb) throw new Error("não conectado");
+  const { data, error } = await sb.from("app_maquinas").select("*").limit(2000);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    serial: String(r.serial),
+    nome: String(r.nome ?? r.serial),
+    tipo: String(r.tipo ?? ""),
+    modelo: String(r.modelo ?? ""),
+    arquivada: Boolean(r.arquivada),
+    fazenda: String(r.fazenda_codigo ?? ""),
+  }));
+}
+
+export async function definirMaquinaFazenda(serial: string, fazenda: string): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) throw new Error("não conectado");
+  const { error } = await sb.rpc("app_definir_maquina_fazenda", { p_serial: serial, p_fazenda: fazenda });
+  if (error) throw new Error(error.message);
+}
