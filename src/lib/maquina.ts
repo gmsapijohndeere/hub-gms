@@ -26,24 +26,26 @@ export async function listMaquinaDia(ini: string, fim: string): Promise<MaquinaD
   if (!sb) throw new Error("não conectado");
   const { data, error } = await sb.rpc("app_maquina_dia_rpc", { p_ini: ini, p_fim: fim });
   if (error) throw new Error(error.message);
-  return ((data ?? []) as Record<string, unknown>[]).sort((a, b) => String(b.dia).localeCompare(String(a.dia))).map((r) => ({
-    dia: String(r.dia),
-    serial: String(r.serial ?? ""),
-    maquina: String(r.maquina ?? r.serial ?? ""),
-    tipo: String(r.tipo_maquina ?? ""),
-    fazenda: String(r.fazenda ?? ""),
-    atividades: String(r.atividades ?? ""),
-    haDentro: n(r.ha_dentro) ?? 0,
-    litrosDentro: n(r.litros_dentro) ?? 0,
-    litrosTotal: n(r.litros_total),
-    horasDentro: n(r.horas_dentro) ?? 0,
-    horasTotal: n(r.horas_total),
-    horasFora: n(r.horas_fora),
-    horasOciosas: n(r.horas_ociosas),
-    lPorHa: n(r.l_por_ha_dentro),
-    lPorHora: n(r.l_por_hora_dentro),
-    parcial: Boolean(r.total_parcial),
-  }));
+  return ((data ?? []) as Record<string, unknown>[])
+    .sort((a, b) => String(b["dia"]).localeCompare(String(a["dia"])))
+    .map((r) => ({
+      dia: String(r["dia"]),
+      serial: String(r["serial"] ?? ""),
+      maquina: String(r["maquina"] ?? r["serial"] ?? ""),
+      tipo: String(r["tipo_maquina"] ?? ""),
+      fazenda: String(r["fazenda"] ?? ""),
+      atividades: String(r["atividades"] ?? ""),
+      haDentro: n(r["ha_dentro"]) ?? 0,
+      litrosDentro: n(r["litros_dentro"]) ?? 0,
+      litrosTotal: n(r["litros_total"]),
+      horasDentro: n(r["horas_dentro"]) ?? 0,
+      horasTotal: n(r["horas_total"]),
+      horasFora: n(r["horas_fora"]),
+      horasOciosas: n(r["horas_ociosas"]),
+      lPorHa: n(r["l_por_ha_dentro"]),
+      lPorHora: n(r["l_por_hora_dentro"]),
+      parcial: Boolean(r["total_parcial"]),
+    }));
 }
 
 export type Maquina = {
@@ -61,12 +63,12 @@ export async function listMaquinas(): Promise<Maquina[]> {
   const { data, error } = await sb.from("app_maquinas").select("*").limit(2000);
   if (error) throw new Error(error.message);
   return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
-    serial: String(r.serial),
-    nome: String(r.nome ?? r.serial),
-    tipo: String(r.tipo ?? ""),
-    modelo: String(r.modelo ?? ""),
-    arquivada: Boolean(r.arquivada),
-    fazenda: String(r.fazenda_codigo ?? ""),
+    serial: String(r["serial"]),
+    nome: String(r["nome"] ?? r["serial"]),
+    tipo: String(r["tipo"] ?? ""),
+    modelo: String(r["modelo"] ?? ""),
+    arquivada: Boolean(r["arquivada"]),
+    fazenda: String(r["fazenda_codigo"] ?? ""),
   }));
 }
 

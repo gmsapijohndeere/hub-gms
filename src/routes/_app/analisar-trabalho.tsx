@@ -55,7 +55,7 @@ function AnalisarTrabalho() {
       x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha;
       m.set(d.dia, x);
     });
-    return [...m.values()].sort((a, b) => String(a._k).localeCompare(String(b._k)));
+    return [...m.values()].sort((a, b) => String(a["_k"]).localeCompare(String(b["_k"])));
   }, [f]);
 
   const porTalhao = useMemo(() => {

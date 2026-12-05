@@ -56,40 +56,40 @@ async function paged(fn: string, args: Record<string, unknown>): Promise<Record<
 export async function listAndamento(safra: string): Promise<Andamento[]> {
   const rows = await paged("app_andamento_rpc", { p_safra: safra });
   return rows.map((r) => ({
-    id: Number(r.id),
-    epoca: s(r.epoca),
-    fazenda: s(r.fazenda),
-    talhao: s(r.talhao),
-    tipo: s(r.tipo),
-    cultura: s(r.cultura),
-    variedade: s(r.variedade),
-    situacao: s(r.situacao) as Situacao,
-    areaReal: n(r.area_real_ha),
-    meta: n(r.meta_ha) ?? 0,
-    realizado: n(r.realizado_ha) ?? 0,
-    restante: n(r.restante_ha) ?? 0,
-    sobreposicao: n(r.sobreposicao_ha) ?? 0,
-    pct: n(r.pct),
-    primeiroDia: s(r.primeiro_dia),
-    ultimoDia: s(r.ultimo_dia),
-    janelaIni: s(r.janela_ini),
-    janelaFim: s(r.janela_fim),
-    encerradoManual: s(r.status_plano) === "CONCLUIDO",
+    id: Number(r["id"]),
+    epoca: s(r["epoca"]),
+    fazenda: s(r["fazenda"]),
+    talhao: s(r["talhao"]),
+    tipo: s(r["tipo"]),
+    cultura: s(r["cultura"]),
+    variedade: s(r["variedade"]),
+    situacao: s(r["situacao"]) as Situacao,
+    areaReal: n(r["area_real_ha"]),
+    meta: n(r["meta_ha"]) ?? 0,
+    realizado: n(r["realizado_ha"]) ?? 0,
+    restante: n(r["restante_ha"]) ?? 0,
+    sobreposicao: n(r["sobreposicao_ha"]) ?? 0,
+    pct: n(r["pct"]),
+    primeiroDia: s(r["primeiro_dia"]),
+    ultimoDia: s(r["ultimo_dia"]),
+    janelaIni: s(r["janela_ini"]),
+    janelaFim: s(r["janela_fim"]),
+    encerradoManual: s(r["status_plano"]) === "CONCLUIDO",
   }));
 }
 
 export async function listForaPlano(safra: string): Promise<ForaPlano[]> {
   const rows = await paged("app_fora_plano_rpc", { p_safra: safra });
   return rows.map((r) => ({
-    fazenda: s(r.fazenda),
-    talhao: s(r.talhao),
-    atividade: s(r.atividade),
-    cultura: s(r.cultura),
-    produtos: s(r.produtos),
-    ha: n(r.ha) ?? 0,
-    primeiroDia: s(r.primeiro_dia),
-    ultimoDia: s(r.ultimo_dia),
-    maquinas: s(r.maquinas),
+    fazenda: s(r["fazenda"]),
+    talhao: s(r["talhao"]),
+    atividade: s(r["atividade"]),
+    cultura: s(r["cultura"]),
+    produtos: s(r["produtos"]),
+    ha: n(r["ha"]) ?? 0,
+    primeiroDia: s(r["primeiro_dia"]),
+    ultimoDia: s(r["ultimo_dia"]),
+    maquinas: s(r["maquinas"]),
   }));
 }
 
