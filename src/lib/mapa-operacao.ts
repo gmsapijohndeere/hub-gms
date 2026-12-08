@@ -33,6 +33,12 @@ export interface MapaOperacao {
     dentro5Pct: number | null; dentro10Pct: number | null; dentro20Pct: number | null;
     velMedia: number | null; elevMedia: number | null; combustivelL: number | null;
     temp: number | null; umidade: number | null; deltaT: number | null; condPct: number | null;
+    /** Precisão da taxa: % dos pontos com taxa aplicada dentro de ±20 % do alvo. */
+    precisaoPct: number | null;
+    inicioIso: string | null; fimIso: string | null;
+    tempIni: number | null; tempFim: number | null;
+    ventoMedia: number | null; ventoDir: string | null; ventoIni: { vel: number; dir: string } | null; ventoFim: { vel: number; dir: string } | null;
+    ceu: string | null;
   };
   maquinas: { id: string; nome: string; serie: string; operador: string; pontos: number }[];
   produto: string;
@@ -95,10 +101,25 @@ async function lerDiretorio(op: string, tk: string, total: number, signal?: Abor
   let p = 0;
   while (p + 46 <= cd.length && d.getUint32(p, true) === 0x02014b50) {
     const nl = d.getUint16(p + 28, true), el = d.getUint16(p + 30, true), cl = d.getUint16(p + 32, true);
-    ents.push({
-      nome: new TextDecoder().decode(cd.subarray(p + 46, p + 46 + nl)), metodo: d.getUint16(p + 10, true),
-      comp: d.getUint32(p + 20, true), desc: d.getUint32(p + 24, true), off: d.getUint32(p + 42, true),
-    });
+    let comp = d.getUint32(p + 20, true), desc = d.getUint32(p + 24, true), off = d.getUint32(p + 42, true);
+    if (comp === 0xffffffff || desc === 0xffffffff || off === 0xffffffff) {
+      // ZIP64: os tamanhos reais ficam no campo extra 0x0001 (só os campos que valem 0xFFFFFFFF, nesta ordem)
+      let q = p + 46 + nl;
+      const fimExtra = q + el;
+      while (q + 4 <= fimExtra) {
+        const id = d.getUint16(q, true), sz = d.getUint16(q + 2, true);
+        if (id === 1) {
+          let r = q + 4;
+          const le8 = () => { const v = Number(d.getBigUint64(r, true)); r += 8; return v; };
+          if (desc === 0xffffffff) desc = le8();
+          if (comp === 0xffffffff) comp = le8();
+          if (off === 0xffffffff) off = le8();
+          break;
+        }
+        q += 4 + sz;
+      }
+    }
+    ents.push({ nome: new TextDecoder().decode(cd.subarray(p + 46, p + 46 + nl)), metodo: d.getUint16(p + 10, true), comp, desc, off });
     p += 46 + nl + el + cl;
   }
   return ents;
@@ -224,8 +245,9 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
   const latC = (minLat + maxLat) / 2;
   const kx = Math.cos((latC * Math.PI) / 180) * 111320, ky = 110574;
   const largM = (maxLon - minLon) * kx, altM = (maxLat - minLat) * ky;
-  let cell = 3;
-  while ((largM / cell + 1) * (altM / cell + 1) > 1_500_000) cell *= 1.25;
+  // cada ponto da máquina tem ~0,5 m (controle por bico): 1 m é a melhor resolução que cabe na memória do navegador
+  let cell = 1;
+  while ((largM / cell + 1) * (altM / cell + 1) > 4_000_000) cell *= 1.25;
   const nx = Math.floor(largM / cell) + 1, ny = Math.floor(altM / cell) + 1, N = nx * ny;
 
   // ---- varredura dos atributos em fluxo ----
@@ -236,8 +258,23 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
   let i = 0, lido = 0, proxProg = 0;
   let L: { c: Campo; soma: Float32Array }[] = [];
   const cn = new Uint16Array(N);
+  let cIso: Campo | undefined, cWs: Campo | undefined, cWd: Campo | undefined, cSky: Campo | undefined;
   let cT: Campo | undefined, cW!: Campo, cD!: Campo, cV: Campo | undefined, cM: Campo | undefined, cEl: Campo | undefined, cFu: Campo | undefined, cAt: Campo | undefined, cHu: Campo | undefined, cDt: Campo | undefined;
-  const st = { validos: 0, descartados: 0, areaM2: 0, vol: 0, somaTpond: 0, somaApond: 0, somaA2pond: 0, d5: 0, d10: 0, d20: 0, velS: 0, velN: 0, elS: 0, elN: 0, fuS: 0, atS: 0, atN: 0, huS: 0, huN: 0, dtS: 0, dtN: 0, cN: 0 };
+  const st = { validos: 0, descartados: 0, areaM2: 0, vol: 0, somaTpond: 0, somaApond: 0, somaA2pond: 0, d5: 0, d10: 0, d20: 0, velS: 0, velN: 0, elS: 0, elN: 0, fuS: 0, atS: 0, atN: 0, huS: 0, huN: 0, dtS: 0, dtN: 0, cN: 0, wsS: 0, wsN: 0, pN: 0, p20: 0 };
+  const dec = new TextDecoder();
+  const LEN_ISO = 24; // "2026-12-05T18:46:32.600Z"
+  const novoMarc = () => ({ iniK: new Uint8Array(LEN_ISO), temIni: false, iniV: 0, iniD: "", fimK: new Uint8Array(LEN_ISO), temFim: false, fimV: 0, fimD: "" });
+  const mTemp = novoMarc(), mVento = novoMarc();
+  const isoMin = new Uint8Array(LEN_ISO), isoMax = new Uint8Array(LEN_ISO);
+  let temIso = false;
+  const cmpIso = (b: Uint8Array, o: number, ref: Uint8Array) => { for (let q = 0; q < LEN_ISO; q++) { const x = b[o + q] - ref[q]; if (x !== 0) return x; } return 0; };
+  const marcar = (m: ReturnType<typeof novoMarc>, b: Uint8Array, o: number, v: number, dir: string) => {
+    if (!m.temIni || cmpIso(b, o, m.iniK) < 0) { m.iniK.set(b.subarray(o, o + LEN_ISO)); m.temIni = true; m.iniV = v; m.iniD = dir; }
+    if (!m.temFim || cmpIso(b, o, m.fimK) > 0) { m.fimK.set(b.subarray(o, o + LEN_ISO)); m.temFim = true; m.fimV = v; m.fimD = dir; }
+  };
+  const lerTxt = (b: Uint8Array, c: Campo, o: number) => { let a = o + c.off, z = a + c.len; while (a < z && (b[a] === 32 || b[a] === 0)) a++; while (z > a && (b[z - 1] === 32 || b[z - 1] === 0)) z--; return z > a ? dec.decode(b.subarray(a, z)) : ""; };
+  const moda = (m: Map<string, number>) => { let best: string | null = null, n = 0; for (const [k, v] of m) if (v > n) { best = k; n = v; } return best; };
+  const dirCont = new Map<string, number>(), ceuCont = new Map<string, number>();
   const maqN: Record<number, number> = {};
 
   const processar = (blk: Uint8Array) => {
@@ -251,6 +288,8 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
       const f = (n: string) => hdr!.campos.find((c) => c.nome === n);
       cT = f("TargetRate"); cW = f("SWATHWIDTH")!; cD = f("DISTANCE")!; cV = f("VEHICLSPEED"); cM = f("Machine"); cEl = f("Elevation"); cFu = f("FUEL");
       cAt = f("AIRTEMP"); cHu = f("HUMIDITY"); cDt = f("DELTAT");
+      cIso = f("IsoTime"); cWs = f("WINDSPEED"); cWd = f("WINDDRCTN"); cSky = f("SKYCNDTN");
+      if (cIso && cIso.len < LEN_ISO) cIso = undefined;
       if (!cW || !cD) throw new Error("Atributos de largura/distância ausentes no arquivo.");
       const cands = hdr.campos.filter((c) => c.tipo === "N" && !NAO_CAMADA.has(c.nome));
       const prio = (c: Campo) => (c.nome === "AppliedRate" ? 0 : /yield|prod|rend/i.test(c.nome) ? 1 : /moist|umid/i.test(c.nome) ? 3 : c.nome === "TargetRate" ? 4 : c.nome === "VEHICLSPEED" ? 5 : c.nome === "Elevation" ? 6 : 2);
@@ -264,6 +303,7 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
       const w = num(buf, p + cW.off, cW.len), d = num(buf, p + cD.off, cD.len);
       const vp = num(buf, p + principal.off, principal.len);
       const t = cT ? num(buf, p + cT.off, cT.len) : 0;
+      if (ehTaxa && vp > 0 && w > 0 && t > 0) { st.pN++; if (Math.abs(vp - t) / t <= 0.2) st.p20++; }
       if (vp <= 0 || w <= 0 || (ehTaxa && (t > 0 ? vp > 5 * t : vp > 2000))) st.descartados++;
       else {
         st.validos++;
@@ -277,7 +317,23 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
         if (cEl) { const v = num(buf, p + cEl.off, cEl.len); if (v !== 0) { st.elS += v; st.elN++; } }
         if (cFu) st.fuS += num(buf, p + cFu.off, cFu.len);
         // sensores desligados gravam 0: só entram na média as leituras válidas
-        if (cAt) { const v = num(buf, p + cAt.off, cAt.len); if (v !== 0) { st.atS += v; st.atN++; } }
+        const oIso = cIso ? p + cIso.off : -1;
+        if (oIso >= 0) {
+          if (!temIso || cmpIso(buf, oIso, isoMin) < 0) isoMin.set(buf.subarray(oIso, oIso + LEN_ISO));
+          if (!temIso || cmpIso(buf, oIso, isoMax) > 0) isoMax.set(buf.subarray(oIso, oIso + LEN_ISO));
+          temIso = true;
+        }
+        if (cAt) { const v = num(buf, p + cAt.off, cAt.len); if (v !== 0) { st.atS += v; st.atN++; if (oIso >= 0) marcar(mTemp, buf, oIso, v, ""); } }
+        if (cWs) {
+          const v = num(buf, p + cWs.off, cWs.len);
+          if (v > 0) {
+            st.wsS += v; st.wsN++;
+            const dr = cWd ? lerTxt(buf, cWd, p) : "";
+            if (dr) dirCont.set(dr, (dirCont.get(dr) ?? 0) + 1);
+            if (oIso >= 0) marcar(mVento, buf, oIso, v, dr);
+          }
+        }
+        if (cSky) { const ce = lerTxt(buf, cSky, p); if (ce) ceuCont.set(ce, (ceuCont.get(ce) ?? 0) + 1); }
         if (cHu) { const v = num(buf, p + cHu.off, cHu.len); if (v > 0) { st.huS += v; st.huN++; } }
         if (cDt) { const v = num(buf, p + cDt.off, cDt.len); if (v > 0) { st.dtS += v; st.dtN++; } }
         st.cN++;
@@ -310,8 +366,8 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
 
   // ---- grade final ----
   const camadas: Camada[] = L.map(({ c, soma }) => {
-    const v = new Float32Array(N);
-    for (let k = 0; k < N; k++) if (cn[k]) v[k] = soma[k] / cn[k];
+    const v = soma; // média por célula, no próprio vetor (economiza memória)
+    for (let k = 0; k < N; k++) v[k] = cn[k] ? soma[k] / cn[k] : 0;
     const a = attrs[c.nome];
     return { chave: c.nome, rotulo: a?.Description ?? c.nome, unidade: unidadeLegivel(a?.Unit), valores: v };
   });
@@ -344,6 +400,12 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
       velMedia: st.velN ? st.velS / st.velN : null, elevMedia: st.elN ? st.elS / st.elN : null, combustivelL: cFu ? st.fuS : null,
       temp: st.atN ? st.atS / st.atN : null, umidade: st.huN ? st.huS / st.huN : null, deltaT: st.dtN ? st.dtS / st.dtN : null,
       condPct: st.cN ? (Math.max(st.atN, st.huN) / st.cN) * 100 : null,
+      precisaoPct: temTaxa && st.pN ? (st.p20 / st.pN) * 100 : null,
+      inicioIso: temIso ? dec.decode(isoMin) : null, fimIso: temIso ? dec.decode(isoMax) : null,
+      tempIni: mTemp.temIni ? mTemp.iniV : null, tempFim: mTemp.temFim ? mTemp.fimV : null,
+      ventoMedia: st.wsN ? st.wsS / st.wsN : null, ventoDir: moda(dirCont),
+      ventoIni: mVento.temIni ? { vel: mVento.iniV, dir: mVento.iniD } : null, ventoFim: mVento.temFim ? { vel: mVento.fimV, dir: mVento.fimD } : null,
+      ceu: moda(ceuCont),
     },
   };
 }
@@ -397,9 +459,11 @@ export function renderizarCamada(m: MapaOperacao, idx: number, nClasses = 7): Im
     }
   }
   // histograma (peso = nº de células ≈ área) entre mínimo e percentil 99,9
-  const vals: number[] = [];
-  for (let k = 0; k < v.length; k++) if (v[k] > 0) vals.push(v[k]);
-  vals.sort((a, b) => a - b);
+  let nv = 0;
+  for (let k = 0; k < v.length; k++) if (v[k] > 0) nv++;
+  const vals = new Float32Array(nv);
+  { let q = 0; for (let k = 0; k < v.length; k++) if (v[k] > 0) vals[q++] = v[k]; }
+  vals.sort();
   const lo = vals[0] ?? 0, hi = vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.999))] ?? 1;
   const NB = 160, bw = (hi - lo) / NB || 1;
   const hist = new Array(NB).fill(0), centro = Array.from({ length: NB }, (_, b) => lo + (b + 0.5) * bw);
@@ -408,15 +472,15 @@ export function renderizarCamada(m: MapaOperacao, idx: number, nClasses = 7): Im
   const kcl = Math.min(nClasses, Math.max(1, ocupados.length));
   const limites = jenks(ocupados.map((x) => x.c), ocupados.map((x) => x.h), kcl);
   // limites inferiores reais (início do bin do primeiro valor de cada classe)
-  const inferior = limites.map((c, i) => (i === 0 ? lo : Math.max(lo, c - bw / 2)));
+  const inferior = limites.map((c, i) => (i === 0 ? 0 : Math.max(lo, c - bw / 2)));
   const cores = kcl === CORES_JD.length ? CORES_JD : Array.from({ length: kcl }, (_, i) => CORES_JD[Math.round((i / Math.max(1, kcl - 1)) * (CORES_JD.length - 1))]);
   const classeDe = (x: number) => { let c = 0; for (let i = 1; i < kcl; i++) if (x >= inferior[i]) c = i; return c; };
   const cnt = new Array(kcl).fill(0);
   for (const x of vals) cnt[classeDe(x)]++;
-  const classes: Classe[] = inferior.map((de, i) => ({ de, ate: i + 1 < kcl ? inferior[i + 1] : Math.max(...vals.slice(-1), de), cor: cores[i], pct: (cnt[i] / Math.max(1, vals.length)) * 100 })).reverse();
+  const classes: Classe[] = inferior.map((de, i) => ({ de, ate: i + 1 < kcl ? inferior[i + 1] : Math.max(vals[vals.length - 1] ?? de, de), cor: cores[i], pct: (cnt[i] / Math.max(1, vals.length)) * 100 })).reverse();
 
   // imagem: 1 pixel por célula, ampliada sem suavização
-  const esc = Math.max(2, Math.min(8, Math.floor(2600 / Math.max(nx, ny))));
+  const esc = Math.max(1, Math.min(8, Math.floor(3200 / Math.max(nx, ny))));
   const pequeno = document.createElement("canvas");
   pequeno.width = nx; pequeno.height = ny;
   const pc = pequeno.getContext("2d")!;
@@ -430,24 +494,26 @@ export function renderizarCamada(m: MapaOperacao, idx: number, nClasses = 7): Im
     id.data[o] = c[0]; id.data[o + 1] = c[1]; id.data[o + 2] = c[2]; id.data[o + 3] = 255;
   }
   pc.putImageData(id, 0, 0);
-  const pad = 24 * esc / 2;
   const W = nx * esc, H = ny * esc;
+  const u = Math.max(8, Math.round(Math.max(W, H) / 110)); // unidade de desenho proporcional ao tamanho da imagem
+  const pad = u * 1.2;
   const grande = document.createElement("canvas");
-  grande.width = W; grande.height = H + 0;
+  grande.width = W; grande.height = H;
   const gc = grande.getContext("2d")!;
   gc.imageSmoothingEnabled = false;
   gc.drawImage(pequeno, 0, 0, W, H);
-  // barra de escala (potência de 10 amigável) e seta do norte
+  // barra de escala (valor "redondo") e seta do norte
   const pxPorM = esc / m.cellM;
-  const alvoM = (W / pxPorM) / 5;
-  const bonitos = [50, 100, 200, 250, 500, 1000, 2000];
+  const alvoM = W / pxPorM / 5;
+  const bonitos = [20, 50, 100, 200, 250, 500, 1000, 2000];
   const escalaM = bonitos.reduce((a, b) => (Math.abs(b - alvoM) < Math.abs(a - alvoM) ? b : a), 100);
   const bw2 = escalaM * pxPorM, by = H - pad, bx = pad;
-  gc.fillStyle = "#222"; gc.fillRect(bx, by, bw2, esc * 1.2);
-  gc.font = `bold ${Math.round(esc * 5)}px sans-serif`; gc.textBaseline = "bottom";
-  gc.fillText(`${escalaM >= 1000 ? escalaM / 1000 + " km" : escalaM + " m"}`, bx, by - esc);
-  gc.fillStyle = "#222"; gc.textAlign = "center";
-  gc.fillText("N", W - pad * 1.5, pad * 1.6 + esc * 6);
-  gc.beginPath(); gc.moveTo(W - pad * 1.5, pad * 0.6); gc.lineTo(W - pad * 1.5 - esc * 3, pad * 0.6 + esc * 8); gc.lineTo(W - pad * 1.5 + esc * 3, pad * 0.6 + esc * 8); gc.closePath(); gc.fill();
+  gc.fillStyle = "#222"; gc.fillRect(bx, by, bw2, u * 0.35);
+  gc.font = `bold ${Math.round(u * 1.1)}px sans-serif`; gc.textBaseline = "bottom"; gc.textAlign = "left";
+  gc.fillText(`${escalaM >= 1000 ? escalaM / 1000 + " km" : escalaM + " m"}`, bx, by - u * 0.25);
+  gc.textAlign = "center";
+  const nxp = W - pad * 1.5;
+  gc.fillText("N", nxp, pad * 0.6 + u * 3.2);
+  gc.beginPath(); gc.moveTo(nxp, pad * 0.4); gc.lineTo(nxp - u * 0.7, pad * 0.4 + u * 2); gc.lineTo(nxp + u * 0.7, pad * 0.4 + u * 2); gc.closePath(); gc.fill();
   return { dataUrl: grande.toDataURL("image/png"), largura: W, altura: H, classes };
 }

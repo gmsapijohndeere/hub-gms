@@ -44,50 +44,99 @@ export function resumir(rows: TrabalhoDia[]): Resumo | null {
   };
 }
 
+const TZ = "America/Cuiaba";
+const dataHora = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+const hhmm = (h: number | null | undefined) => {
+  if (h == null || !Number.isFinite(h)) return "—";
+  const t = Math.round(h * 60);
+  return `${Math.floor(t / 60)} h ${String(t % 60).padStart(2, "0")} min`;
+};
+const ptCeu = (c: string | null) => {
+  if (!c) return "—";
+  const k = c.toLowerCase();
+  const mapa: Record<string, string> = { clear: "Claro", clean: "Claro", cloudy: "Nublado", overcast: "Encoberto", partlycloudy: "Parcialmente nublado", "partly cloudy": "Parcialmente nublado", rain: "Chuva" };
+  return mapa[k] ?? c;
+};
+const venVel = (v: { vel: number; dir: string } | null) => (v ? `${fmt(v.vel)} km/h${v.dir ? ` ${v.dir}` : ""}` : "—");
+
 export function htmlRelatorio(r: Resumo, m: MapaOperacao, img: Imagem, camada: number): string {
   const cam = m.camadas[camada];
   const s = m.stats;
+  const meta = (m.meta ?? {}) as Record<string, unknown>;
+  const mt = (k: string) => (typeof meta[k] === "string" ? (meta[k] as string) : "");
   const un = cam.unidade ? ` · ${cam.unidade}` : "";
   const ativ = NOME_ATIV[r.atividade] ?? r.atividade;
-  const taxaAplic = r.taxa ?? s.taxaMediaPond, alvo = r.alvo ?? s.taxaAlvoPond;
-  const total = r.totalAplicado ?? (s.volumeL || null);
   const ehTaxa = m.camadas[0].chave === "AppliedRate";
-  const linhas = (itens: [string, string][]) => itens.map(([a, b]) => `<div class="li"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join("");
+  const unid = fmtUnid(r.unid) || fmtUnid(cam.unidade);
+  const unTotal = r.unid.startsWith("kg") || /^kg/.test(cam.unidade ?? "") ? "kg" : "l";
+  // dados do shapefile (registro da própria máquina) têm prioridade; as linhas da API servem de reserva
+  const area = s.areaCoberturaHa > 0 ? s.areaCoberturaHa : r.ha;
+  const taxaAplic = s.taxaMediaPond ?? r.taxa, alvo = s.taxaAlvoPond ?? r.alvo;
+  const totalAplic = s.volumeL > 0 ? s.volumeL : r.totalAplicado;
+  const totalAlvo = alvo != null ? alvo * area : null;
+  const horas = r.horas;
+  const li = (itens: [string, string][]) => itens.map(([a, b]) => `<div class="li"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join("");
   const maxPct = Math.max(1, ...img.classes.map((c) => c.pct));
-  const legenda = img.classes.map((c) => `<div class="lg"><i style="background:${c.cor}"></i><span class="v">${fmt(c.de, c.de >= 100 ? 0 : 1)}</span><div class="bar"><div style="width:${(c.pct / maxPct) * 100}%"></div></div><span class="p">${fmt(c.pct, 0)} %</span></div>`).join("");
+  const legenda = img.classes.slice().reverse().map((c) => `<div class="lg"><i style="background:${c.cor}"></i><span class="v">${fmt(c.de, c.de >= 100 ? 0 : 1)}</span><div class="bar"><div style="width:${(c.pct / maxPct) * 100}%"></div></div><span class="p">${fmt(c.pct, 0)} %</span></div>`).join("");
+  const cliente = mt("ClientName") || "GMS Agro";
+  const fazenda = mt("FarmName") || `Fazenda ${NOME_FAZENDA[r.fazenda] ?? r.fazenda}`;
+  const operadores = [...new Set(m.maquinas.map((q) => q.operador).filter(Boolean))].join(", ") || r.operadores.join(", ") || "—";
+  const inicio = dataHora(s.inicioIso ?? mt("FieldOperationStartDate"));
+  const fim = dataHora(s.fimIso);
+  const periodo = r.ini === r.fim ? dmy(r.ini) : `${dmy(r.ini)} a ${dmy(r.fim)}`;
+  const info: [string, string][] = [["Cliente", cliente], ["Fazenda", fazenda], ["Talhão", r.talhao], ["Operação", ativ], ["Início", inicio], ["Fim", fim], ["Operador", operadores], ["Período", periodo]];
   const kpis: [string, string][] = ehTaxa
-    ? [["Área aplicada", `${fmt(r.ha)} ha`], ["Total aplicado", `${fmt(total, 0)} ${r.unid.startsWith("kg") ? "kg" : "l"}`], ["Taxa aplicada", `${fmt(taxaAplic, 2)} ${fmtUnid(r.unid)}`.trim()], ["Taxa alvo", `${fmt(alvo, 2)} ${fmtUnid(r.unid)}`.trim()]]
-    : [["Área trabalhada", `${fmt(r.ha)} ha`], ["Tempo", `${fmt(r.horas)} h`], ["Rendimento", `${fmt(r.horas > 0 ? r.ha / r.horas : null)} ha/h`], ["Combustível", `${fmt(r.combustivel, 0)} l`]];
+    ? [["Área aplicada", `${fmt(area)} ha`], ["Total aplicado", `${fmt(totalAplic, 1)} ${unTotal}`], ["Taxa aplicada média", `${fmt(taxaAplic, 2)} ${unid}`.trim()], ["Precisão da taxa", s.precisaoPct != null ? `${fmt(s.precisaoPct, 2)} %` : "—"]]
+    : [["Área trabalhada", `${fmt(area)} ha`], ["Tempo", hhmm(horas)], ["Rendimento", `${fmt(horas > 0 ? r.ha / horas : null)} ha/h`], ["Combustível", `${fmt(r.combustivel || s.combustivelL, 0)} l`]];
+  const comb = r.combustivel || s.combustivelL || 0;
+  const totais: [string, string][] = ehTaxa
+    ? [["Área aplicada", `${fmt(area)} ha`], ["Total aplicado", `${fmt(totalAplic, 1)} ${unTotal}`], ["Total alvo", `${fmt(totalAlvo, 0)} ${unTotal}`], ["Taxa aplicada média", `${fmt(taxaAplic, 2)} ${unid}`.trim()], ["Taxa alvo", `${fmt(alvo, 2)} ${unid}`.trim()], ["Elevação média", `${fmt(s.elevMedia, 1)} m`]]
+    : [["Área trabalhada", `${fmt(area)} ha`], ["Elevação média", `${fmt(s.elevMedia, 1)} m`]];
   const desemp: [string, string][] = [
-    ["Tempo de trabalho", `${fmt(r.horas)} h`], ["Produtividade", `${fmt(r.horas > 0 ? r.ha / r.horas : null)} ha/h`], ["Velocidade média", `${fmt(r.velocidade ?? s.velMedia)} km/h`],
-    ["Combustível total", `${fmt(r.combustivel || s.combustivelL, 1)} l`], ["Consumo (área)", `${fmt(r.ha > 0 ? r.combustivel / r.ha : null, 2)} l/ha`], ["Consumo (tempo)", `${fmt(r.horas > 0 ? r.combustivel / r.horas : null, 1)} l/h`],
-    ...(ehTaxa ? ([["Área dentro de ±10 % do alvo", `${fmt(s.dentro10Pct)} %`], ["Área dentro de ±20 % do alvo", `${fmt(s.dentro20Pct)} %`], ["Variação da taxa (CV)", `${fmt(s.cvPct)} %`]] as [string, string][]) : []),
-    ["Elevação média", `${fmt(s.elevMedia, 1)} m`],
+    ["Tempo de trabalho", hhmm(horas)], ["Produtividade", `${fmt(horas > 0 ? r.ha / horas : null)} ha/h`], ["Velocidade média", `${fmt(r.velocidade ?? s.velMedia)} km/h`],
+    ["Combustível total", `${fmt(comb, 1)} l`], ["Consumo por área", `${fmt(area > 0 ? comb / area : null, 2)} l/ha`], ["Consumo por hora", `${fmt(horas > 0 ? comb / horas : null, 1)} l/h`],
+    ...(ehTaxa ? ([["Precisão da taxa (±20 % do alvo)", s.precisaoPct != null ? `${fmt(s.precisaoPct, 2)} %` : "—"], ["Área dentro de ±10 % do alvo", `${fmt(s.dentro10Pct)} %`], ["Variação da taxa (CV)", `${fmt(s.cvPct)} %`]] as [string, string][]) : []),
   ];
-  const cond: [string, string][] = [["Temperatura média", s.temp != null ? `${fmt(s.temp)} °C` : "—"], ["Umidade média", s.umidade != null ? `${fmt(s.umidade, 0)} %` : "—"], ["Delta T médio", fmt(s.deltaT)]];
+  const cond: [string, string][] = [
+    ["Temperatura do ar (média)", s.temp != null ? `${fmt(s.temp)} °C` : "—"], ["Temperatura no início / fim", s.tempIni != null ? `${fmt(s.tempIni)} / ${fmt(s.tempFim)} °C` : "—"],
+    ["Umidade relativa (média)", s.umidade != null ? `${fmt(s.umidade, 0)} %` : "—"], ["Delta T (médio)", s.deltaT != null ? `${fmt(s.deltaT)} °C` : "—"],
+    ["Vento (média)", s.ventoMedia != null ? `${fmt(s.ventoMedia)} km/h${s.ventoDir ? ` ${s.ventoDir}` : ""}` : "—"], ["Vento no início / fim", `${venVel(s.ventoIni)} / ${venVel(s.ventoFim)}`],
+    ["Céu predominante", ptCeu(s.ceu)],
+  ];
   const notaCond = s.condPct == null || s.temp == null ? "Sensor climático sem leitura nesta operação." : s.condPct < 90 ? `Leituras do sensor em ${fmt(s.condPct, 0)} % da operação (o restante não foi registrado).` : "";
   const equip = m.maquinas.length
-    ? m.maquinas.map((q) => `<div class="li"><span>${esc(q.nome)}${q.serie ? ` · ${esc(q.serie)}` : ""}</span><b>${esc(q.operador || "—")}</b></div>`).join("")
+    ? m.maquinas.map((q) => `<div class="li"><span>${esc(q.nome)}${q.serie ? ` · série ${esc(q.serie)}` : ""}</span><b>${esc(q.operador || "—")}</b></div>`).join("")
     : r.maquinas.map((q) => `<div class="li"><span>${esc(q)}</span><b></b></div>`).join("");
+  const prod = r.produto || m.produto;
   const tabela = r.linhas.length
-    ? `<div class="card" style="margin-top:10px"><div class="ct">Passadas por máquina e dia</div><table class="tb"><thead><tr><th>Dia</th><th>Máquina</th><th>Operador</th><th>Área (ha)</th><th>Horas</th><th>ha/h</th><th>km/h</th><th>Combust. (l)</th><th>Taxa aplic./alvo</th></tr></thead><tbody>${r.linhas.map((l) => `<tr><td>${esc(dmy(l.dia).slice(0, 5))}</td><td>${esc(l.maquina)}</td><td>${esc(l.operador || "—")}</td><td>${fmt(l.ha)}</td><td>${fmt(l.horas)}</td><td>${fmt(l.haPorHora)}</td><td>${fmt(l.velocidade)}</td><td>${fmt(l.litros, 1)}</td><td>${l.taxaAplicada != null ? `${fmt(l.taxaAplicada, 1)} / ${fmt(l.taxaAlvo, 1)} ${esc(fmtUnid(l.taxaUnid))}` : "—"}</td></tr>`).join("")}</tbody></table></div>`
+    ? `<div class="card" style="margin-top:8px"><div class="ct">Passadas por máquina e dia</div><table class="tb"><thead><tr><th>Dia</th><th>Máquina</th><th>Operador</th><th>Área (ha)</th><th>Horas</th><th>ha/h</th><th>km/h</th><th>Combust. (l)</th><th>Taxa aplic./alvo</th></tr></thead><tbody>${r.linhas.map((l) => `<tr><td>${esc(dmy(l.dia).slice(0, 5))}</td><td>${esc(l.maquina)}</td><td>${esc(l.operador || "—")}</td><td>${fmt(l.ha)}</td><td>${fmt(l.horas)}</td><td>${fmt(l.haPorHora)}</td><td>${fmt(l.velocidade)}</td><td>${fmt(l.litros, 1)}</td><td>${l.taxaAplicada != null ? `${fmt(l.taxaAplicada, 1)} / ${fmt(l.taxaAlvo, 1)} ${esc(fmtUnid(l.taxaUnid))}` : "—"}</td></tr>`).join("")}</tbody></table></div>`
     : "";
-  const periodo = r.ini === r.fim ? dmy(r.ini) : `${dmy(r.ini)} a ${dmy(r.fim)}`;
-  return `<div class="pg">
-<div class="head"><img src="/gms-logo.png" alt="GMS Agronegócios"><div class="t"><b>Relatório de operação</b><br>${esc(ativ)} · Fazenda ${esc(NOME_FAZENDA[r.fazenda] ?? r.fazenda)} (${esc(r.fazenda)}) · ${esc(r.talhao)}<br>${esc(periodo)}</div></div>
+  const cab = (n: number) => `<div class="head"><img src="/gms-logo.png" alt="GMS Agronegócios"><div class="t"><b>Relatório de operação</b><br>${esc(ativ)} · ${esc(fazenda)} · ${esc(r.talhao)}<br>${esc(periodo)} · pág. ${n}/2</div></div>`;
+  const rodape = `<div class="foot">Fonte: John Deere Operations Center (dados registrados pela máquina) · Gerado pelo Hub GMS em ${new Date().toLocaleString("pt-BR", { timeZone: TZ })}</div>`;
+  return `<div class="pg p1">
+${cab(1)}
+<div class="info">${info.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
 <div class="kpis">${kpis.map(([k, v]) => `<div class="kpi"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
-<div class="grid">
-  <div class="card mapa"><div class="ct">${esc(cam.rotulo)}${esc(un)}</div><img src="${img.dataUrl}" alt="Mapa"><div class="nota">Resolução do mapa: ${fmt(m.cellM, 0)} m · ${fmt(s.validos, 0)} pontos de máquina${s.descartados ? ` (${fmt(s.descartados, 0)} descartados por leitura inválida)` : ""}</div></div>
-  <div class="col">
-    <div class="card"><div class="ct">Legenda${esc(un)}</div>${legenda}<div class="nota">Classes por quebras naturais · % da área mapeada</div></div>
-    <div class="card"><div class="ct">Desempenho</div>${linhas(desemp)}</div>
-    <div class="card"><div class="ct">Condições</div>${linhas(cond)}${notaCond ? `<div class="nota">${esc(notaCond)}</div>` : ""}</div>
-    <div class="card"><div class="ct">Equipamentos e operadores</div>${equip}</div>
-    ${r.produto || m.produto ? `<div class="card"><div class="ct">Produto</div><div class="li"><span>${esc(r.produto || m.produto)}</span><b></b></div></div>` : ""}
-  </div>
+<div class="hero">
+  <div class="card mapa"><div class="ct">${esc(cam.rotulo)}${esc(un)}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa de aplicação"></div><div class="nota">Resolução do mapa: ${fmt(m.cellM, m.cellM < 10 ? 1 : 0)} m · ${fmt(s.validos, 0)} pontos de máquina${s.descartados ? ` (${fmt(s.descartados, 0)} descartados por leitura inválida)` : ""}</div></div>
+  <div class="card leg"><div class="ct">Legenda${esc(un)}</div>${legenda}<div class="nota">Quebras naturais · % da área mapeada</div></div>
+</div>
+${rodape}
+</div>
+<div class="pg p2">
+${cab(2)}
+<div class="grid2">
+  <div class="card"><div class="ct">Totais do trabalho</div>${li(totais)}</div>
+  <div class="card"><div class="ct">Desempenho</div>${li(desemp)}</div>
+  <div class="card"><div class="ct">Condições climáticas</div>${li(cond)}${notaCond ? `<div class="nota">${esc(notaCond)}</div>` : ""}</div>
+  <div class="card"><div class="ct">Equipamentos e operadores</div>${equip}${prod ? `<div class="ct" style="margin-top:8px">Produto</div><div class="li"><span>${esc(prod)}</span><b></b></div>` : ""}</div>
 </div>
 ${tabela}
-<div class="foot">Fonte: John Deere Operations Center (dados registrados pela máquina) · Gerado pelo Hub GMS em ${new Date().toLocaleString("pt-BR")}</div>
+${rodape}
 </div>`;
 }
 
@@ -95,21 +144,25 @@ const CSS = `
 @page { size: A4 portrait; margin: 8mm; }
 html, body { font-family: Gilroy, Montserrat, Poppins, 'Helvetica Neue', Arial, sans-serif; background: #F1F0E7 !important; color: #222222; -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; }
 .pg { padding: 0; font-size: 10px; }
+.p1 { page-break-after: always; break-after: page; }
 .head { display:flex; align-items:center; justify-content:space-between; background:#fff; color:#3E5923; padding:8px 12px; border-radius:6px; border-bottom:3px solid #A0C64B; }
 .head img { height:38px; width:auto; } .head .t { text-align:right; font-size:10px; line-height:1.45; } .head .t b { font-size:13px; }
-.kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:10px 0; }
+.info { display:grid; grid-template-columns:repeat(4,1fr); gap:4px 10px; background:#fff; border-radius:6px; padding:7px 11px; margin-top:8px; }
+.info small { display:block; color:#6b6b60; font-size:7.5px; } .info b { font-size:9.5px; font-weight:600; }
+.kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:8px 0; }
 .kpi { background:#fff; border-radius:6px; padding:8px 10px; } .kpi small { color:#6b6b60; display:block; font-size:8.5px; } .kpi b { font-size:15px; color:#3E5923; }
-.grid { display:grid; grid-template-columns: 1.7fr 1fr; gap:10px; align-items:start; }
-.col { display:flex; flex-direction:column; gap:8px; }
+.hero { display:grid; grid-template-columns: 1fr 112px; gap:8px; align-items:start; }
 .card { background:#fff; border-radius:6px; padding:9px 11px; break-inside:avoid; }
 .ct { font-weight:700; color:#3E5923; font-size:10.5px; margin-bottom:6px; }
-.mapa img { width:100%; height:auto; display:block; border-radius:3px; background:#F1F0E7; }
+.mapa .mimg { display:flex; align-items:center; justify-content:center; height:196mm; background:#F1F0E7; border-radius:3px; }
+.mapa img { max-width:100%; max-height:196mm; width:auto; height:auto; display:block; image-rendering:auto; }
 .nota { color:#6b6b60; font-style:italic; font-size:7.5px; margin-top:5px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; align-items:start; }
 .li { display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:0.5px solid #EEEDE3; font-size:9px; } .li span { color:#6b6b60; } .li b { font-weight:600; text-align:right; }
-.lg { display:flex; align-items:center; gap:6px; margin:3px 0; font-size:9px; } .lg i { width:14px; height:10px; display:inline-block; flex:none; }
-.lg .v { width:38px; flex:none; } .lg .bar { flex:1; height:7px; background:#E3E2D6; } .lg .bar div { height:7px; background:#3E5923; } .lg .p { width:32px; text-align:right; flex:none; }
+.lg { display:flex; align-items:center; gap:4px; margin:3px 0; font-size:8.5px; } .lg i { width:12px; height:10px; display:inline-block; flex:none; }
+.lg .v { width:28px; flex:none; } .lg .bar { flex:1; height:6px; background:#E3E2D6; } .lg .bar div { height:6px; background:#3E5923; } .lg .p { width:26px; text-align:right; flex:none; }
 .tb { width:100%; border-collapse:collapse; font-size:8.5px; } .tb th { text-align:left; color:#6b6b60; font-weight:600; border-bottom:1px solid #D9D8CB; padding:3px 4px; } .tb td { padding:3px 4px; border-bottom:0.5px solid #EEEDE3; }
-.foot { margin-top:10px; color:#6b6b60; font-size:8px; text-align:center; }
+.foot { margin-top:8px; color:#6b6b60; font-size:8px; text-align:center; }
 `;
 
 export function imprimirHtml(corpo: string, titulo: string) {
