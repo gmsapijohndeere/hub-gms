@@ -165,8 +165,8 @@ html, body { font-family: Gilroy, Montserrat, Poppins, 'Helvetica Neue', Arial, 
 .foot { margin-top:8px; color:#6b6b60; font-size:8px; text-align:center; }
 `;
 
-export function imprimirHtml(corpo: string, titulo: string) {
-  const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(titulo)}</title><style>${CSS}</style></head><body>${corpo}</body></html>`;
+export function imprimirHtml(corpo: string, titulo: string, cssExtra = "") {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(titulo)}</title><style>${CSS}${cssExtra}</style></head><body>${corpo}</body></html>`;
   const iframe = document.createElement("iframe");
   iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(iframe);

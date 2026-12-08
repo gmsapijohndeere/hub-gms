@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { ExportarPdf } from "@/components/export-pdf";
+import { AndamentoAdubacao } from "@/components/andamento-adubacao";
 import { encerrarPlanejamento, listAndamento, listForaPlano, type Situacao } from "@/lib/andamento";
 
 export const Route = createFileRoute("/_app/andamento")({
@@ -29,7 +30,7 @@ const dm = (d: string) => (d ? d.split("-").reverse().slice(0, 2).join("/") : "�
 function Andamento() {
   const qc = useQueryClient();
   const safra = "26/27";
-  const [aba, setAba] = useState<"plano" | "fora">("plano");
+  const [aba, setAba] = useState<"plano" | "fora" | "adub">("plano");
   const [fazenda, setFazenda] = useState("");
   const [cultura, setCultura] = useState("");
   const [situacao, setSituacao] = useState("");
@@ -78,10 +79,10 @@ function Andamento() {
       </div>
 
       <div className="no-print flex flex-wrap gap-3 text-sm">
-        <select value={fazenda} onChange={(e) => setFazenda(e.target.value)} className="rounded border px-2 py-1">
+        {aba !== "adub" && <select value={fazenda} onChange={(e) => setFazenda(e.target.value)} className="rounded border px-2 py-1">
           <option value="">Todas as fazendas</option>
           {fazendas.map((t) => <option key={t}>{t}</option>)}
-        </select>
+        </select>}
         {aba === "plano" && (
           <>
             <select value={cultura} onChange={(e) => setCultura(e.target.value)} className="rounded border px-2 py-1">
@@ -95,6 +96,7 @@ function Andamento() {
           </>
         )}
         <div className="ml-auto flex gap-2">
+          <button onClick={() => setAba("adub")} className="rounded border px-3 py-1" style={aba === "adub" ? { background: "#3E5923", color: "#F1F0E7" } : undefined}>Adubação sólida (mapa)</button>
           <button onClick={() => setAba("plano")} className="rounded border px-3 py-1" style={aba === "plano" ? { background: "#3E5923", color: "#F1F0E7" } : undefined}>Planejado × realizado</button>
           <button onClick={() => setAba("fora")} className="rounded border px-3 py-1" style={aba === "fora" ? { background: "#3E5923", color: "#F1F0E7" } : undefined}>
             Fora do planejamento ({fora.length})
@@ -174,6 +176,8 @@ function Andamento() {
           </p>
         </>
       )}
+
+      {aba === "adub" && <AndamentoAdubacao safra={safra} />}
 
       {aba === "fora" && (
         <>
