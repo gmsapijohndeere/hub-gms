@@ -32,7 +32,7 @@ export interface MapaOperacao {
     taxaMediaPond: number | null; taxaAlvoPond: number | null; cvPct: number | null;
     dentro5Pct: number | null; dentro10Pct: number | null; dentro20Pct: number | null;
     velMedia: number | null; elevMedia: number | null; combustivelL: number | null;
-    temp: number | null; umidade: number | null; deltaT: number | null;
+    temp: number | null; umidade: number | null; deltaT: number | null; condPct: number | null;
   };
   maquinas: { id: string; nome: string; serie: string; operador: string; pontos: number }[];
   produto: string;
@@ -237,7 +237,7 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
   let L: { c: Campo; soma: Float32Array }[] = [];
   const cn = new Uint16Array(N);
   let cT: Campo | undefined, cW!: Campo, cD!: Campo, cV: Campo | undefined, cM: Campo | undefined, cEl: Campo | undefined, cFu: Campo | undefined, cAt: Campo | undefined, cHu: Campo | undefined, cDt: Campo | undefined;
-  const st = { validos: 0, descartados: 0, areaM2: 0, vol: 0, somaTpond: 0, somaApond: 0, somaA2pond: 0, d5: 0, d10: 0, d20: 0, velS: 0, velN: 0, elS: 0, elN: 0, fuS: 0, atS: 0, huS: 0, dtS: 0, cN: 0 };
+  const st = { validos: 0, descartados: 0, areaM2: 0, vol: 0, somaTpond: 0, somaApond: 0, somaA2pond: 0, d5: 0, d10: 0, d20: 0, velS: 0, velN: 0, elS: 0, elN: 0, fuS: 0, atS: 0, atN: 0, huS: 0, huN: 0, dtS: 0, dtN: 0, cN: 0 };
   const maqN: Record<number, number> = {};
 
   const processar = (blk: Uint8Array) => {
@@ -276,9 +276,10 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
         if (cV) { const v = num(buf, p + cV.off, cV.len); if (v > 0) { st.velS += v; st.velN++; } }
         if (cEl) { const v = num(buf, p + cEl.off, cEl.len); if (v !== 0) { st.elS += v; st.elN++; } }
         if (cFu) st.fuS += num(buf, p + cFu.off, cFu.len);
-        if (cAt) st.atS += num(buf, p + cAt.off, cAt.len);
-        if (cHu) st.huS += num(buf, p + cHu.off, cHu.len);
-        if (cDt) st.dtS += num(buf, p + cDt.off, cDt.len);
+        // sensores desligados gravam 0: só entram na média as leituras válidas
+        if (cAt) { const v = num(buf, p + cAt.off, cAt.len); if (v !== 0) { st.atS += v; st.atN++; } }
+        if (cHu) { const v = num(buf, p + cHu.off, cHu.len); if (v > 0) { st.huS += v; st.huN++; } }
+        if (cDt) { const v = num(buf, p + cDt.off, cDt.len); if (v > 0) { st.dtS += v; st.dtN++; } }
         st.cN++;
         if (cM) { const m = num(buf, p + cM.off, cM.len); maqN[m] = (maqN[m] ?? 0) + 1; }
         const o = 100 + i * 28;
@@ -341,7 +342,8 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
       taxaMediaPond: taxaMed, taxaAlvoPond: temTaxa ? st.somaTpond / st.areaM2 : null, cvPct: taxaMed && dp != null ? (dp / taxaMed) * 100 : null,
       dentro5Pct: temTaxa ? (st.d5 / st.areaM2) * 100 : null, dentro10Pct: temTaxa ? (st.d10 / st.areaM2) * 100 : null, dentro20Pct: temTaxa ? (st.d20 / st.areaM2) * 100 : null,
       velMedia: st.velN ? st.velS / st.velN : null, elevMedia: st.elN ? st.elS / st.elN : null, combustivelL: cFu ? st.fuS : null,
-      temp: cAt && st.cN ? st.atS / st.cN : null, umidade: cHu && st.cN ? st.huS / st.cN : null, deltaT: cDt && st.cN ? st.dtS / st.cN : null,
+      temp: st.atN ? st.atS / st.atN : null, umidade: st.huN ? st.huS / st.huN : null, deltaT: st.dtN ? st.dtS / st.dtN : null,
+      condPct: st.cN ? (Math.max(st.atN, st.huN) / st.cN) * 100 : null,
     },
   };
 }

@@ -6,6 +6,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioOperacao } from "@/components/relatorio-operacao";
+import { fmtUnid } from "@/lib/relatorio-html";
 
 export const Route = createFileRoute("/_app/analisar-trabalho")({
   component: AnalisarTrabalho,
@@ -163,7 +164,7 @@ function AnalisarTrabalho() {
                   <td className="px-2 py-1">{fmt(d.haPorHora)}</td>
                   <td className="px-2 py-1">{fmt(d.velocidade)}</td>
                   <td className="px-2 py-1">{fmt(d.lPorHa, 2)}</td>
-                  <td className="px-2 py-1">{d.taxaAplicada != null ? `${fmt(d.taxaAplicada)} / ${fmt(d.taxaAlvo)} ${d.taxaUnid}` : "—"}</td>
+                  <td className="px-2 py-1">{d.taxaAplicada != null ? `${fmt(d.taxaAplicada)} / ${fmt(d.taxaAlvo)} ${fmtUnid(d.taxaUnid)}` : "—"}</td>
                   <td className="px-2 py-1 font-medium" style={{ color: d.alertaTaxa ? "#EA7F31" : undefined }}>{d.desvioPct != null ? `${fmt(d.desvioPct)}%` : "—"}</td>
                   <td className="no-print px-2 py-1">
                     {d.operationId && (
