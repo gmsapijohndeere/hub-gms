@@ -149,8 +149,8 @@ function AnalisarTrabalho() {
               <tr>{["Dia", "Faz.", "Talhão", "Atividade", "Máquina", "Operador", "Produto", "ha", "h", "ha/h", "km/h", "L/ha", "Taxa (aplic./alvo)", "Desvio", ""].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {f.map((d) => (
-                <tr key={d.operationId + d.dia} className="border-t">
+              {f.map((d, i) => (
+                <tr key={`${d.operationId}|${d.dia}|${d.maquina}|${d.produto}|${i}`} className="border-t">
                   <td className="px-2 py-1">{dm(d.dia)}</td>
                   <td className="px-2 py-1">{d.fazenda}</td>
                   <td className="px-2 py-1">{d.talhao}</td>
