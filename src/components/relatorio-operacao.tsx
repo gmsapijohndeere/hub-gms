@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, format, parseISO, subDays } from "date-fns";
 import { listTrabalhoDia } from "@/lib/trabalho";
-import { carregarMapa, renderizarCamada, type MapaOperacao } from "@/lib/mapa-operacao";
+import { carregarMapa, gravarCache, lerCache, renderizarCamada, type Imagem, type MapaOperacao } from "@/lib/mapa-operacao";
 import { fmt, htmlRelatorio, imprimirHtml, resumir } from "@/lib/relatorio-html";
 
 interface Props { op: string; dia: string; titulo: string; onFechar: () => void }
@@ -13,6 +13,8 @@ export function RelatorioOperacao({ op, dia, titulo, onFechar }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [mapa, setMapa] = useState<MapaOperacao | null>(null);
   const [camada, setCamada] = useState(0);
+  const [guardadas, setGuardadas] = useState<Imagem[] | null>(null);
+  const [doCache, setDoCache] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const rowsQ = useQuery({
@@ -24,13 +26,24 @@ export function RelatorioOperacao({ op, dia, titulo, onFechar }: Props) {
   useEffect(() => {
     const ac = new AbortController();
     abortRef.current = ac;
-    carregarMapa(op, (msg, p) => { setFase(msg); if (p != null) setPct(p); }, ac.signal)
-      .then((m) => { if (!ac.signal.aborted) setMapa(m); })
-      .catch((e: Error) => { if (!ac.signal.aborted) setErro(e.message); });
+    setFase("Verificando se o mapa já está pronto…");
+    void (async () => {
+      const c = await lerCache(op);
+      if (ac.signal.aborted) return;
+      if (c) { setGuardadas(c.imagens); setDoCache(true); setMapa(c.mapa); return; }
+      try {
+        const m = await carregarMapa(op, (msg, p) => { setFase(msg); if (p != null) setPct(p); }, ac.signal);
+        if (ac.signal.aborted) return;
+        setMapa(m);
+        void gravarCache(op, m); // guarda para as próximas aberturas (só operações encerradas)
+      } catch (e) {
+        if (!ac.signal.aborted) setErro((e as Error).message);
+      }
+    })();
     return () => ac.abort();
   }, [op]);
 
-  const img = useMemo(() => (mapa ? renderizarCamada(mapa, camada) : null), [mapa, camada]);
+  const img = useMemo(() => (mapa ? (guardadas ? (guardadas[camada] ?? null) : renderizarCamada(mapa, camada)) : null), [mapa, camada, guardadas]);
 
   function gerar() {
     if (!mapa || !img || !resumo) return;
@@ -54,7 +67,7 @@ export function RelatorioOperacao({ op, dia, titulo, onFechar }: Props) {
             <div className="space-y-2">
               <div>{fase}</div>
               <div className="h-2 w-full overflow-hidden rounded" style={{ background: "#E3E2D6" }}><div className="h-2 transition-all" style={{ width: `${Math.round(pct * 100)}%`, background: "#A0C64B" }} /></div>
-              <div className="text-xs text-muted-foreground">Arquivo grande (centenas de milhares de pontos): pode levar de 20 s a 2 min na primeira vez.</div>
+              <div className="text-xs text-muted-foreground">Primeira vez nesta operação: pode levar de 1 a 3 min. Nas próximas aberturas o mapa já estará pronto.</div>
             </div>
           )}
           {mapa && img && (
@@ -68,7 +81,7 @@ export function RelatorioOperacao({ op, dia, titulo, onFechar }: Props) {
                 <button onClick={gerar} disabled={!resumo} className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7" }}>
                   {resumo ? "Gerar PDF" : "Carregando totais…"}
                 </button>
-                <span className="text-xs text-muted-foreground">Resolução {fmt(mapa.cellM, 0)} m · {fmt(mapa.stats.validos, 0)} pontos</span>
+                <span className="text-xs text-muted-foreground">{doCache ? "Mapa já pronto · " : ""}Resolução {fmt(mapa.cellM, mapa.cellM < 10 ? 1 : 0)} m · {fmt(mapa.stats.validos, 0)} pontos</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
                 <img src={img.dataUrl} alt="Mapa da operação" className="max-h-[60vh] w-auto max-w-full rounded border bg-white object-contain" />

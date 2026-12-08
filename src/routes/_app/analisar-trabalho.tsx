@@ -7,6 +7,7 @@ import { listTrabalhoDia } from "@/lib/trabalho";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioOperacao } from "@/components/relatorio-operacao";
 import { fmtUnid } from "@/lib/relatorio-html";
+import { prefetchMapa } from "@/lib/mapa-operacao";
 
 export const Route = createFileRoute("/_app/analisar-trabalho")({
   component: AnalisarTrabalho,
@@ -168,7 +169,7 @@ function AnalisarTrabalho() {
                   <td className="px-2 py-1 font-medium" style={{ color: d.alertaTaxa ? "#EA7F31" : undefined }}>{d.desvioPct != null ? `${fmt(d.desvioPct)}%` : "—"}</td>
                   <td className="no-print px-2 py-1">
                     {d.operationId && (
-                      <button onClick={() => setRelat({ op: d.operationId, dia: d.dia, titulo: `${d.fazenda} · ${d.talhao} · ${NOME[d.atividade] ?? d.atividade}` })}
+                      <button onMouseEnter={() => prefetchMapa(d.operationId)} onFocus={() => prefetchMapa(d.operationId)} onClick={() => setRelat({ op: d.operationId, dia: d.dia, titulo: `${d.fazenda} · ${d.talhao} · ${NOME[d.atividade] ?? d.atividade}` })}
                         className="whitespace-nowrap rounded px-2 py-0.5 text-xs" style={{ background: "#A0C64B", color: "#222222" }} title="Mapa e PDF da operação (dados da máquina)">
                         Mapa/PDF
                       </button>

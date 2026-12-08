@@ -73,7 +73,7 @@ async function aguardarPronto(op: string, tk: string, prog: Progresso, signal?: 
     if (r.status === 202) {
       await r.body?.cancel();
       if (Date.now() - t0 > 300_000) throw new Error("A John Deere ainda está gerando o arquivo. Tente de novo em alguns minutos.");
-      prog("Aguardando a John Deere gerar o arquivo do mapa…");
+      prog(`Etapa 1 de 3 · a John Deere está preparando o arquivo (${Math.round((Date.now() - t0) / 1000)} s)…`);
       await sleep(6000);
       continue;
     }
@@ -220,9 +220,9 @@ interface Atributo { Name: string; Unit?: string; Description?: string }
 /** Baixa e processa o shapefile da operação. Pode levar de 20 s a alguns minutos (arquivo grande). */
 export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSignal): Promise<MapaOperacao> {
   const tk = await tokenUsuario();
-  prog("Pedindo o arquivo do mapa à John Deere…");
+  prog("Etapa 1 de 3 · pedindo o arquivo do mapa à John Deere…");
   const total = await aguardarPronto(op, tk, prog, signal);
-  prog("Lendo o índice do arquivo…");
+  prog("Etapa 2 de 3 · lendo o índice do arquivo…", 0.01);
   const ents = await lerDiretorio(op, tk, total, signal);
   const eShp = ents.find((x) => x.nome.toLowerCase().endsWith(".shp"));
   const eDbf = ents.find((x) => x.nome.toLowerCase().endsWith(".dbf"));
@@ -236,8 +236,8 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
   const attrs: Record<string, Atributo> = {};
   for (const a of ((meta?.["DataAttributes"] as Atributo[] | undefined) ?? [])) attrs[a.Name] = a;
 
-  prog("Baixando as posições dos pontos…", 0.02);
-  const shp = await lerInteiro(op, tk, eShp, signal, (p) => prog("Baixando as posições dos pontos…", 0.02 + p * 0.1));
+  prog("Etapa 2 de 3 · baixando as posições dos pontos…", 0.02);
+  const shp = await lerInteiro(op, tk, eShp, signal, (p) => prog("Etapa 2 de 3 · baixando as posições dos pontos…", 0.02 + p * 0.1));
   const sv = new DataView(shp.buffer);
   if (sv.getInt32(32, true) !== 1 || (shp.length - 100) % 28 !== 0) throw new Error("Formato do shapefile inesperado (esperado: pontos).");
   const nPts = (shp.length - 100) / 28;
@@ -360,7 +360,12 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
     if (done) break;
     processar(value);
     lido += value.length;
-    if (lido >= proxProg) { prog("Processando os pontos da operação…", 0.12 + Math.min(0.85, lido / eDbf.desc) * 0.85); proxProg = lido + 32 * 1048576; }
+    if (lido >= proxProg) {
+      const f = Math.min(1, lido / eDbf.desc);
+      prog(`Etapa 3 de 3 · baixando e processando os pontos: ${Math.round(f * 100)} % (${Math.round(lido / 1048576)} de ${Math.round(eDbf.desc / 1048576)} MB)`, 0.12 + f * 0.85);
+      proxProg = lido + 32 * 1048576;
+      await sleep(0); // devolve o controle ao navegador para a tela não travar
+    }
   }
   if (!hdr || !L.length) throw new Error("Arquivo de atributos vazio.");
 
@@ -516,4 +521,79 @@ export function renderizarCamada(m: MapaOperacao, idx: number, nClasses = 7): Im
   gc.fillText("N", nxp, pad * 0.6 + u * 3.2);
   gc.beginPath(); gc.moveTo(nxp, pad * 0.4); gc.lineTo(nxp - u * 0.7, pad * 0.4 + u * 2); gc.lineTo(nxp + u * 0.7, pad * 0.4 + u * 2); gc.closePath(); gc.fill();
   return { dataUrl: grande.toDataURL("image/png"), largura: W, altura: H, classes };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pré-pedido à John Deere e cache do mapa pronto (Storage "mapas-operacao")
+// ---------------------------------------------------------------------------------------------
+
+const BUCKET = "mapas-operacao";
+const CACHE_V = "v1"; // mude ao alterar fórmulas/visual do mapa: invalida os mapas guardados
+const vistos = new Set<string>();
+
+/** Mapa guardado: stats + imagens já desenhadas (sem a grade de valores). */
+export interface MapaEmCache { mapa: MapaOperacao; imagens: Imagem[] }
+
+const blobParaDataUrl = (b: Blob) => new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(b); });
+
+/** Lê o mapa guardado desta operação (ou null se não existir / o bucket não estiver disponível). */
+export async function lerCache(op: string): Promise<MapaEmCache | null> {
+  try {
+    const sb = getSupabase();
+    if (!sb) return null;
+    const { data, error } = await sb.storage.from(BUCKET).download(`${op}/${CACHE_V}/meta.json`);
+    if (error || !data) return null;
+    const j = JSON.parse(await data.text()) as { mapa: Omit<MapaOperacao, "camadas"> & { camadas: Omit<Camada, "valores">[] }; imgs: { largura: number; altura: number; classes: Classe[] }[] };
+    const imagens = await Promise.all(j.imgs.map(async (im, i) => {
+      const r = await sb.storage.from(BUCKET).download(`${op}/${CACHE_V}/${i}.png`);
+      if (r.error || !r.data) throw new Error("imagem ausente");
+      return { dataUrl: await blobParaDataUrl(r.data), largura: im.largura, altura: im.altura, classes: im.classes };
+    }));
+    return { mapa: { ...j.mapa, camadas: j.mapa.camadas.map((c) => ({ ...c, valores: new Float32Array(0) })) }, imagens };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Guarda o mapa pronto para as próximas aberturas (de qualquer usuário). Só guarda operações já encerradas
+ * (último ponto com mais de 12 h), para não congelar um mapa parcial. Falhas são ignoradas.
+ */
+export async function gravarCache(op: string, m: MapaOperacao): Promise<boolean> {
+  try {
+    const sb = getSupabase();
+    const fim = m.stats.fimIso ? Date.parse(m.stats.fimIso) : NaN;
+    if (!sb || !Number.isFinite(fim) || Date.now() - fim < 12 * 3600_000) return false;
+    const imgs: { largura: number; altura: number; classes: Classe[] }[] = [];
+    for (let i = 0; i < m.camadas.length; i++) {
+      await sleep(0);
+      const im = renderizarCamada(m, i);
+      const blob = await (await fetch(im.dataUrl)).blob();
+      const up = await sb.storage.from(BUCKET).upload(`${op}/${CACHE_V}/${i}.png`, blob, { upsert: true, contentType: "image/png" });
+      if (up.error) return false;
+      imgs.push({ largura: im.largura, altura: im.altura, classes: im.classes });
+    }
+    const mapa = { ...m, camadas: m.camadas.map(({ chave, rotulo, unidade }) => ({ chave, rotulo, unidade })) };
+    const up = await sb.storage.from(BUCKET).upload(`${op}/${CACHE_V}/meta.json`, new Blob([JSON.stringify({ mapa, imgs })], { type: "application/json" }), { upsert: true, contentType: "application/json" });
+    return !up.error;
+  } catch {
+    return false;
+  }
+}
+
+/** Faz o pedido à John Deere antecipadamente (ex.: ao passar o mouse no botão), uma vez por operação, se não houver mapa guardado. */
+export function prefetchMapa(op: string) {
+  if (vistos.has(op)) return;
+  vistos.add(op);
+  void (async () => {
+    try {
+      const sb = getSupabase();
+      if (sb) {
+        const { data } = await sb.storage.from(BUCKET).download(`${op}/${CACHE_V}/meta.json`);
+        if (data) return;
+      }
+      const r = await pedir(op, await tokenUsuario(), "bytes=0-0");
+      await r.body?.cancel();
+    } catch { /* o pré-pedido é só uma otimização */ }
+  })();
 }
