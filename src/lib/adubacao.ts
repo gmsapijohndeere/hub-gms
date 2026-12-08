@@ -67,6 +67,7 @@ export async function salvarDepara(nomeJd: string, produtoId: number | null): Pr
 
 const COR: Record<SitAdub, string> = { CONCLUIDO: "#A0C64B", EM_ANDAMENTO: "#E1B75A", PENDENTE: "#CFCABB", NAO_PLANEJADO: "#EEECE3" };
 const NOME_SIT: Record<SitAdub, string> = { CONCLUIDO: "Concluído", EM_ANDAMENTO: "Em andamento", PENDENTE: "Pendente", NAO_PLANEJADO: "Não planejado" };
+const cod = (t: string) => t.replace(/\s+/g, ""); // padrão do PCP: "CR 13" → "CR13"
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 interface Total { meta: number; aplicada: number; faltante: number; pct: number | null }
@@ -102,7 +103,7 @@ export function svgMapa(geo: GeoTalhao[], st: Map<string, SitAdub>, fazenda: str
     let cx = 0, cy = 0;
     for (const [x, y] of maior) { cx += x!; cy += y!; }
     cx /= maior.length; cy /= maior.length;
-    rotulos += `<text x="${((cx - minX) * k * esc1000 + m).toFixed(1)}" y="${((maxY - cy) * esc1000 + m + fs * 0.35).toFixed(1)}" font-size="${fs.toFixed(1)}" text-anchor="middle" font-weight="700" fill="#222" stroke="#fff" stroke-width="${(fs * 0.22).toFixed(1)}" paint-order="stroke">${esc(t.talhao)}</text>`;
+    rotulos += `<text x="${((cx - minX) * k * esc1000 + m).toFixed(1)}" y="${((maxY - cy) * esc1000 + m + fs * 0.35).toFixed(1)}" font-size="${fs.toFixed(1)}" text-anchor="middle" font-weight="700" fill="#222" stroke="#fff" stroke-width="${(fs * 0.22).toFixed(1)}" paint-order="stroke">${esc(cod(t.talhao))}</text>`;
   }
   const norte = `<g transform="translate(${(pw + m - 16).toFixed(0)},${m + 4})"><path d="M0,0 L-5,14 L0,11 L5,14Z" fill="#222"/><text y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#222">N</text></g>`;
   return `<svg viewBox="0 0 ${(pw + 2 * m).toFixed(0)} ${(ph + 2 * m).toFixed(0)}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet">${paths}${rotulos}${norte}</svg>`;
@@ -145,7 +146,7 @@ export function htmlAdubacao(produto: string, safra: string, rows: TalhaoAdub[],
     const st = new Map(porFaz.get(f)!.map((r) => [r.talhao, r.situacao] as const));
     const nome = NOME_FAZENDA[f] ?? f;
     const cab = `<h2>Fazenda ${esc(nome)} — ${esc(produto)}</h2><div class="sub">${linhas.length} talhões planejados · Safra ${esc(safra)}</div>${kpis(t, "Área total")}`;
-    const tabela = (ls: TalhaoAdub[], cls = "") => `<table class="tb ${cls}"><thead><tr><th>Talhão</th><th>Área total (ha)</th><th>Aplicada (ha)</th><th>Faltante (ha)</th><th>%</th><th>Status</th></tr></thead><tbody>${ls.map((r) => `<tr><td><b>${esc(r.talhao)}</b></td><td>${fmt(r.meta)}</td><td>${fmt(Math.min(r.realizado, r.meta))}</td><td>${fmt(Math.max(r.meta - r.realizado, 0))}</td><td>${r.pct != null ? `${fmt(Math.min(r.pct, 100))}%` : "—"}</td><td>${chip(NOME_SIT[r.situacao], r.situacao)}</td></tr>`).join("")}<tr class="tot"><td>Total ${esc(nome)}</td><td>${fmt(t.meta)}</td><td>${fmt(t.aplicada)}</td><td>${fmt(t.faltante)}</td><td>${t.pct != null ? `${fmt(t.pct)}%` : "—"}</td><td></td></tr></tbody></table>`;
+    const tabela = (ls: TalhaoAdub[], cls = "") => `<table class="tb ${cls}"><thead><tr><th>Talhão</th><th>Área total (ha)</th><th>Aplicada (ha)</th><th>Faltante (ha)</th><th>%</th><th>Status</th></tr></thead><tbody>${ls.map((r) => `<tr><td><b>${esc(cod(r.talhao))}</b></td><td>${fmt(r.meta)}</td><td>${fmt(Math.min(r.realizado, r.meta))}</td><td>${fmt(Math.max(r.meta - r.realizado, 0))}</td><td>${r.pct != null ? `${fmt(Math.min(r.pct, 100))}%` : "—"}</td><td>${chip(NOME_SIT[r.situacao], r.situacao)}</td></tr>`).join("")}<tr class="tot"><td>Total ${esc(nome)}</td><td>${fmt(t.meta)}</td><td>${fmt(t.aplicada)}</td><td>${fmt(t.faltante)}</td><td>${t.pct != null ? `${fmt(t.pct)}%` : "—"}</td><td></td></tr></tbody></table>`;
     const mapa = `<div class="cartao mapacard"><div class="ct">Mapa — status de aplicação</div><div class="mapa">${svgMapa(geo, st, f)}</div>${legenda}</div>`;
     if (linhas.length <= 14) return [`<div class="pgA">${topo(titulo)}<div class="corpo">${cab}<div class="duas"><div class="cartao"><div class="ct">Área por talhão</div>${tabela(linhas)}</div>${mapa}</div></div>${rodape}</div>`];
     const meio = Math.ceil(linhas.length / 2);
