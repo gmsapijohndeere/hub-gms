@@ -1,3 +1,4 @@
+import { Inflate } from "fflate";
 import { getSupabase } from "./supabase";
 
 /**
@@ -103,15 +104,37 @@ async function lerDiretorio(op: string, tk: string, total: number, signal?: Abor
   return ents;
 }
 
+/**
+ * Descompacta (deflate bruto) em fluxo. Usa fflate em vez de DecompressionStream porque o Chrome
+ * rejeita o arquivo inteiro ("Junk found after end of compressed data") quando sobram bytes depois
+ * do fim do bloco compactado, como acontece em alguns ZIPs da John Deere. Aqui o excedente é ignorado.
+ */
+function inflarFluxo(origem: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const rd = origem.getReader();
+  let ctrl!: ReadableStreamDefaultController<Uint8Array>;
+  let fim = false;
+  const inf = new Inflate((chunk) => { if (!fim) ctrl.enqueue(chunk); });
+  const FATIA = 32768; // fatias pequenas evitam alocar centenas de MB de uma vez
+  return new ReadableStream<Uint8Array>({
+    start(c) { ctrl = c; },
+    async pull(c) {
+      try {
+        const { value, done } = await rd.read();
+        if (done) { fim = true; c.close(); return; }
+        for (let i = 0; i < value.length && !fim; i += FATIA) inf.push(value.subarray(i, Math.min(i + FATIA, value.length)));
+      } catch (e) { c.error(e); }
+    },
+    cancel(m) { fim = true; return rd.cancel(m); },
+  });
+}
+
 async function abrirEntrada(op: string, tk: string, e: Ent, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
   const lh = new Uint8Array(await (await pedir(op, tk, `bytes=${e.off}-${e.off + 29}`, signal)).arrayBuffer());
   const ld = new DataView(lh.buffer);
   const ini = e.off + 30 + ld.getUint16(26, true) + ld.getUint16(28, true);
   const r = await pedir(op, tk, `bytes=${ini}-${ini + e.comp - 1}`, signal);
   if (!r.body) throw new Error("Resposta sem corpo.");
-  if (e.metodo === 0) return r.body;
-  if (typeof DecompressionStream === "undefined") throw new Error("Este navegador não suporta descompactação em fluxo. Use uma versão recente do Chrome, Edge ou Safari.");
-  return r.body.pipeThrough(new DecompressionStream("deflate-raw") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+  return e.metodo === 0 ? r.body : inflarFluxo(r.body);
 }
 
 async function lerInteiro(op: string, tk: string, e: Ent, signal?: AbortSignal, onPct?: (p: number) => void): Promise<Uint8Array> {
@@ -122,9 +145,12 @@ async function lerInteiro(op: string, tk: string, e: Ent, signal?: AbortSignal, 
   for (;;) {
     const { value, done } = await rd.read();
     if (done) break;
-    out.set(value, p); p += value.length;
+    const n = Math.min(value.length, out.length - p);
+    out.set(n < value.length ? value.subarray(0, n) : value, p); p += n;
     onPct?.(p / e.desc);
+    if (n < value.length) break; // excedente além do tamanho declarado
   }
+  if (p < e.desc) throw new Error(`Arquivo incompleto (${e.nome}).`);
   return out;
 }
 
