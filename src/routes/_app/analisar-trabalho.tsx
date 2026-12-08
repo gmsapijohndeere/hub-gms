@@ -5,6 +5,7 @@ import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { ExportarPdf } from "@/components/export-pdf";
+import { RelatorioOperacao } from "@/components/relatorio-operacao";
 
 export const Route = createFileRoute("/_app/analisar-trabalho")({
   component: AnalisarTrabalho,
@@ -36,6 +37,7 @@ function AnalisarTrabalho() {
   const [maquina, setMaquina] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
   const [visao, setVisao] = useState<"detalhe" | "talhao">("detalhe");
+  const [relat, setRelat] = useState<{ op: string; dia: string; titulo: string } | null>(null);
 
   const q = useQuery({ queryKey: ["trabalho-dia", ini, fim], queryFn: () => listTrabalhoDia(ini, fim) });
   const dados = q.data ?? [];
@@ -144,7 +146,7 @@ function AnalisarTrabalho() {
         {visao === "detalhe" ? (
           <table className="w-full text-sm">
             <thead style={{ background: "#3E5923", color: "#F1F0E7" }}>
-              <tr>{["Dia", "Faz.", "Talhão", "Atividade", "Máquina", "Operador", "Produto", "ha", "h", "ha/h", "km/h", "L/ha", "Taxa (aplic./alvo)", "Desvio"].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
+              <tr>{["Dia", "Faz.", "Talhão", "Atividade", "Máquina", "Operador", "Produto", "ha", "h", "ha/h", "km/h", "L/ha", "Taxa (aplic./alvo)", "Desvio", ""].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
             </thead>
             <tbody>
               {f.map((d) => (
@@ -163,6 +165,14 @@ function AnalisarTrabalho() {
                   <td className="px-2 py-1">{fmt(d.lPorHa, 2)}</td>
                   <td className="px-2 py-1">{d.taxaAplicada != null ? `${fmt(d.taxaAplicada)} / ${fmt(d.taxaAlvo)} ${d.taxaUnid}` : "—"}</td>
                   <td className="px-2 py-1 font-medium" style={{ color: d.alertaTaxa ? "#EA7F31" : undefined }}>{d.desvioPct != null ? `${fmt(d.desvioPct)}%` : "—"}</td>
+                  <td className="no-print px-2 py-1">
+                    {d.operationId && (
+                      <button onClick={() => setRelat({ op: d.operationId, dia: d.dia, titulo: `${d.fazenda} · ${d.talhao} · ${NOME[d.atividade] ?? d.atividade}` })}
+                        className="whitespace-nowrap rounded px-2 py-0.5 text-xs" style={{ background: "#A0C64B", color: "#222222" }} title="Mapa e PDF da operação (dados da máquina)">
+                        Mapa/PDF
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -190,6 +200,7 @@ function AnalisarTrabalho() {
           </table>
         )}
       </div>
+      {relat && <RelatorioOperacao op={relat.op} dia={relat.dia} titulo={relat.titulo} onFechar={() => setRelat(null)} />}
       <p className="text-xs text-muted-foreground">Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; no resumo, a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
     </div>
   );

@@ -1,0 +1,425 @@
+import { getSupabase } from "./supabase";
+
+/**
+ * Mapa de uma operação a partir do shapefile exportado pela John Deere (Field Operations API).
+ * O arquivo chega pela função `jd-mapa` (repassa o ZIP do S3 da John Deere, com autenticação do usuário do Hub).
+ * A leitura pesada (≈1 GB de atributos descompactados) roda aqui no navegador, em fluxo, e vira uma grade pequena.
+ */
+
+const BASE = (import.meta.env["VITE_SUPABASE_URL"] as string | undefined) || "https://smcqpshsighimqceumbc.supabase.co";
+const FN_URL = `${BASE}/functions/v1/jd-mapa`;
+
+export type Progresso = (msg: string, pct?: number) => void;
+
+export interface Camada {
+  chave: string;
+  rotulo: string;
+  unidade: string;
+  /** média por célula (0 = sem dado) */
+  valores: Float32Array;
+}
+
+export interface Classe { de: number; ate: number; cor: string; pct: number }
+
+export interface MapaOperacao {
+  nx: number; ny: number; cellM: number;
+  bbox: [number, number, number, number];
+  camadas: Camada[];
+  stats: {
+    pontos: number; validos: number; descartados: number;
+    areaBrutaHa: number; areaCoberturaHa: number; volumeL: number;
+    taxaMediaPond: number | null; taxaAlvoPond: number | null; cvPct: number | null;
+    dentro5Pct: number | null; dentro10Pct: number | null; dentro20Pct: number | null;
+    velMedia: number | null; elevMedia: number | null; combustivelL: number | null;
+    temp: number | null; umidade: number | null; deltaT: number | null;
+  };
+  maquinas: { id: string; nome: string; serie: string; operador: string; pontos: number }[];
+  produto: string;
+  meta: Record<string, unknown> | null;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function tokenUsuario(): Promise<string> {
+  const sb = getSupabase();
+  if (!sb) throw new Error("não conectado");
+  const { data } = await sb.auth.getSession();
+  const t = data.session?.access_token;
+  if (!t) throw new Error("Sessão expirada — entre novamente no Hub.");
+  return t;
+}
+
+function pedir(op: string, tk: string, range?: string, signal?: AbortSignal) {
+  return fetch(`${FN_URL}?op=${op}`, { headers: { Authorization: `Bearer ${tk}`, ...(range ? { Range: range } : {}) }, signal });
+}
+
+async function aguardarPronto(op: string, tk: string, prog: Progresso, signal?: AbortSignal): Promise<number> {
+  const t0 = Date.now();
+  for (;;) {
+    const r = await pedir(op, tk, "bytes=0-0", signal);
+    if (r.status === 206 || r.status === 200) {
+      const total = Number((r.headers.get("content-range") ?? "").split("/")[1]);
+      await r.body?.cancel();
+      if (!total) throw new Error("Tamanho do arquivo desconhecido.");
+      return total;
+    }
+    if (r.status === 202) {
+      await r.body?.cancel();
+      if (Date.now() - t0 > 300_000) throw new Error("A John Deere ainda está gerando o arquivo. Tente de novo em alguns minutos.");
+      prog("Aguardando a John Deere gerar o arquivo do mapa…");
+      await sleep(6000);
+      continue;
+    }
+    const j = await r.json().catch(() => ({}) as { erro?: string });
+    throw new Error((j as { erro?: string }).erro ?? `Erro ${r.status} ao obter o arquivo do mapa.`);
+  }
+}
+
+interface Ent { nome: string; metodo: number; comp: number; desc: number; off: number }
+
+async function lerDiretorio(op: string, tk: string, total: number, signal?: AbortSignal): Promise<Ent[]> {
+  const n = Math.min(total, 65536);
+  const r = await pedir(op, tk, `bytes=${total - n}-${total - 1}`, signal);
+  const cauda = new Uint8Array(await r.arrayBuffer());
+  const dv = new DataView(cauda.buffer);
+  let e = cauda.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("Arquivo ZIP inválido.");
+  const cdSize = dv.getUint32(e + 12, true), cdOff = dv.getUint32(e + 16, true);
+  if (cdOff === 0xffffffff) throw new Error("ZIP64 não suportado.");
+  const r2 = await pedir(op, tk, `bytes=${cdOff}-${cdOff + cdSize - 1}`, signal);
+  const cd = new Uint8Array(await r2.arrayBuffer());
+  const d = new DataView(cd.buffer);
+  const ents: Ent[] = [];
+  let p = 0;
+  while (p + 46 <= cd.length && d.getUint32(p, true) === 0x02014b50) {
+    const nl = d.getUint16(p + 28, true), el = d.getUint16(p + 30, true), cl = d.getUint16(p + 32, true);
+    ents.push({
+      nome: new TextDecoder().decode(cd.subarray(p + 46, p + 46 + nl)), metodo: d.getUint16(p + 10, true),
+      comp: d.getUint32(p + 20, true), desc: d.getUint32(p + 24, true), off: d.getUint32(p + 42, true),
+    });
+    p += 46 + nl + el + cl;
+  }
+  return ents;
+}
+
+async function abrirEntrada(op: string, tk: string, e: Ent, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+  const lh = new Uint8Array(await (await pedir(op, tk, `bytes=${e.off}-${e.off + 29}`, signal)).arrayBuffer());
+  const ld = new DataView(lh.buffer);
+  const ini = e.off + 30 + ld.getUint16(26, true) + ld.getUint16(28, true);
+  const r = await pedir(op, tk, `bytes=${ini}-${ini + e.comp - 1}`, signal);
+  if (!r.body) throw new Error("Resposta sem corpo.");
+  if (e.metodo === 0) return r.body;
+  if (typeof DecompressionStream === "undefined") throw new Error("Este navegador não suporta descompactação em fluxo. Use uma versão recente do Chrome, Edge ou Safari.");
+  return r.body.pipeThrough(new DecompressionStream("deflate-raw") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+}
+
+async function lerInteiro(op: string, tk: string, e: Ent, signal?: AbortSignal, onPct?: (p: number) => void): Promise<Uint8Array> {
+  const s = await abrirEntrada(op, tk, e, signal);
+  const out = new Uint8Array(e.desc);
+  let p = 0;
+  const rd = s.getReader();
+  for (;;) {
+    const { value, done } = await rd.read();
+    if (done) break;
+    out.set(value, p); p += value.length;
+    onPct?.(p / e.desc);
+  }
+  return out;
+}
+
+function num(b: Uint8Array, o: number, len: number): number {
+  let i = o;
+  const f = o + len;
+  while (i < f && b[i] === 32) i++;
+  let neg = false;
+  if (b[i] === 45) { neg = true; i++; }
+  let v = 0;
+  while (i < f && b[i] >= 48 && b[i] <= 57) { v = v * 10 + (b[i] - 48); i++; }
+  if (b[i] === 46) {
+    i++;
+    let s = 0.1, k = 0;
+    while (i < f && k < 6 && b[i] >= 48 && b[i] <= 57) { v += (b[i] - 48) * s; s /= 10; i++; k++; }
+  }
+  return neg ? -v : v;
+}
+
+interface Campo { nome: string; tipo: string; len: number; off: number }
+
+function cabecalhoDbf(b: Uint8Array) {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const hdr = dv.getUint16(8, true), tam = dv.getUint16(10, true);
+  const campos: Campo[] = [];
+  let off = 1;
+  for (let o = 32; o < hdr - 1 && b[o] !== 0x0d; o += 32) {
+    const len = b[o + 16];
+    campos.push({ nome: new TextDecoder().decode(b.subarray(o, o + 11)).replace(/\0+$/g, "").trim(), tipo: String.fromCharCode(b[o + 11]), len, off });
+    off += len;
+  }
+  return { hdr, tam, campos };
+}
+
+const NAO_CAMADA = new Set(["Time", "Heading", "DISTANCE", "SWATHWIDTH", "Product", "SECTIONID", "IsoTime", "Machine", "FUEL", "AIRTEMP", "WINDDRCTN", "WINDSPEED", "HUMIDITY", "SOILTEMP", "DELTAT", "ControlRate"]);
+
+function unidadeLegivel(u?: string): string {
+  if (!u) return "";
+  const m: Record<string, string> = { "l1ha-1": "l/ha", "kg1ha-1": "kg/ha", "km1hr-1": "km/h", "m": "m", "prcnt": "%", "C": "°C", "ha-1": "/ha", "seeds1ha-1": "sementes/ha", "t1ha-1": "t/ha" };
+  if (m[u]) return m[u];
+  return u.replace(/(\w+?)1(\w+)-1/, "$1/$2").replace("hr", "h");
+}
+
+interface Atributo { Name: string; Unit?: string; Description?: string }
+
+/** Baixa e processa o shapefile da operação. Pode levar de 20 s a alguns minutos (arquivo grande). */
+export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSignal): Promise<MapaOperacao> {
+  const tk = await tokenUsuario();
+  prog("Pedindo o arquivo do mapa à John Deere…");
+  const total = await aguardarPronto(op, tk, prog, signal);
+  prog("Lendo o índice do arquivo…");
+  const ents = await lerDiretorio(op, tk, total, signal);
+  const eShp = ents.find((x) => x.nome.toLowerCase().endsWith(".shp"));
+  const eDbf = ents.find((x) => x.nome.toLowerCase().endsWith(".dbf"));
+  const eMeta = ents.find((x) => x.nome.toLowerCase().endsWith("metadata.json"));
+  if (!eShp || !eDbf) throw new Error("O arquivo não traz as camadas de pontos (shp/dbf).");
+
+  let meta: Record<string, unknown> | null = null;
+  if (eMeta) {
+    try { meta = JSON.parse(new TextDecoder().decode(await lerInteiro(op, tk, eMeta, signal))); } catch { meta = null; }
+  }
+  const attrs: Record<string, Atributo> = {};
+  for (const a of ((meta?.["DataAttributes"] as Atributo[] | undefined) ?? [])) attrs[a.Name] = a;
+
+  prog("Baixando as posições dos pontos…", 0.02);
+  const shp = await lerInteiro(op, tk, eShp, signal, (p) => prog("Baixando as posições dos pontos…", 0.02 + p * 0.1));
+  const sv = new DataView(shp.buffer);
+  if (sv.getInt32(32, true) !== 1 || (shp.length - 100) % 28 !== 0) throw new Error("Formato do shapefile inesperado (esperado: pontos).");
+  const nPts = (shp.length - 100) / 28;
+  const [minLon, minLat, maxLon, maxLat] = [sv.getFloat64(36, true), sv.getFloat64(44, true), sv.getFloat64(52, true), sv.getFloat64(60, true)];
+  const latC = (minLat + maxLat) / 2;
+  const kx = Math.cos((latC * Math.PI) / 180) * 111320, ky = 110574;
+  const largM = (maxLon - minLon) * kx, altM = (maxLat - minLat) * ky;
+  let cell = 3;
+  while ((largM / cell + 1) * (altM / cell + 1) > 1_500_000) cell *= 1.25;
+  const nx = Math.floor(largM / cell) + 1, ny = Math.floor(altM / cell) + 1, N = nx * ny;
+
+  // ---- varredura dos atributos em fluxo ----
+  const s = await abrirEntrada(op, tk, eDbf, signal);
+  const rd = s.getReader();
+  let hdr: ReturnType<typeof cabecalhoDbf> | null = null;
+  let resto = new Uint8Array(0);
+  let i = 0, lido = 0, proxProg = 0;
+  let L: { c: Campo; soma: Float32Array }[] = [];
+  const cn = new Uint16Array(N);
+  let cT: Campo | undefined, cW!: Campo, cD!: Campo, cV: Campo | undefined, cM: Campo | undefined, cEl: Campo | undefined, cFu: Campo | undefined, cAt: Campo | undefined, cHu: Campo | undefined, cDt: Campo | undefined;
+  const st = { validos: 0, descartados: 0, areaM2: 0, vol: 0, somaTpond: 0, somaApond: 0, somaA2pond: 0, d5: 0, d10: 0, d20: 0, velS: 0, velN: 0, elS: 0, elN: 0, fuS: 0, atS: 0, huS: 0, dtS: 0, cN: 0 };
+  const maqN: Record<number, number> = {};
+
+  const processar = (blk: Uint8Array) => {
+    let buf = blk;
+    if (resto.length) { buf = new Uint8Array(resto.length + blk.length); buf.set(resto); buf.set(blk, resto.length); }
+    let p = 0;
+    if (!hdr) {
+      if (buf.length < 8192) { resto = buf.slice(); return; }
+      hdr = cabecalhoDbf(buf);
+      p = hdr.hdr;
+      const f = (n: string) => hdr!.campos.find((c) => c.nome === n);
+      cT = f("TargetRate"); cW = f("SWATHWIDTH")!; cD = f("DISTANCE")!; cV = f("VEHICLSPEED"); cM = f("Machine"); cEl = f("Elevation"); cFu = f("FUEL");
+      cAt = f("AIRTEMP"); cHu = f("HUMIDITY"); cDt = f("DELTAT");
+      if (!cW || !cD) throw new Error("Atributos de largura/distância ausentes no arquivo.");
+      const cands = hdr.campos.filter((c) => c.tipo === "N" && !NAO_CAMADA.has(c.nome));
+      const prio = (c: Campo) => (c.nome === "AppliedRate" ? 0 : /yield|prod|rend/i.test(c.nome) ? 1 : /moist|umid/i.test(c.nome) ? 3 : c.nome === "TargetRate" ? 4 : c.nome === "VEHICLSPEED" ? 5 : c.nome === "Elevation" ? 6 : 2);
+      L = cands.sort((a, b) => prio(a) - prio(b)).slice(0, 6).map((c) => ({ c, soma: new Float32Array(N) }));
+      if (!L.length) throw new Error("Nenhum atributo numérico para mapear.");
+    }
+    const tam = hdr!.tam;
+    const principal = L[0].c;
+    const ehTaxa = principal.nome === "AppliedRate" && !!cT;
+    while (p + tam <= buf.length && i < nPts) {
+      const w = num(buf, p + cW.off, cW.len), d = num(buf, p + cD.off, cD.len);
+      const vp = num(buf, p + principal.off, principal.len);
+      const t = cT ? num(buf, p + cT.off, cT.len) : 0;
+      if (vp <= 0 || w <= 0 || (ehTaxa && (t > 0 ? vp > 5 * t : vp > 2000))) st.descartados++;
+      else {
+        st.validos++;
+        const ar = w * d;
+        st.areaM2 += ar;
+        if (ehTaxa) {
+          st.vol += (vp * ar) / 10000; st.somaApond += vp * ar; st.somaTpond += t * ar; st.somaA2pond += vp * vp * ar;
+          if (t > 0) { const e = Math.abs(vp - t) / t; if (e <= 0.05) st.d5 += ar; if (e <= 0.1) st.d10 += ar; if (e <= 0.2) st.d20 += ar; }
+        }
+        if (cV) { const v = num(buf, p + cV.off, cV.len); if (v > 0) { st.velS += v; st.velN++; } }
+        if (cEl) { const v = num(buf, p + cEl.off, cEl.len); if (v !== 0) { st.elS += v; st.elN++; } }
+        if (cFu) st.fuS += num(buf, p + cFu.off, cFu.len);
+        if (cAt) st.atS += num(buf, p + cAt.off, cAt.len);
+        if (cHu) st.huS += num(buf, p + cHu.off, cHu.len);
+        if (cDt) st.dtS += num(buf, p + cDt.off, cDt.len);
+        st.cN++;
+        if (cM) { const m = num(buf, p + cM.off, cM.len); maqN[m] = (maqN[m] ?? 0) + 1; }
+        const o = 100 + i * 28;
+        const lon = sv.getFloat64(o + 12, true), lat = sv.getFloat64(o + 20, true);
+        const ix = Math.min(nx - 1, Math.max(0, Math.floor(((lon - minLon) * kx) / cell))), iy = Math.min(ny - 1, Math.max(0, Math.floor(((lat - minLat) * ky) / cell)));
+        const k = iy * nx + ix;
+        let usou = false;
+        for (let j = 0; j < L.length; j++) {
+          const c = L[j].c;
+          const v = j === 0 ? vp : num(buf, p + c.off, c.len);
+          if (v > 0) { L[j].soma[k] += v; usou = true; }
+        }
+        if (usou && cn[k] < 65535) cn[k]++;
+      }
+      i++; p += tam;
+    }
+    resto = buf.slice(p);
+  };
+
+  for (;;) {
+    const { value, done } = await rd.read();
+    if (done) break;
+    processar(value);
+    lido += value.length;
+    if (lido >= proxProg) { prog("Processando os pontos da operação…", 0.12 + Math.min(0.85, lido / eDbf.desc) * 0.85); proxProg = lido + 32 * 1048576; }
+  }
+  if (!hdr || !L.length) throw new Error("Arquivo de atributos vazio.");
+
+  // ---- grade final ----
+  const camadas: Camada[] = L.map(({ c, soma }) => {
+    const v = new Float32Array(N);
+    for (let k = 0; k < N; k++) if (cn[k]) v[k] = soma[k] / cn[k];
+    const a = attrs[c.nome];
+    return { chave: c.nome, rotulo: a?.Description ?? c.nome, unidade: unidadeLegivel(a?.Unit), valores: v };
+  });
+  // nomes mais amigáveis para os campos conhecidos
+  for (const c of camadas) {
+    if (c.chave === "AppliedRate") c.rotulo = "Taxa aplicada";
+    else if (c.chave === "TargetRate") c.rotulo = "Taxa alvo";
+    else if (c.chave === "VEHICLSPEED") c.rotulo = "Velocidade";
+    else if (c.chave === "Elevation") c.rotulo = "Elevação";
+  }
+  let cob = 0;
+  for (let k = 0; k < N; k++) if (cn[k]) cob++;
+
+  const usoMaq = (meta?.["MachineUsage"] as Record<string, { MachineName?: string; MachineSerial?: string; OperatorName?: string }> | undefined) ?? {};
+  const maquinas = Object.entries(maqN).map(([id, n]) => ({
+    id, pontos: n, nome: usoMaq[id]?.MachineName ?? `Máquina ${id}`, serie: usoMaq[id]?.MachineSerial ?? "", operador: (usoMaq[id]?.OperatorName ?? "").trim(),
+  }));
+  const prods = (meta?.["Products"] as { ProductName?: string }[] | undefined) ?? [];
+  const temTaxa = st.areaM2 > 0 && L[0].c.nome === "AppliedRate";
+  const taxaMed = temTaxa ? st.somaApond / st.areaM2 : null;
+  const dp = temTaxa && taxaMed != null ? Math.sqrt(Math.max(0, st.somaA2pond / st.areaM2 - taxaMed * taxaMed)) : null;
+  return {
+    nx, ny, cellM: cell, bbox: [minLon, minLat, maxLon, maxLat], camadas, maquinas, meta,
+    produto: prods.map((p) => p.ProductName).filter(Boolean).join(", "),
+    stats: {
+      pontos: nPts, validos: st.validos, descartados: st.descartados,
+      areaBrutaHa: st.areaM2 / 10000, areaCoberturaHa: (cob * cell * cell) / 10000, volumeL: st.vol,
+      taxaMediaPond: taxaMed, taxaAlvoPond: temTaxa ? st.somaTpond / st.areaM2 : null, cvPct: taxaMed && dp != null ? (dp / taxaMed) * 100 : null,
+      dentro5Pct: temTaxa ? (st.d5 / st.areaM2) * 100 : null, dentro10Pct: temTaxa ? (st.d10 / st.areaM2) * 100 : null, dentro20Pct: temTaxa ? (st.d20 / st.areaM2) * 100 : null,
+      velMedia: st.velN ? st.velS / st.velN : null, elevMedia: st.elN ? st.elS / st.elN : null, combustivelL: cFu ? st.fuS : null,
+      temp: cAt && st.cN ? st.atS / st.cN : null, umidade: cHu && st.cN ? st.huS / st.cN : null, deltaT: cDt && st.cN ? st.dtS / st.cN : null,
+    },
+  };
+}
+
+// ---------------------------------------------------------------- legenda e imagem
+
+/** Cores do Operations Center (JD), do menor valor (vermelho) ao maior (verde). */
+export const CORES_JD = ["#CE1126", "#F07822", "#FDB813", "#FFF200", "#C5E03C", "#7AC943", "#008D40"];
+
+/** Quebras naturais (Fisher–Jenks) sobre histograma ponderado. Devolve limites inferiores de cada classe. */
+function jenks(valores: number[], pesos: number[], k: number): number[] {
+  const n = valores.length;
+  if (n <= k) return valores.slice();
+  const W = new Float64Array(n + 1), S = new Float64Array(n + 1), Q = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) { W[i + 1] = W[i] + pesos[i]; S[i + 1] = S[i] + pesos[i] * valores[i]; Q[i + 1] = Q[i] + pesos[i] * valores[i] * valores[i]; }
+  const custo = (a: number, b: number) => { const w = W[b + 1] - W[a]; if (w <= 0) return 0; const s = S[b + 1] - S[a]; return Q[b + 1] - Q[a] - (s * s) / w; };
+  const D: Float64Array[] = [], P: Int32Array[] = [];
+  for (let c = 0; c < k; c++) { D.push(new Float64Array(n).fill(Infinity)); P.push(new Int32Array(n)); }
+  for (let j = 0; j < n; j++) D[0][j] = custo(0, j);
+  for (let c = 1; c < k; c++) {
+    for (let j = c; j < n; j++) {
+      for (let m = c; m <= j; m++) {
+        const v = D[c - 1][m - 1] + custo(m, j);
+        if (v < D[c][j]) { D[c][j] = v; P[c][j] = m; }
+      }
+    }
+  }
+  const ini: number[] = [];
+  let j = n - 1;
+  for (let c = k - 1; c >= 1; c--) { const m = P[c][j]; ini.unshift(m); j = m - 1; }
+  ini.unshift(0);
+  return ini.map((x) => valores[x]);
+}
+
+export interface Imagem { dataUrl: string; largura: number; altura: number; classes: Classe[] }
+
+/** Desenha uma camada (alta resolução) e devolve PNG + classes da legenda (do maior para o menor valor). */
+export function renderizarCamada(m: MapaOperacao, idx: number, nClasses = 7): Imagem {
+  const cam = m.camadas[idx];
+  const { nx, ny } = m;
+  const v = Float32Array.from(cam.valores);
+  // preenche buracos pequenos (células vazias cercadas) para não "furar" as faixas entre passadas
+  for (let rodada = 0; rodada < 2; rodada++) {
+    const cop = Float32Array.from(v);
+    for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+      const k = y * nx + x;
+      if (cop[k] > 0) continue;
+      let s = 0, c = 0;
+      for (const kk of [k - 1, k + 1, k - nx, k + nx]) if (cop[kk] > 0) { s += cop[kk]; c++; }
+      if (c >= 3) v[k] = s / c;
+    }
+  }
+  // histograma (peso = nº de células ≈ área) entre mínimo e percentil 99,9
+  const vals: number[] = [];
+  for (let k = 0; k < v.length; k++) if (v[k] > 0) vals.push(v[k]);
+  vals.sort((a, b) => a - b);
+  const lo = vals[0] ?? 0, hi = vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.999))] ?? 1;
+  const NB = 160, bw = (hi - lo) / NB || 1;
+  const hist = new Array(NB).fill(0), centro = Array.from({ length: NB }, (_, b) => lo + (b + 0.5) * bw);
+  for (const x of vals) hist[Math.min(NB - 1, Math.max(0, Math.floor((x - lo) / bw)))]++;
+  const ocupados = hist.map((h, b) => ({ h, c: centro[b] })).filter((x) => x.h > 0);
+  const kcl = Math.min(nClasses, Math.max(1, ocupados.length));
+  const limites = jenks(ocupados.map((x) => x.c), ocupados.map((x) => x.h), kcl);
+  // limites inferiores reais (início do bin do primeiro valor de cada classe)
+  const inferior = limites.map((c, i) => (i === 0 ? lo : Math.max(lo, c - bw / 2)));
+  const cores = kcl === CORES_JD.length ? CORES_JD : Array.from({ length: kcl }, (_, i) => CORES_JD[Math.round((i / Math.max(1, kcl - 1)) * (CORES_JD.length - 1))]);
+  const classeDe = (x: number) => { let c = 0; for (let i = 1; i < kcl; i++) if (x >= inferior[i]) c = i; return c; };
+  const cnt = new Array(kcl).fill(0);
+  for (const x of vals) cnt[classeDe(x)]++;
+  const classes: Classe[] = inferior.map((de, i) => ({ de, ate: i + 1 < kcl ? inferior[i + 1] : Math.max(...vals.slice(-1), de), cor: cores[i], pct: (cnt[i] / Math.max(1, vals.length)) * 100 })).reverse();
+
+  // imagem: 1 pixel por célula, ampliada sem suavização
+  const esc = Math.max(2, Math.min(8, Math.floor(2600 / Math.max(nx, ny))));
+  const pequeno = document.createElement("canvas");
+  pequeno.width = nx; pequeno.height = ny;
+  const pc = pequeno.getContext("2d")!;
+  const id = pc.createImageData(nx, ny);
+  const rgb = cores.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const val = v[y * nx + x];
+    if (val <= 0) continue;
+    const c = rgb[classeDe(val)];
+    const o = ((ny - 1 - y) * nx + x) * 4; // norte para cima
+    id.data[o] = c[0]; id.data[o + 1] = c[1]; id.data[o + 2] = c[2]; id.data[o + 3] = 255;
+  }
+  pc.putImageData(id, 0, 0);
+  const pad = 24 * esc / 2;
+  const W = nx * esc, H = ny * esc;
+  const grande = document.createElement("canvas");
+  grande.width = W; grande.height = H + 0;
+  const gc = grande.getContext("2d")!;
+  gc.imageSmoothingEnabled = false;
+  gc.drawImage(pequeno, 0, 0, W, H);
+  // barra de escala (potência de 10 amigável) e seta do norte
+  const pxPorM = esc / m.cellM;
+  const alvoM = (W / pxPorM) / 5;
+  const bonitos = [50, 100, 200, 250, 500, 1000, 2000];
+  const escalaM = bonitos.reduce((a, b) => (Math.abs(b - alvoM) < Math.abs(a - alvoM) ? b : a), 100);
+  const bw2 = escalaM * pxPorM, by = H - pad, bx = pad;
+  gc.fillStyle = "#222"; gc.fillRect(bx, by, bw2, esc * 1.2);
+  gc.font = `bold ${Math.round(esc * 5)}px sans-serif`; gc.textBaseline = "bottom";
+  gc.fillText(`${escalaM >= 1000 ? escalaM / 1000 + " km" : escalaM + " m"}`, bx, by - esc);
+  gc.fillStyle = "#222"; gc.textAlign = "center";
+  gc.fillText("N", W - pad * 1.5, pad * 1.6 + esc * 6);
+  gc.beginPath(); gc.moveTo(W - pad * 1.5, pad * 0.6); gc.lineTo(W - pad * 1.5 - esc * 3, pad * 0.6 + esc * 8); gc.lineTo(W - pad * 1.5 + esc * 3, pad * 0.6 + esc * 8); gc.closePath(); gc.fill();
+  return { dataUrl: grande.toDataURL("image/png"), largura: W, altura: H, classes };
+}
