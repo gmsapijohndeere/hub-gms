@@ -9,6 +9,7 @@ export interface TalhaoAdub {
   fazenda: string; talhao: string; areaReal: number | null; planejado: boolean;
   meta: number; realizado: number; pct: number | null; situacao: SitAdub;
   primeiroDia: string; ultimoDia: string; taxaAplicada: number | null; taxaAlvo: number | null; dosePlano: number | null;
+  planejamentoId: number | null; manualHa: number | null; fonte: "MAQUINA" | "MANUAL"; maquinaHa: number | null;
 }
 export interface GeoTalhao { fazenda: string; talhao: string; areaHa: number | null; aneis: number[][][] }
 export interface ProdutoJd { nomeJd: string; ha: number; talhoes: number; primeiroDia: string; ultimoDia: string; produtoId: number | null; produto: string }
@@ -40,6 +41,7 @@ export async function listAdubacao(safra: string, produtoId: number): Promise<Ta
     fazenda: s(r["fazenda"]), talhao: s(r["talhao"]), areaReal: n(r["area_real_ha"]), planejado: Boolean(r["planejado"]),
     meta: n(r["meta_ha"]) ?? 0, realizado: n(r["realizado_ha"]) ?? 0, pct: n(r["pct"]), situacao: s(r["situacao"]) as SitAdub,
     primeiroDia: s(r["primeiro_dia"]), ultimoDia: s(r["ultimo_dia"]), taxaAplicada: n(r["taxa_aplicada"]), taxaAlvo: n(r["taxa_alvo"]), dosePlano: n(r["dose_plano"]),
+    planejamentoId: n(r["planejamento_id"]), manualHa: n(r["manual_ha"]), fonte: s(r["fonte"]) === "MANUAL" ? "MANUAL" : "MAQUINA", maquinaHa: n(r["maquina_ha"]),
   }));
 }
 

@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CSS_ADUBACAO, htmlAdubacao, listAdubacao, listGeoTalhoes, listProdutosJd, salvarDepara } from "@/lib/adubacao";
 import { listProdutosRows, salvarProduto } from "@/lib/cadastros";
 import { imprimirHtml } from "@/lib/relatorio-html";
+import { LancamentoManual } from "@/components/lancamento-manual";
+import { useAuth } from "@/hooks/use-auth";
 
 const fmt = (v: number, d = 1) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const dm = (d: string) => (d ? d.split("-").reverse().slice(0, 2).join("/") : "—");
@@ -13,6 +15,11 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
   const [produtoId, setProdutoId] = useState<number | null>(null);
   const [mostrarNomes, setMostrarNomes] = useState(false);
   const [novoNome, setNovoNome] = useState("");
+  const { user } = useAuth();
+  const podeEditar = user?.role === "admin" || user?.role === "editor";
+  const [lanc, setLanc] = useState<{ id: number; titulo: string; meta: number; maquina: number | null } | null>(null);
+  const [fazFiltro, setFazFiltro] = useState("");
+  const [soPend, setSoPend] = useState(true);
 
   const prods = useQuery({ queryKey: ["produtos-cad"], queryFn: listProdutosRows });
   const solidos = useMemo(() => (prods.data ?? []).filter((p) => p.tipo === "SOLIDO" && p.ativo), [prods.data]);
@@ -33,6 +40,10 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
   });
 
   const planejados = (dados.data ?? []).filter((r) => r.planejado).length;
+  const linhas = useMemo(() => (dados.data ?? []).filter((r) => r.planejado && (!fazFiltro || r.fazenda === fazFiltro) && (!soPend || r.situacao !== "CONCLUIDO")), [dados.data, fazFiltro, soPend]);
+  const fazendas = useMemo(() => [...new Set((dados.data ?? []).filter((r) => r.planejado).map((r) => r.fazenda))].sort(), [dados.data]);
+  const COR: Record<string, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENTO: "#EA7F31", PENDENTE: "#7F7F7F" };
+  const NOME: Record<string, string> = { CONCLUIDO: "Concluído", EM_ANDAMENTO: "Em andamento", PENDENTE: "Pendente" };
   const html = useMemo(() => (produto && dados.data && geo.data ? htmlAdubacao(produto.nome, safra, dados.data, geo.data) : ""), [produto, dados.data, geo.data, safra]);
 
   return (
@@ -98,6 +109,49 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
           <style>{CSS_ADUBACAO.replace(/@page[^}]*}/, "")}</style>
           <div className="adb" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
+      )}
+
+      {planejados > 0 && (
+        <div className="no-print space-y-2 rounded-lg border p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <b style={{ color: "#3E5923" }}>Lançar aplicação manual</b>
+            <select value={fazFiltro} onChange={(e) => setFazFiltro(e.target.value)} className="rounded border px-2 py-1">
+              <option value="">Todas as fazendas</option>
+              {fazendas.map((f) => <option key={f} value={f}>{f}</option>)}
+            </select>
+            <label className="flex items-center gap-1"><input type="checkbox" checked={soPend} onChange={(e) => setSoPend(e.target.checked)} /> Ocultar concluídos</label>
+            <span className="text-xs text-muted-foreground">Vale até a máquina sincronizar (usa-se o maior valor entre máquina e manual).</span>
+          </div>
+          <div className="max-h-96 overflow-auto">
+            <table className="w-full">
+              <thead style={{ background: "#3E5923", color: "#F1F0E7" }}><tr>{["Faz.", "Talhão", "Meta ha", "Realizado ha", "%", "Situação", ""].map((h) => <th key={h} className="px-2 py-1 text-left">{h}</th>)}</tr></thead>
+              <tbody>
+                {linhas.map((r) => (
+                  <tr key={`${r.fazenda}-${r.talhao}`} className="border-t">
+                    <td className="px-2 py-1">{r.fazenda}</td>
+                    <td className="px-2 py-1">{r.talhao}</td>
+                    <td className="px-2 py-1">{fmt(r.meta)}</td>
+                    <td className="px-2 py-1">{fmt(r.realizado)}{r.fonte === "MANUAL" && <span title="Valor lançado manualmente (maior que o da máquina)" className="ml-1 rounded px-1 text-[10px] font-semibold" style={{ background: "#E1B75A", color: "#251C10" }}>manual</span>}</td>
+                    <td className="px-2 py-1">{r.pct == null ? "—" : fmt(r.pct)}</td>
+                    <td className="px-2 py-1 font-medium" style={{ color: COR[r.situacao] }}>{NOME[r.situacao] ?? r.situacao}</td>
+                    <td className="px-2 py-1">
+                      {r.planejamentoId != null && (
+                        <button onClick={() => setLanc({ id: r.planejamentoId!, titulo: `${r.fazenda} ${r.talhao} · ${produto?.nome ?? ""}`, meta: r.meta, maquina: r.maquinaHa })} className="rounded border px-2 py-0.5 text-xs">
+                          {r.manualHa ? "Manual ✎" : "Lançar"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {linhas.length === 0 && <tr><td colSpan={7} className="px-2 py-2 text-muted-foreground">Nenhum talhão neste filtro.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {lanc && (
+        <LancamentoManual planejamentoId={lanc.id} titulo={lanc.titulo} meta={lanc.meta} maquinaHa={lanc.maquina} podeEditar={podeEditar}
+          onClose={() => setLanc(null)} onMudou={() => { void qc.invalidateQueries({ queryKey: ["adubacao"] }); void qc.invalidateQueries({ queryKey: ["andamento"] }); }} />
       )}
     </div>
   );

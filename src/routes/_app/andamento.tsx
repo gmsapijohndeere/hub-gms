@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { ExportarPdf } from "@/components/export-pdf";
 import { AndamentoAdubacao } from "@/components/andamento-adubacao";
+import { LancamentoManual } from "@/components/lancamento-manual";
+import { useAuth } from "@/hooks/use-auth";
 import { encerrarPlanejamento, listAndamento, listForaPlano, type Situacao } from "@/lib/andamento";
 
 export const Route = createFileRoute("/_app/andamento")({
@@ -35,6 +37,9 @@ function Andamento() {
   const [cultura, setCultura] = useState("");
   const [situacao, setSituacao] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
+  const { user } = useAuth();
+  const podeEditar = user?.role === "admin" || user?.role === "editor";
+  const [lanc, setLanc] = useState<{ id: number; titulo: string; meta: number; maquina: number | null } | null>(null);
 
   const a = useQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra) });
   const fp = useQuery({ queryKey: ["fora-plano", safra], queryFn: () => listForaPlano(safra) });
@@ -149,13 +154,20 @@ function Andamento() {
                     <td className="px-2 py-1">{CULT[d.cultura] ?? d.cultura ?? "—"}</td>
                     <td className="px-2 py-1">{d.variedade || "—"}</td>
                     <td className="px-2 py-1">{fmt(d.meta)}</td>
-                    <td className="px-2 py-1">{fmt(d.realizado)}</td>
+                    <td className="px-2 py-1">{fmt(d.realizado)}{d.fonte === "MANUAL" && <span title="Valor lançado manualmente (maior que o da máquina)" className="ml-1 rounded px-1 text-[10px] font-semibold" style={{ background: "#E1B75A", color: "#251C10" }}>manual</span>}</td>
                     <td className="px-2 py-1">{fmt(d.restante)}</td>
                     <td className="px-2 py-1">{d.sobreposicao > 0 ? fmt(d.sobreposicao) : "—"}</td>
                     <td className="px-2 py-1">{fmt(d.pct)}</td>
                     <td className="px-2 py-1">{d.primeiroDia ? `${dm(d.primeiroDia)}–${dm(d.ultimoDia)}` : "—"}</td>
                     <td className="px-2 py-1 font-medium" style={{ color: SIT[d.situacao].cor }}>{SIT[d.situacao].nome}</td>
-                    <td className="px-2 py-1">
+                    <td className="whitespace-nowrap px-2 py-1">
+                      <button
+                        onClick={() => setLanc({ id: d.id, titulo: `${d.fazenda} ${d.talhao}`, meta: d.meta, maquina: d.maquinaHa })}
+                        className="mr-1 rounded border px-2 py-0.5 text-xs"
+                        title="Lançar área aplicada que a máquina não registrou"
+                      >
+                        {d.manualHa ? "Manual ✎" : "Lançar"}
+                      </button>
                       {d.situacao !== "CONCLUIDO" && (
                         <button
                           disabled={enc.isPending}
@@ -172,9 +184,14 @@ function Andamento() {
             </table>
           </div>
           <p className="text-xs text-muted-foreground">
-            Dados da máquina sempre prevalecem: se a área trabalhada atingir a meta, o talhão aparece como concluído mesmo sem encerramento manual. Milho e algodão (2ª safra) ainda não iniciados — plantio previsto após a colheita da soja.
+            O realizado é o maior entre a máquina e o lançamento manual: quando a máquina sincroniza e alcança o valor, ela passa a valer sozinha. Se a área atingir a meta, o talhão aparece como concluído mesmo sem encerramento manual. Milho e algodão (2ª safra) ainda não iniciados — plantio previsto após a colheita da soja.
           </p>
         </>
+      )}
+
+      {lanc && (
+        <LancamentoManual planejamentoId={lanc.id} titulo={lanc.titulo} meta={lanc.meta} maquinaHa={lanc.maquina} podeEditar={podeEditar}
+          onClose={() => setLanc(null)} onMudou={() => { void qc.invalidateQueries({ queryKey: ["andamento", safra] }); void qc.invalidateQueries({ queryKey: ["adubacao"] }); }} />
       )}
 
       {aba === "adub" && <AndamentoAdubacao safra={safra} />}
