@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as DefinirSenhaRouteImport } from './routes/definir-senha'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppAnalisarMaquinaRouteImport } from './routes/_app/analisar-maquina'
 import { Route as AppAnalisarTrabalhoRouteImport } from './routes/_app/analisar-trabalho'
@@ -18,6 +19,7 @@ import { Route as AppAndamentoRouteImport } from './routes/_app/andamento'
 import { Route as AppCadastrosRouteImport } from './routes/_app/cadastros'
 import { Route as AppMapaRouteImport } from './routes/_app/mapa'
 import { Route as AppPlanejamentoRouteImport } from './routes/_app/planejamento'
+import { Route as AppUsuariosRouteImport } from './routes/_app/usuarios'
 import { Route as AppVisaoGeralRouteImport } from './routes/_app/visao-geral'
 
 const IndexRoute = IndexRouteImport.update({
@@ -27,6 +29,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DefinirSenhaRoute = DefinirSenhaRouteImport.update({
+  id: '/definir-senha',
+  path: '/definir-senha',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -64,6 +71,11 @@ const AppPlanejamentoRoute = AppPlanejamentoRouteImport.update({
   path: '/planejamento',
   getParentRoute: () => AppRoute,
 } as any)
+const AppUsuariosRoute = AppUsuariosRouteImport.update({
+  id: '/usuarios',
+  path: '/usuarios',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppVisaoGeralRoute = AppVisaoGeralRouteImport.update({
   id: '/visao-geral',
   path: '/visao-geral',
@@ -72,6 +84,7 @@ const AppVisaoGeralRoute = AppVisaoGeralRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/definir-senha': typeof DefinirSenhaRoute
   '/login': typeof LoginRoute
   '/analisar-maquina': typeof AppAnalisarMaquinaRoute
   '/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
@@ -79,10 +92,12 @@ export interface FileRoutesByFullPath {
   '/cadastros': typeof AppCadastrosRoute
   '/mapa': typeof AppMapaRoute
   '/planejamento': typeof AppPlanejamentoRoute
+  '/usuarios': typeof AppUsuariosRoute
   '/visao-geral': typeof AppVisaoGeralRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/definir-senha': typeof DefinirSenhaRoute
   '/login': typeof LoginRoute
   '/analisar-maquina': typeof AppAnalisarMaquinaRoute
   '/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
@@ -90,12 +105,14 @@ export interface FileRoutesByTo {
   '/cadastros': typeof AppCadastrosRoute
   '/mapa': typeof AppMapaRoute
   '/planejamento': typeof AppPlanejamentoRoute
+  '/usuarios': typeof AppUsuariosRoute
   '/visao-geral': typeof AppVisaoGeralRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/definir-senha': typeof DefinirSenhaRoute
   '/login': typeof LoginRoute
   '/_app/analisar-maquina': typeof AppAnalisarMaquinaRoute
   '/_app/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
@@ -103,12 +120,14 @@ export interface FileRoutesById {
   '/_app/cadastros': typeof AppCadastrosRoute
   '/_app/mapa': typeof AppMapaRoute
   '/_app/planejamento': typeof AppPlanejamentoRoute
+  '/_app/usuarios': typeof AppUsuariosRoute
   '/_app/visao-geral': typeof AppVisaoGeralRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/definir-senha'
     | '/login'
     | '/analisar-maquina'
     | '/analisar-trabalho'
@@ -116,10 +135,12 @@ export interface FileRouteTypes {
     | '/cadastros'
     | '/mapa'
     | '/planejamento'
+    | '/usuarios'
     | '/visao-geral'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/definir-senha'
     | '/login'
     | '/analisar-maquina'
     | '/analisar-trabalho'
@@ -127,11 +148,13 @@ export interface FileRouteTypes {
     | '/cadastros'
     | '/mapa'
     | '/planejamento'
+    | '/usuarios'
     | '/visao-geral'
   id:
     | '__root__'
     | '/'
     | '/_app'
+    | '/definir-senha'
     | '/login'
     | '/_app/analisar-maquina'
     | '/_app/analisar-trabalho'
@@ -139,12 +162,14 @@ export interface FileRouteTypes {
     | '/_app/cadastros'
     | '/_app/mapa'
     | '/_app/planejamento'
+    | '/_app/usuarios'
     | '/_app/visao-geral'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  DefinirSenhaRoute: typeof DefinirSenhaRoute
   LoginRoute: typeof LoginRoute
 }
 
@@ -162,6 +187,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/definir-senha': {
+      id: '/definir-senha'
+      path: '/definir-senha'
+      fullPath: '/definir-senha'
+      preLoaderRoute: typeof DefinirSenhaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -213,6 +245,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPlanejamentoRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/usuarios': {
+      id: '/_app/usuarios'
+      path: '/usuarios'
+      fullPath: '/usuarios'
+      preLoaderRoute: typeof AppUsuariosRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/visao-geral': {
       id: '/_app/visao-geral'
       path: '/visao-geral'
@@ -230,6 +269,7 @@ interface AppRouteChildren {
   AppCadastrosRoute: typeof AppCadastrosRoute
   AppMapaRoute: typeof AppMapaRoute
   AppPlanejamentoRoute: typeof AppPlanejamentoRoute
+  AppUsuariosRoute: typeof AppUsuariosRoute
   AppVisaoGeralRoute: typeof AppVisaoGeralRoute
 }
 
@@ -240,6 +280,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCadastrosRoute: AppCadastrosRoute,
   AppMapaRoute: AppMapaRoute,
   AppPlanejamentoRoute: AppPlanejamentoRoute,
+  AppUsuariosRoute: AppUsuariosRoute,
   AppVisaoGeralRoute: AppVisaoGeralRoute,
 }
 
@@ -248,6 +289,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  DefinirSenhaRoute: DefinirSenhaRoute,
   LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport

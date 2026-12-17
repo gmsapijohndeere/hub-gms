@@ -14,6 +14,10 @@ interface AuthValue {
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
+
+// Link do e-mail de convite/redefinição traz "#...&type=invite|recovery". Guardado aqui porque o cliente Supabase limpa o hash.
+const TIPO_LINK = typeof window !== "undefined" ? new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type") : null;
+const VEIO_DE_CONVITE = TIPO_LINK === "invite" || TIPO_LINK === "recovery";
 const DEMO_USER: AppUser = { id: "demo", email: "demo@gmsagro.com.br", role: "admin", demo: true };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -50,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           setUser({ id: u.id, email: u.email ?? "", role, demo: false });
           setStatus("signedIn");
+          if (VEIO_DE_CONVITE && window.location.pathname !== "/definir-senha") window.location.replace("/definir-senha");
         });
       }, 0);
     });

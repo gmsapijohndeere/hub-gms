@@ -1,10 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, CalendarRange, Database, LayoutDashboard, ListChecks, Map as MapIcon, Tractor } from "lucide-react";
+import { BarChart3, CalendarRange, Database, LayoutDashboard, ListChecks, Map as MapIcon, Tractor, Users } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
 import { BrandMark } from "./brand";
+import { useAuth } from "@/hooks/use-auth";
 
 const grupos = [
   { titulo: "", itens: [
@@ -19,12 +20,17 @@ const grupos = [
     { title: "Planejamento", url: "/planejamento", icon: CalendarRange },
     { title: "Andamento", url: "/andamento", icon: ListChecks },
   ] },
-  { titulo: "Configurar", itens: [{ title: "Cadastros", url: "/cadastros", icon: Database }] },
+  { titulo: "Configurar", itens: [
+    { title: "Cadastros", url: "/cadastros", icon: Database },
+    { title: "Usuários", url: "/usuarios", icon: Users, admin: true },
+  ] },
 ] as const;
 
 export function AppSidebar() {
   const { state, setOpenMobile } = useSidebar();
   const path = useRouterState({ select: (r) => r.location.pathname });
+  const { user } = useAuth();
+  const ehAdmin = user?.role === "admin";
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-14 justify-center border-b px-3 py-0">
@@ -40,7 +46,7 @@ export function AppSidebar() {
             {g.titulo && <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{g.titulo}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu>
-                {g.itens.map((item) => (
+                {g.itens.filter((item) => !("admin" in item && item.admin) || ehAdmin).map((item) => (
                   <SidebarMenuItem key={item.url}>
                     <SidebarMenuButton asChild isActive={path.startsWith(item.url)} tooltip={item.title}
                       className="data-[active=true]:bg-primary data-[active=true]:font-semibold data-[active=true]:text-foreground">
