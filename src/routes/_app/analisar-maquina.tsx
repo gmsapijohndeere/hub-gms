@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { listMaquinaDia, type MaquinaDia } from "@/lib/maquina";
 import { listUtilizacao, hhmm, type UtilizacaoDia } from "@/lib/utilizacao";
 import { listHorasOperacao } from "@/lib/horas-operacao";
@@ -27,7 +26,7 @@ const C = { trabalho: "#4FB233", transporte: "#7A7A7A", ocioso: "#EE8A2E" };
 const hm = (seg: number) => { const m = Math.round(seg / 60), h = Math.floor(m / 60); return h > 0 ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
 
 /** Resumo da utilização no padrão do Operations Center: barra empilhada com % + tabela de horas e combustível por estado. */
-function ResumoUtilizacao({ r, escopo, periodo }: { r: { t: number; tr: number; o: number; lt: number; ltr: number; lo: number; l: number; ate: string; prov: boolean }; escopo: string; periodo: string }) {
+function ResumoUtilizacao({ r, escopo, periodo, children }: { children?: ReactNode; r: { t: number; tr: number; o: number; lt: number; ltr: number; lo: number; l: number; ate: string; prov: boolean }; escopo: string; periodo: string }) {
   const tot = r.t + r.tr + r.o;
   const linhas = [
     { nome: "Trabalhando", cor: C.trabalho, seg: r.t, l: r.lt },
@@ -58,12 +57,20 @@ function ResumoUtilizacao({ r, escopo, periodo }: { r: { t: number; tr: number; 
         <div className="grid grid-cols-[1fr_auto_auto] gap-x-6 px-3 py-2 font-semibold"><span>Total</span><span className="text-right tabular-nums">{hm(tot)}</span><span className="w-20 text-right tabular-nums">{fmt(r.l, 1)} L</span></div>
       </div>
       {r.prov && ateTxt && <p className="mt-2 text-xs text-[#B35F14]">Dados da John Deere recebidos até {ateTxt}. A API pode atrasar algumas horas em relação ao aplicativo da John Deere; o Hub completa sozinho quando os dados chegam.</p>}
+      {children && <div className="mt-4 border-t pt-3"><p className="mb-2 text-sm font-semibold">Horas de operação</p>{children}</div>}
     </Painel>
   );
 }
 
+/** Linha do tempo de horas de operação com estados de carregamento/erro (usada dentro dos quadros de utilização). */
+function LinhaBloco({ h, dados, dias, diaFixo }: { h: { error: unknown; isLoading: boolean }; dados: Parameters<typeof LinhaTempoOperacao>[0]["dados"]; dias: string[]; diaFixo?: string }) {
+  if (h.error) return <p className="text-sm text-muted-foreground">Linha do tempo indisponível: {(h.error as Error).message}. Rode o SQL <b>horas_operacao_v1</b> no Supabase.</p>;
+  if (h.isLoading) return <p className="text-sm text-muted-foreground">Carregando…</p>;
+  return diaFixo ? <LinhaTempoOperacao dados={dados} dias={dias} diaFixo={diaFixo} /> : <LinhaTempoOperacao dados={dados} dias={dias} />;
+}
+
 /** Versão compacta (para o cartão de cada máquina/dia): barra de utilização com %, horas e combustível por estado. */
-function BarraEstados({ d }: { d: UtilizacaoDia }) {
+function BarraEstados({ d, children }: { d: UtilizacaoDia; children?: ReactNode }) {
   const linhas = [
     { nome: "Trabalhando", cor: C.trabalho, seg: d.trabalhandoS, l: d.combTrabalhandoL ?? 0 },
     { nome: "Transporte", cor: C.transporte, seg: d.transporteS, l: d.combTransporteL ?? 0 },
@@ -88,6 +95,7 @@ function BarraEstados({ d }: { d: UtilizacaoDia }) {
         <div className="mt-1 flex items-center gap-2 border-t pt-1 font-semibold"><span className="flex-1">Total</span><span className="tabular-nums">{hm(tot)}</span><span className="w-16 text-right tabular-nums">{fmt(totL, 1)} L</span></div>
         <div className="mt-1 flex gap-4 text-xs text-muted-foreground"><span>Motor ligado {hm(d.motorS)}</span>{d.velTrabalhandoKmh != null && <span>{fmt(d.velTrabalhandoKmh)} km/h trab.</span>}</div>
       </div>
+      {children && <div className="mt-3 border-t pt-2"><p className="mb-1 text-xs font-semibold">Horas de operação</p>{children}</div>}
     </div>
   );
 }
@@ -140,14 +148,6 @@ function AnalisarMaquina() {
     });
     s.l = s.lt + s.ltr + s.lo;
     return s;
-  }, [listaU]);
-  const porDiaU = useMemo(() => {
-    const m = new Map<string, { dia: string; _k: string; trabalhando: number; transporte: number; ocioso: number }>();
-    listaU.forEach((d) => {
-      const x = m.get(d.dia) ?? { dia: dm(d.dia), _k: d.dia, trabalhando: 0, transporte: 0, ocioso: 0 };
-      x.trabalhando += d.trabalhandoS / 3600; x.transporte += d.transporteS / 3600; x.ocioso += d.ociosoS / 3600; m.set(d.dia, x);
-    });
-    return [...m.values()].sort((a, b) => a._k.localeCompare(b._k)).map((x) => ({ ...x, trabalhando: +x.trabalhando.toFixed(1), transporte: +x.transporte.toFixed(1), ocioso: +x.ocioso.toFixed(1) }));
   }, [listaU]);
 
   const aplicarEscopo = (e: string) => {
@@ -221,29 +221,12 @@ function AnalisarMaquina() {
         <div className="space-y-4">
           {u.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {u.error && <p className="text-sm text-destructive">Erro: {(u.error as Error).message}</p>}
-          {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} />}
-          <Painel titulo="Horas de operação (motor ligado)">
-            {h.error ? <p className="text-sm text-muted-foreground">Linha do tempo indisponível: {(h.error as Error).message}. Rode o SQL <b>horas_operacao_v1</b> no Supabase.</p>
-              : h.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p>
-              : <LinhaTempoOperacao dados={horasOp} dias={diasHoras} />}
-          </Painel>
-          {porDiaU.length > 0 && (
-            <Painel titulo="Utilização por dia (h)">
-              <div style={{ height: 240 }}>
-                <ResponsiveContainer>
-                  <BarChart data={porDiaU}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend />
-                    <Bar dataKey="trabalhando" name="Trabalhando" stackId="a" fill={C.trabalho} />
-                    <Bar dataKey="transporte" name="Transporte" stackId="a" fill={C.transporte} />
-                    <Bar dataKey="ocioso" name="Ocioso" stackId="a" fill={C.ocioso} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Painel>
-          )}
+          {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo}>
+            <LinhaBloco h={h} dados={horasOp} dias={diasHoras} />
+          </ResumoUtilizacao>}
           {filtros(tiposU, maquinasU)}
           <Tabela colunas={colUtil} linhas={listaU} chave={(d) => `${d.dia}|${d.principalId}`} exportar="utilizacao-maquinas" altura={560} ordemInicial={{ id: "dia", dir: "desc" }}
-            cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["trab", "transp", "ocioso", "motor", "ltr", "vel"], corpo: (d) => <BarraEstados d={d} /> }} vazio="Sem dados de utilização neste período. A coleta começou em 15/12 e preenche os últimos 3 dias a cada rodada." />
+            cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["trab", "transp", "ocioso", "motor", "ltr", "vel"], corpo: (d) => <BarraEstados d={d}><LinhaBloco h={h} dados={horasOp.filter((x) => x.principalId === d.principalId)} dias={[d.dia]} diaFixo={d.dia} /></BarraEstados> }} vazio="Sem dados de utilização neste período. A coleta começou em 15/12 e preenche os últimos 3 dias a cada rodada." />
           <p className="text-xs text-muted-foreground">
             Dia de Cuiabá (UTC−4). “Trabalhando” bate com o Operations Center. A divisão entre Transporte e Ocioso segue a API da John Deere, que não reclassifica o transporte lento como o Operations Center faz; a soma dos dois confere. * dia em fechamento: a John Deere ainda pode enviar dados atrasados.
           </p>

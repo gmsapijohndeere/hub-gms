@@ -15,8 +15,9 @@ const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
  * Linha do tempo "Horas de Operação" (motor ligado) de um dia, uma linha por máquina — igual ao Operations Center.
  * Zoom: roda do mouse, pinça no celular ou botões; arraste para deslocar; toque/passe o mouse numa barra para ver o horário.
  */
-export function LinhaTempoOperacao({ dados, dias }: { dados: HoraOp[]; dias: string[] }) {
-  const [dia, setDia] = useState(dias[dias.length - 1] ?? hojeCuiaba());
+export function LinhaTempoOperacao({ dados, dias, diaFixo }: { dados: HoraOp[]; dias: string[]; /** cartão de uma máquina/dia: sem seletor de dia nem rótulo da máquina */ diaFixo?: string }) {
+  const [diaSel, setDia] = useState(dias[dias.length - 1] ?? hojeCuiaba());
+  const dia = diaFixo ?? diaSel;
   const [vis, setVis] = useState<[number, number]>([0, DIA_MIN]);
   const [dica, setDica] = useState<{ x: number; y: number; txt: string } | null>(null);
   const [largura, setLargura] = useState(700);
@@ -24,7 +25,7 @@ export function LinhaTempoOperacao({ dados, dias }: { dados: HoraOp[]; dias: str
   const ponteiros = useRef(new Map<number, { x: number; y: number }>());
   const gesto = useRef<{ v: [number, number]; x0: number; dist0: number } | null>(null);
 
-  useEffect(() => { if (!dias.includes(dia)) setDia(dias[dias.length - 1] ?? hojeCuiaba()); }, [dias, dia]);
+  useEffect(() => { if (!diaFixo && !dias.includes(dia)) setDia(dias[dias.length - 1] ?? hojeCuiaba()); }, [dias, dia, diaFixo]);
   useEffect(() => { setVis([0, DIA_MIN]); }, [dia]);
   useEffect(() => {
     const el = areaRef.current; if (!el) return;
@@ -105,7 +106,7 @@ export function LinhaTempoOperacao({ dados, dias }: { dados: HoraOp[]; dias: str
   const passo = passos.find((p) => span / p <= Math.max(largura / 56, 3)) ?? 360;
   const marcas: number[] = [];
   for (let m = Math.ceil(vis[0] / passo) * passo; m <= vis[1]; m += passo) marcas.push(m);
-  const ALT = 30, LABEL = largura < 520 ? 84 : 130;
+  const ALT = 30, LABEL = diaFixo ? 0 : largura < 520 ? 84 : 130;
   const totalGeral = linhas.reduce((s, l) => s + l.total, 0);
   const btn = "rounded border px-2 py-0.5 text-sm hover:bg-muted";
   const dm = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
@@ -113,11 +114,11 @@ export function LinhaTempoOperacao({ dados, dias }: { dados: HoraOp[]; dias: str
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label>Dia{" "}
+        {!diaFixo && <label>Dia{" "}
           <select value={dia} onChange={(e) => setDia(e.target.value)} className="ml-1 rounded border px-2 py-1">
             {[...dias].reverse().map((d) => <option key={d} value={d}>{dm(d)}</option>)}
           </select>
-        </label>
+        </label>}
         <span className="ml-auto flex items-center gap-1">
           <button className={btn} aria-label="Reduzir zoom" onClick={() => zoomEm(1.6, (vis[0] + vis[1]) / 2)}>−</button>
           <button className={btn} aria-label="Aumentar zoom" onClick={() => zoomEm(1 / 1.6, (vis[0] + vis[1]) / 2)}>+</button>
@@ -128,7 +129,7 @@ export function LinhaTempoOperacao({ dados, dias }: { dados: HoraOp[]; dias: str
 
       {linhas.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Sem horas de operação neste dia.</p> : (
         <div className="flex select-none">
-          <div className="shrink-0 pr-2" style={{ width: LABEL }}>
+          <div className="shrink-0" style={{ width: LABEL, paddingRight: LABEL ? 8 : 0 }}>
             <div style={{ height: 22 }} />
             {linhas.map((l) => (
               <div key={l.nome} className="flex flex-col justify-center overflow-hidden text-xs leading-tight" style={{ height: ALT }} title={l.nome}>
@@ -136,7 +137,7 @@ export function LinhaTempoOperacao({ dados, dias }: { dados: HoraOp[]; dias: str
               </div>
             ))}
           </div>
-          <div ref={areaRef} className="relative min-w-0 flex-1 cursor-grab touch-none active:cursor-grabbing"
+          <div ref={areaRef} className="relative min-w-0 flex-1 cursor-grab active:cursor-grabbing" style={{ touchAction: "pan-y" }}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setDica(null)}>
             <svg width={largura} height={22 + linhas.length * ALT} className="block">
               <defs><pattern id="hachura" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#B8B8B8" strokeWidth="2.5" /></pattern></defs>
@@ -161,9 +162,9 @@ export function LinhaTempoOperacao({ dados, dias }: { dados: HoraOp[]; dias: str
           </div>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">
+      {!diaFixo && <p className="text-xs text-muted-foreground">
         Motor ligado ({dm(dia)}, horário de Cuiabá){linhas.length > 1 ? ` · ${linhas.length} máquinas, ${dur(totalGeral)} no total` : ""}. Role o mouse ou use a pinça para ampliar; arraste para deslocar. Faixa listrada: ainda sem dados da John Deere.
-      </p>
+      </p>}
     </div>
   );
 }
