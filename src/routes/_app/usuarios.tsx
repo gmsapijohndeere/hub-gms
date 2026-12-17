@@ -130,7 +130,7 @@ function LinhaUsuario({ u, eu, ocupado, salvar, enviar }: { u: Usuario; eu: stri
         </select>
         {u.ativo && u.situacao !== "ATIVO" && <button disabled={ocupado} onClick={() => enviar("reenviar")} className={btn} style={verde}>{u.situacao === "SEM_CONVITE" ? "Enviar convite" : "Reenviar convite"}</button>}
         {u.ativo && u.situacao === "ATIVO" && <button disabled={ocupado} onClick={() => enviar("redefinir")} className={btn}>Enviar nova senha</button>}
-        {u.ativo && u.situacao !== "ATIVO" && <button disabled={ocupado} onClick={() => enviar("link")} className={btn}>Copiar link</button>}
+        {u.ativo && <button disabled={ocupado} onClick={() => enviar("link")} className={btn}>{u.situacao === "ATIVO" ? "Copiar link de nova senha" : "Copiar link"}</button>}
         {!sou && <button disabled={ocupado} onClick={() => salvar({ ativo: !u.ativo })} className={btn}>{u.ativo ? "Desativar acesso" : "Reativar"}</button>}
       </div>
     </div>

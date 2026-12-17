@@ -20,13 +20,28 @@ function DefinirSenha() {
   const [busy, setBusy] = useState(false);
   const [feito, setFeito] = useState(false);
   const [semLink, setSemLink] = useState(false);
+  // Link do Hub: ?token_hash=...&type=invite|recovery. O token só é gasto quando a pessoa toca em "Continuar".
+  const [params] = useState(() => (typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search)));
+  const tokenHash = params.get("token_hash");
+  const tipoToken = params.get("type") === "invite" ? "invite" : "recovery";
+  const [validando, setValidando] = useState(false);
+
+  async function continuar() {
+    const sb = getSupabase();
+    if (!sb || !tokenHash) return;
+    setValidando(true);
+    setErro(null);
+    const { error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: tipoToken });
+    setValidando(false);
+    if (error) { setSemLink(true); setErro("Este link expirou ou já foi usado."); }
+  }
 
   // Sem sessão após alguns segundos = link expirado/já usado.
   useEffect(() => {
-    if (status === "signedIn") return;
+    if (status === "signedIn" || tokenHash) return; // com token_hash espera o toque em "Continuar"
     const t = setTimeout(() => setSemLink(true), 6000);
     return () => clearTimeout(t);
-  }, [status]);
+  }, [status, tokenHash]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -39,6 +54,7 @@ function DefinirSenha() {
     const { error } = await sb.auth.updateUser({ password: senha });
     setBusy(false);
     if (error) return setErro(/same|different/i.test(error.message) ? "Escolha uma senha diferente da anterior." : error.message);
+    await sb.rpc("app_senha_definida"); // marca no Hub que a senha foi criada (ignora falha)
     setFeito(true);
     setTimeout(() => window.location.assign("/visao-geral"), 1200);
   }
@@ -48,9 +64,14 @@ function DefinirSenha() {
       <div className="w-full max-w-sm rounded-2xl border bg-card p-8 shadow-brand">
         <BrandMark className="mb-6" />
         <h1 className="mb-1 text-xl font-bold text-secondary">Criar sua senha</h1>
-        {status !== "signedIn" ? (
+        {status !== "signedIn" && tokenHash && !semLink ? (
+          <>
+            <p className="mb-5 text-sm text-muted-foreground">Você foi convidado para o HUB GMS. Toque em continuar para criar sua senha.</p>
+            <Button className="w-full" onClick={() => void continuar()} disabled={validando}>{validando ? "Validando…" : "Continuar"}</Button>
+          </>
+        ) : status !== "signedIn" ? (
           <p className="text-sm text-muted-foreground">
-            {semLink ? "Este link expirou ou já foi usado. Peça um novo convite ao administrador do Hub, ou entre com seu e-mail e senha." : "Validando o convite…"}
+            {semLink ? "Este link expirou ou já foi usado. Peça um novo link ao administrador do Hub, ou entre com seu e-mail e senha." : "Validando o convite…"}
             {semLink && <a href="/login" className="mt-4 block font-semibold underline">Ir para o login</a>}
           </p>
         ) : feito ? (
