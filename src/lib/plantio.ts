@@ -199,6 +199,53 @@ function preenchimento(t: TalhaoPlantio, cores: CoresStatus, defs: string[]): st
   return corVariedade(a!);
 }
 
+// ---- centro real do polígono (pólo de inacessibilidade): é o ponto mais distante da borda ----------
+type Anel = [number, number][];
+function dist2Seg(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  let x = ax, y = ay, dx = bx - x, dy = by - y;
+  if (dx !== 0 || dy !== 0) {
+    const t = ((px - x) * dx + (py - y) * dy) / (dx * dx + dy * dy);
+    if (t > 1) { x = bx; y = by; } else if (t > 0) { x += dx * t; y += dy * t; }
+  }
+  dx = px - x; dy = py - y;
+  return dx * dx + dy * dy;
+}
+/** Distância assinada (positiva dentro) de um ponto à borda; anéis = contorno + furos (regra par-ímpar). */
+function distBorda(x: number, y: number, aneis: Anel[]): number {
+  let dentro = false, min = Infinity;
+  for (const r of aneis) {
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const a = r[i]!, b = r[j]!;
+      if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) dentro = !dentro;
+      const d = dist2Seg(x, y, a[0], a[1], b[0], b[1]);
+      if (d < min) min = d;
+    }
+  }
+  return (dentro ? 1 : -1) * Math.sqrt(min);
+}
+function poloInterno(aneis: Anel[], precisao = 0.6): { x: number; y: number; d: number } {
+  const ext = aneis[0]!;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of ext) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const w = x1 - x0, h = y1 - y0, tam = Math.min(w, h);
+  const cel = (x: number, y: number, hh: number) => { const d = distBorda(x, y, aneis); return { x, y, h: hh, d, max: d + hh * Math.SQRT2 }; };
+  if (tam === 0) return { x: x0, y: y0, d: 0 };
+  let fila: ReturnType<typeof cel>[] = [];
+  for (let x = x0; x < x1; x += tam) for (let y = y0; y < y1; y += tam) fila.push(cel(x + tam / 2, y + tam / 2, tam / 2));
+  let melhor = cel(x0 + w / 2, y0 + h / 2, 0);
+  for (const c of fila) if (c.d > melhor.d) melhor = c;
+  let guarda = 0;
+  while (fila.length && guarda++ < 4000) {
+    fila.sort((a, b) => b.max - a.max);
+    const c = fila.shift()!;
+    if (c.d > melhor.d) melhor = c;
+    if (c.max - melhor.d <= precisao) continue;
+    const hh = c.h / 2;
+    fila.push(cel(c.x - hh, c.y - hh, hh), cel(c.x + hh, c.y - hh, hh), cel(c.x - hh, c.y + hh, hh), cel(c.x + hh, c.y + hh, hh));
+  }
+  return { x: melhor.x, y: melhor.y, d: melhor.d };
+}
+
 let contadorMapa = 0;
 function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: string, cores: CoresStatus): string {
   const g = geo.filter((x) => x.fazenda === fazenda && x.aneis.length);
@@ -210,7 +257,8 @@ function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: str
   const W = (maxX - minX) * k, H = maxY - minY;
   const esc1000 = 1000 / Math.max(W, H);
   const pw = W * esc1000, ph = H * esc1000, m = 12;
-  const P = (x: number, y: number) => `${((x - minX) * k * esc1000 + m).toFixed(1)},${((maxY - y) * esc1000 + m).toFixed(1)}`;
+  const Pn = (x: number, y: number): [number, number] => [(x - minX) * k * esc1000 + m, (maxY - y) * esc1000 + m];
+  const P = (x: number, y: number) => { const [a, b] = Pn(x, y); return `${a.toFixed(1)},${b.toFixed(1)}`; };
   const fs = Math.min(24, Math.max(8, 1000 / (Math.sqrt(g.length) * 10)));
   const doisNiveis = g.length <= 36;
   const defs: string[] = [];
@@ -221,16 +269,21 @@ function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: str
     const sem = !info || info.meta <= 0;
     const d = t.aneis.map((a) => `M${a.map(([x, y]) => P(x!, y!)).join("L")}Z`).join("");
     paths += `<path d="${d}" fill="${fill}" fill-rule="evenodd" stroke="${sem ? "#8d8a7e" : "#2d3a1a"}" stroke-width="${sem ? 0.8 : 1.1}"${sem ? ' stroke-dasharray="3 2"' : ""}/>`;
-    let maior = t.aneis[0]!, am = 0;
-    for (const a of t.aneis) { const xs = a.map((p) => p[0]!), ys = a.map((p) => p[1]!); const ar = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)); if (ar > am) { am = ar; maior = a; } }
-    let cx = 0, cy = 0;
-    for (const [x, y] of maior) { cx += x!; cy += y!; }
-    cx /= maior.length; cy /= maior.length;
-    const X = ((cx - minX) * k * esc1000 + m).toFixed(1), Y = (maxY - cy) * esc1000 + m;
-    const txt = (y: number, t1: string, tam: number) => `<text x="${X}" y="${y.toFixed(1)}" font-size="${tam.toFixed(1)}" text-anchor="middle" font-weight="700" fill="#111" stroke="#fff" stroke-width="${(tam * 0.24).toFixed(1)}" paint-order="stroke">${esc(t1)}</text>`;
+    // contorno maior + furos que ficam dentro dele; o rótulo vai no ponto mais afastado da borda (centro visual)
+    const proj: Anel[] = t.aneis.map((a) => a.map(([x, y]) => Pn(x!, y!)));
+    const caixa = (a: Anel) => { const xs = a.map((p) => p[0]), ys = a.map((p) => p[1]); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
+    let iMaior = 0, areaMax = -1;
+    proj.forEach((a, i) => { const c = caixa(a); const ar = (c.x1 - c.x0) * (c.y1 - c.y0); if (ar > areaMax) { areaMax = ar; iMaior = i; } });
+    const cm = caixa(proj[iMaior]!);
+    const furos = proj.filter((a, i) => { if (i === iMaior) return false; const c = caixa(a); return c.x0 >= cm.x0 && c.x1 <= cm.x1 && c.y0 >= cm.y0 && c.y1 <= cm.y1; });
+    const polo = poloInterno([proj[iMaior]!, ...furos]);
+    const X = polo.x.toFixed(1), Y = polo.y;
+    const tam = Math.min(fs, Math.max(fs * 0.5, polo.d * 0.78)); // polígono pequeno/estreito → letra menor para caber
+    const txt = (y: number, t1: string, sz: number) => `<text x="${X}" y="${y.toFixed(1)}" font-size="${sz.toFixed(1)}" text-anchor="middle" font-weight="700" fill="#111" stroke="#fff" stroke-width="${(sz * 0.24).toFixed(1)}" paint-order="stroke">${esc(t1)}</text>`;
     if (doisNiveis && info && info.meta > 0) {
-      rotulos += txt(Y - fs * 0.05, t.talhao, fs) + txt(Y + fs * 0.95, pct1(info.pct), fs * 0.82);
-    } else rotulos += txt(Y + fs * 0.35, t.talhao, fs);
+      // bloco de duas linhas centrado no ponto: topo do nome = Y − 0,86·tam, base da % = Y + 0,86·tam
+      rotulos += txt(Y - tam * 0.14, t.talhao, tam) + txt(Y + tam * 0.86, pct1(info.pct), tam * 0.82);
+    } else rotulos += txt(Y + tam * 0.36, t.talhao, tam);
   }
   const norte = `<g transform="translate(${(pw + m - 16).toFixed(0)},${m + 4})"><path d="M0,0 L-5,14 L0,11 L5,14Z" fill="#222"/><text y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#222">N</text></g>`;
   contadorMapa++;
@@ -238,6 +291,22 @@ function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: str
   const defsTxt = defs.length ? `<defs>${defs.join("").replace(/id="lst/g, `id="${prefixo}lst`)}</defs>` : "";
   const body = (defsTxt + paths + rotulos + norte).replace(/url\(#lst/g, `url(#${prefixo}lst`);
   return `<svg viewBox="0 0 ${(pw + 2 * m).toFixed(0)} ${(ph + 2 * m).toFixed(0)}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
+}
+
+/** Cultivares da fazenda com a área e os talhões em que foram plantadas (para ficar dentro da caixa do mapa). */
+function legendaVariedadesMapa(ts: TalhaoPlantio[]): string {
+  const base = haPorVariedade(ts.filter((t) => t.meta > 0));
+  if (!base.length) return `<div class="vt">Sem plantio registrado.</div>`;
+  const porK = new Map(base.map((v) => [`${v.id ?? "x"}|${v.nome}`, { ...v, tals: new Set<string>() }] as const));
+  for (const t of ts) {
+    if (t.meta <= 0 || t.realizado <= 0) continue;
+    for (const v of t.variedades) if (v.ha > 0) porK.get(`${v.id ?? "x"}|${v.nome}`)?.tals.add(t.talhao);
+  }
+  const total = soma(base.map((v) => v.ha));
+  return [...porK.values()].map((v) => {
+    const tals = [...v.tals].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true })).join(" · ");
+    return `<div class="vl"><div class="vh"><i style="background:${v.cor}"></i><b>${esc(v.nome)}</b><span>${fmt(v.ha, 0)} ha · ${total > 0 ? fmt((100 * v.ha) / total, 0) : "—"}%</span></div>${tals ? `<div class="vt">${esc(tals)}</div>` : ""}</div>`;
+  }).join("");
 }
 
 function legendaStatus(cores: CoresStatus, nomeCultura: string): string {
@@ -249,41 +318,70 @@ function legendaStatus(cores: CoresStatus, nomeCultura: string): string {
 const ICONE_PLANTA = (x: number, y: number) => `<path d="M${x} ${y}V${y - 13}M${x} ${y - 6}q-5 -1 -6 -6q5 0 6 6M${x} ${y - 9}q5 -1 6 -6q-5 0 -6 6" stroke="#4C8F2A" stroke-width="1.3" fill="#8DB63C" stroke-linecap="round"/>`;
 const ICONE_TRATOR = (x: number, y: number) => `<g fill="#3E5923"><rect x="${x - 9}" y="${y - 11}" width="13" height="7" rx="1.5"/><rect x="${x - 3}" y="${y - 18}" width="8" height="8" rx="1.5"/><circle cx="${x - 5}" cy="${y - 3}" r="5.2"/><circle cx="${x + 7}" cy="${y - 1.5}" r="3.2"/><rect x="${x + 10}" y="${y - 6}" width="9" height="3" rx="1" fill="#6D4B16"/></g>`;
 
+interface EscalaTl { ini: number; fim: number; W: number; pad: number; X: (d: string | number) => number }
+function escalaTl(ini: number, fim: number, W = 740, pad = 14): EscalaTl {
+  return { ini, fim, W, pad, X: (d) => pad + (((typeof d === "number" ? d : ms(d)) - ini) / (fim - ini)) * (W - 2 * pad) };
+}
+function eixoTl(es: EscalaTl): string {
+  let ticks = "";
+  for (let t = es.ini; t <= es.fim; t += DIA_MS) {
+    const dt = new Date(t), dia = dt.getUTCDate();
+    if (dia === 1 || dia === 15) ticks += `<line x1="${es.X(t).toFixed(1)}" x2="${es.X(t).toFixed(1)}" y1="14" y2="20" stroke="#999"/><text x="${es.X(t).toFixed(1)}" y="10" font-size="8" text-anchor="middle" fill="#555">${String(dia).padStart(2, "0")}/${String(dt.getUTCMonth() + 1).padStart(2, "0")}</text>`;
+  }
+  return `<svg viewBox="0 0 ${es.W} 22" style="width:100%;display:block">${ticks}<line x1="${es.pad}" x2="${es.W - es.pad}" y1="20" y2="20" stroke="#bbb"/></svg>`;
+}
+/** Uma linha da linha do tempo: marcas dos dias de plantio, fim previsto, projeção e dados da fazenda. */
+function linhaTl(f: string, r: ResumoFaz, es: EscalaTl, H = 60): string {
+  const { X } = es, y0 = 40;
+  let svg = `<line x1="${es.pad}" x2="${es.W - es.pad}" y1="${y0}" y2="${y0}" stroke="#D9D4C7" stroke-width="2"/>`;
+  for (let t = es.ini; t <= es.fim; t += DIA_MS) { if (new Date(t).getUTCDate() === 1) svg += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="6" y2="${y0}" stroke="#E7E4D8"/>`; }
+  for (const d of r.diasMarcados) svg += ICONE_PLANTA(+X(d).toFixed(1), y0 - 2);
+  if (r.status === "EM_PLANTIO" && r.ultimo) svg += ICONE_TRATOR(+(X(r.ultimo) + 12).toFixed(1), y0 + 6);
+  const fimPrev = r.janelaFim;
+  if (fimPrev && r.status !== "CONCLUIDO") svg += `<line x1="${X(fimPrev).toFixed(1)}" x2="${X(fimPrev).toFixed(1)}" y1="6" y2="${y0 + 4}" stroke="#C9A23D" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M${X(fimPrev).toFixed(1)} 6l9 4l-9 4z" fill="#E1B75A"/><text x="${(X(fimPrev) + 11).toFixed(1)}" y="12" font-size="8.5" font-weight="700" fill="#6D4B16">${dmy(fimPrev)}</text>`;
+  if (r.projecao) svg += `<line x1="${X(r.projecao).toFixed(1)}" x2="${X(r.projecao).toFixed(1)}" y1="16" y2="${y0 + 4}" stroke="#4A90A4" stroke-width="1.2" stroke-dasharray="1.5 2"/><text x="${X(r.projecao).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#2c6c80" font-weight="700">proj. ${dmy(r.projecao)}</text>`;
+  if (r.status === "CONCLUIDO" && r.ultimo) svg += `<circle cx="${(X(r.ultimo) + 9).toFixed(1)}" cy="${y0 - 8}" r="6" fill="#3E5923"/><path d="M${(X(r.ultimo) + 6).toFixed(1)} ${y0 - 8}l2.2 2.4l4 -4.4" stroke="#fff" stroke-width="1.5" fill="none"/>`;
+  const cal = r.diasCalendario ? `${r.diasCalendario} dias corridos` : "";
+  return `<div class="tl"><div class="tln"><b>${esc(f)}</b><small>${esc(NOME_FAZENDA[f] ?? f)}</small></div><div class="tls"><svg viewBox="0 0 ${es.W} ${H}" style="width:100%;display:block">${svg}</svg></div>
+<div class="tli"><div><b>${r.diasEfetivos}</b> dias em plantio <small>${esc(cal)}</small></div><div><b>${r.maquinas}</b> máquinas</div><div><b>${fmt(r.plantado, 0)}</b> de ${fmt(r.area, 0)} ha</div><div>Início ${dmy(r.inicio)}</div><div class="tlp">${pct1(r.pct)} ${chipStatus(r.status)}</div></div></div>`;
+}
+const legendaTl = () => `<div class="legmapa"><span><svg width="12" height="14" viewBox="-8 -15 16 16" style="vertical-align:-3px">${ICONE_PLANTA(0, 0)}</svg> Dia efetivo de plantio (≥ 1 ha)</span><span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> Fim previsto no Planejamento</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span></div>`;
+const tlInicio = (safra: string) => ms(`20${safra.slice(0, 2)}-09-01`);
+
 function paginaTimeline(e: EntradaRelatorio, res: Map<string, ResumoFaz>, base: string, titulo: string, rodape: string, nomeCultura: string): Pagina {
   const lista = Object.keys(NOME_FAZENDA).filter((f) => res.has(f));
-  const ini = ms(`20${e.safra.slice(0, 2)}-09-01`);
+  const ini = tlInicio(e.safra);
   const todas = lista.flatMap((f) => [res.get(f)!.ultimo, res.get(f)!.janelaFim, res.get(f)!.projecao, base]).filter(Boolean).map(ms);
   const fim = Math.max(ms(`20${e.safra.slice(0, 2)}-11-15`), ...todas) + 5 * DIA_MS;
-  const W = 740, H = 60, pad = 14;
-  const X = (d: string | number) => pad + (((typeof d === "number" ? d : ms(d)) - ini) / (fim - ini)) * (W - 2 * pad);
-  // eixo (1º e 15 de cada mês)
-  let ticks = "";
-  for (let t = ini; t <= fim; t += DIA_MS) {
-    const dt = new Date(t), dia = dt.getUTCDate();
-    if (dia === 1 || dia === 15) ticks += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="14" y2="20" stroke="#999"/><text x="${X(t).toFixed(1)}" y="10" font-size="8" text-anchor="middle" fill="#555">${String(dia).padStart(2, "0")}/${String(dt.getUTCMonth() + 1).padStart(2, "0")}</text>`;
-  }
-  const eixo = `<svg viewBox="0 0 ${W} 22" style="width:100%;display:block">${ticks}<line x1="${pad}" x2="${W - pad}" y1="20" y2="20" stroke="#bbb"/></svg>`;
-  const linhas = lista.map((f) => {
-    const r = res.get(f)!;
-    const y0 = 40;
-    let svg = `<line x1="${pad}" x2="${W - pad}" y1="${y0}" y2="${y0}" stroke="#D9D4C7" stroke-width="2"/>`;
-    // grade leve nos 1º dias
-    for (let t = ini; t <= fim; t += DIA_MS) { if (new Date(t).getUTCDate() === 1) svg += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="6" y2="${y0}" stroke="#E7E4D8"/>`; }
-    for (const d of r.diasMarcados) svg += ICONE_PLANTA(+X(d).toFixed(1), y0 - 2);
-    if (r.status === "EM_PLANTIO" && r.ultimo) svg += ICONE_TRATOR(+(X(r.ultimo) + 12).toFixed(1), y0 + 6);
-    const fimPrev = r.janelaFim;
-    if (fimPrev && r.status !== "CONCLUIDO") svg += `<line x1="${X(fimPrev).toFixed(1)}" x2="${X(fimPrev).toFixed(1)}" y1="6" y2="${y0 + 4}" stroke="#C9A23D" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M${X(fimPrev).toFixed(1)} 6l9 4l-9 4z" fill="#E1B75A"/><text x="${(X(fimPrev) + 11).toFixed(1)}" y="12" font-size="8.5" font-weight="700" fill="#6D4B16">${dmy(fimPrev)}</text>`;
-    if (r.projecao) svg += `<line x1="${X(r.projecao).toFixed(1)}" x2="${X(r.projecao).toFixed(1)}" y1="16" y2="${y0 + 4}" stroke="#4A90A4" stroke-width="1.2" stroke-dasharray="1.5 2"/><text x="${X(r.projecao).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#2c6c80" font-weight="700">proj. ${dmy(r.projecao)}</text>`;
-    if (r.status === "CONCLUIDO" && r.ultimo) svg += `<circle cx="${(X(r.ultimo) + 9).toFixed(1)}" cy="${y0 - 8}" r="6" fill="#3E5923"/><path d="M${(X(r.ultimo) + 6).toFixed(1)} ${y0 - 8}l2.2 2.4l4 -4.4" stroke="#fff" stroke-width="1.5" fill="none"/>`;
-    const cal = r.diasCalendario ? `${r.diasCalendario} dias corridos` : "";
-    return `<div class="tl"><div class="tln"><b>${esc(f)}</b><small>${esc(NOME_FAZENDA[f] ?? f)}</small></div><div class="tls"><svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${svg}</svg></div>
-<div class="tli"><div><b>${r.diasEfetivos}</b> dias em plantio <small>${esc(cal)}</small></div><div><b>${r.maquinas}</b> máquinas</div><div><b>${fmt(r.plantado, 0)}</b> de ${fmt(r.area, 0)} ha</div><div>Início ${dmy(r.inicio)}</div><div class="tlp">${pct1(r.pct)} ${chipStatus(r.status)}</div></div></div>`;
-  }).join("");
-  const legenda = `<div class="legmapa"><span>${ICONE_PLANTA(0, 0).length ? `<svg width="12" height="14" viewBox="-8 -15 16 16" style="vertical-align:-3px">${ICONE_PLANTA(0, 0)}</svg>` : ""} Dia efetivo de plantio (≥ 1 ha)</span><span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> Fim previsto no Planejamento</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span></div>`;
+  const es = escalaTl(ini, fim);
+  const linhas = lista.map((f) => linhaTl(f, res.get(f)!, es)).join("");
   const html = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Linha do tempo — Plantio ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Posição em ${dmy(base)} · cada marca é um dia em que a fazenda plantou pelo menos 1 ha</div>
-<div class="cartao" style="padding:8px 12px 8px"><div class="tl"><div class="tln"></div><div class="tls">${eixo}</div><div class="tli"></div></div>${linhas}${legenda}</div>
+<div class="cartao" style="padding:8px 12px 8px"><div class="tl"><div class="tln"></div><div class="tls">${eixoTl(es)}</div><div class="tli"></div></div>${linhas}${legendaTl()}</div>
 <div class="obs">OBS: datas previstas vêm do Planejamento e podem mudar com chuva, máquinas e logística. A projeção usa o ritmo dos últimos dias de plantio.</div></div>${rodape}</div>`;
   return { id: "timeline", titulo: "Linha do tempo", html };
+}
+
+/** Linha do tempo só da fazenda, para ficar no pé da página dela. */
+function blocoTimelineFazenda(e: EntradaRelatorio, f: string, r: ResumoFaz, base: string): string {
+  const ini = tlInicio(e.safra);
+  const fim = Math.max(ms(`20${e.safra.slice(0, 2)}-11-15`), ...[r.ultimo, r.janelaFim, r.projecao, base].filter(Boolean).map(ms)) + 5 * DIA_MS;
+  const es = escalaTl(ini, fim, 1000, 14);
+  return `<div class="cartao tlcard"><div class="ct">Linha do tempo — plantio da fazenda</div><div style="padding:0 10px"><div class="tl"><div class="tln"></div><div class="tls">${eixoTl(es)}</div><div class="tli"></div></div>${linhaTl(f, r, es, 54)}${legendaTl()}</div></div>`;
+}
+
+/** Eficiência da fazenda (no lugar da lista de cultivares do painel esquerdo). */
+function cartaoEficienciaFazenda(dias: DiaPlantio[], f: string, r: ResumoFaz): string {
+  const rows = dias.filter((d) => d.fazenda === f);
+  const porDia = new Map<string, number>();
+  for (const d of rows) porDia.set(d.dia, (porDia.get(d.dia) ?? 0) + d.ha);
+  let melhor: [string, number] = ["", 0];
+  for (const [d, v] of porDia) if (v > melhor[1]) melhor = [d, v];
+  const tile = (rot: string, val: string, sub = "") => `<div class="ef"><small>${esc(rot)}</small><b>${esc(val)}</b>${sub ? `<em>${esc(sub)}</em>` : ""}</div>`;
+  const maq = ranking(rows, (d) => d.maquina).filter((x) => x.nome !== "—").slice(0, 6);
+  const tab = maq.length
+    ? `<table class="tb"><thead><tr><th>Máquina</th><th>ha</th><th>ha/h</th><th>L/ha</th></tr></thead><tbody>${maq.map((x) => `<tr><td><b>${esc(x.nome)}</b></td><td>${fmt(x.ha, 0)}</td><td>${x.horas > 0 ? fmt(x.ha / x.horas) : "—"}</td><td>${x.ha > 0 && x.litros > 0 ? fmt(x.litros / x.ha) : "—"}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="vt" style="padding:4px 10px">Sem dados de máquinas.</div>`;
+  return `<div class="cartao" style="flex:1"><div class="ct">Eficiência do plantio</div><div class="efi">${tile("Área por dia", r.haDia != null ? `${fmt(r.haDia, 0)} ha` : "—", "dia efetivo")}${tile("Rendimento", r.haHora != null ? `${fmt(r.haHora)} ha/h` : "—", "máquina trabalhando")}${tile("Combustível", r.lHa != null ? `${fmt(r.lHa)} L/ha` : "—")}${tile("Dias em plantio", String(r.diasEfetivos), r.diasCalendario ? `${r.diasCalendario} dias corridos` : "")}${tile("Máquinas", String(r.maquinas))}${tile("Melhor dia", melhor[0] ? `${fmt(melhor[1], 0)} ha` : "—", melhor[0] ? dmy(melhor[0]) : "")}</div>${tab}</div>`;
 }
 
 // ---- gráficos de eficiência -------------------------------------------------------------------
@@ -382,15 +480,14 @@ export function montarRelatorioPlantio(e: EntradaRelatorio): Pagina[] {
   const porFaz: Pagina[] = lista.map((f) => {
     const r = res.get(f)!, nome = NOME_FAZENDA[f] ?? f;
     const ts = e.talhoes.filter((t) => t.fazenda === f);
-    const vs = haPorVariedade(ts.filter((t) => t.meta > 0));
-    const legV = vs.map((v) => `<div class="cv"><i style="background:${v.cor}"></i><span>${esc(v.nome)}</span><b>${fmt(v.ha)} ha</b></div>`).join("") || '<div class="cv"><span>Sem plantio registrado</span></div>';
     const semCult = ts.filter((t) => t.meta <= 0);
     const html = `<div class="pgA">${topo(titulo)}<div class="corpo"><div class="fz"><div class="lat">
 <div><h2>Fazenda ${esc(nome)}</h2><div class="sub">${dmy(base)} · ${r.talhoes} talhões com ${esc(nomeCultura.toLowerCase())}${semCult.length ? ` · ${semCult.length} sem` : ""}</div></div>
 <div class="kpi3">${kpi("Área total", `${fmt(r.area, 0)} ha`)}${kpi("Plantado", `${fmt(r.plantado, 0)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(r.restante, 0)} ha`, "#E1B75A")}</div>
-<div class="big"><small>% DE PLANTIO</small><b>${pct1(r.pct)}</b>${barra(r.pct, "#A0C64B")}<div class="bigi">${chipStatus(r.status)} <span>${r.diasEfetivos} dias efetivos · ${fmt(r.haDia, 0)} ha/dia · ${fmt(r.haHora)} ha/h</span></div></div>
-<div class="cartao" style="flex:1"><div class="ct">Cultivares plantadas</div><div class="cvs">${legV}</div></div></div>
-<div class="cartao mapacard"><div class="ct">Mapa — ${esc(nome)}</div><div class="mapa">${svgMapaPlantio(e.geo, e.talhoes, f, e.cores)}</div>${legendaStatus(e.cores, nomeCultura)}</div></div></div>${rodape}</div>`;
+<div class="big"><small>% DE PLANTIO</small><b>${pct1(r.pct)}</b>${barra(r.pct, "#A0C64B")}<div class="bigi">${chipStatus(r.status)}</div></div>
+${cartaoEficienciaFazenda(e.dias, f, r)}</div>
+<div class="cartao mapacard"><div class="ct">Mapa — ${esc(nome)}</div><div class="mapa mapaov"><div class="mapasvg">${svgMapaPlantio(e.geo, e.talhoes, f, e.cores)}</div><div class="ovvar"><div class="ovt">Cultivares plantadas</div><div class="ovg">${legendaVariedadesMapa(ts)}</div></div></div>${legendaStatus(e.cores, nomeCultura)}</div></div>
+${blocoTimelineFazenda(e, f, r, base)}</div>${rodape}</div>`;
     return { id: `faz:${f}`, titulo: `Fazenda ${nome}`, html };
   });
 
@@ -400,6 +497,7 @@ export function montarRelatorioPlantio(e: EntradaRelatorio): Pagina[] {
 
 export const CSS_PLANTIO = `${CSS_ADUBACAO}
 .adb .fz { display:grid; grid-template-columns:86mm 1fr; gap:8px; flex:1; min-height:0; }
+.adb .corpo:has(> .fz) { gap:6px; }
 .adb .lat { display:flex; flex-direction:column; gap:6px; min-height:0; }
 .adb .kpi3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .adb .kpi3 .kpi b { font-size:13px; }
@@ -407,6 +505,15 @@ export const CSS_PLANTIO = `${CSS_ADUBACAO}
 .adb .big .bar { background:rgba(255,255,255,.25); } .adb .bigi { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; font-size:8px; }
 .adb .bar { height:8px; background:#D9D4C7; border-radius:4px; overflow:hidden; } .adb .bar i { display:block; height:100%; }
 .adb .cvs { padding:0 10px; overflow:hidden; } .adb .cv { display:grid; grid-template-columns:12px 1fr auto; gap:6px; align-items:center; padding:2.5px 0; font-size:8.5px; border-bottom:.5px solid #EEEDE3; } .adb .cv i { width:10px; height:10px; border-radius:2px; display:block; }
+.adb .mapaov { display:flex; flex-direction:column; }
+.adb .mapasvg { flex:1; min-height:0; }
+.adb .ovvar { flex:none; max-height:34%; overflow:hidden; background:rgba(255,255,255,.92); border-top:.5px solid #cfcab8; padding:4px 8px 3px; }
+.adb .ovg { display:grid; grid-template-columns:repeat(2,1fr); gap:0 14px; }
+.adb .ovt { font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:.3px; color:#3E5923; margin-bottom:2px; }
+.adb .vl { margin-bottom:2.5px; } .adb .vh { display:grid; grid-template-columns:9px 1fr auto; gap:4px; align-items:center; font-size:7.5px; } .adb .vh i { width:8px; height:8px; border-radius:2px; display:block; } .adb .vh span { color:#555; }
+.adb .vt { font-size:6.5px; color:#6b6b60; line-height:1.25; padding-left:13px; }
+.adb .efi { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; padding:0 8px 4px; } .adb .ef { background:#F6F5EE; border-radius:4px; padding:3px 6px; } .adb .ef small { display:block; font-size:6.5px; text-transform:uppercase; color:#6b6b60; letter-spacing:.2px; } .adb .ef b { font-size:11px; color:#3E5923; } .adb .ef em { display:block; font-size:6.5px; color:#888; font-style:normal; }
+.adb .tlcard { flex:none; } .adb .tlcard .tl { padding:0; } .adb .tlcard .legmapa { padding-top:1px; } .adb .tlcard .tli { display:flex; flex-wrap:wrap; gap:2px 8px; align-items:center; }
 .adb .tl { display:grid; grid-template-columns:72px 1fr 150px; gap:8px; align-items:center; border-bottom:.5px solid #EEEDE3; padding:2px 0; }
 .adb .tln b { display:block; font-size:14px; color:#3E5923; } .adb .tln small { color:#6b6b60; font-size:8px; }
 .adb .tli { font-size:8px; line-height:1.45; color:#444; } .adb .tli b { font-size:10px; color:#222; } .adb .tli small { color:#888; } .adb .tlp { font-weight:700; font-size:12px; color:#3E5923; display:flex; gap:6px; align-items:center; }
