@@ -17,7 +17,47 @@ export const Route = createFileRoute("/_app/analisar-maquina")({
   component: AnalisarMaquina,
 });
 
-const C = { trabalho: "#5DB534", transporte: "#EA7F31", ocioso: "#9A9A9A" };
+// mesmas cores do Operations Center: trabalhando verde, transporte cinza, ocioso laranja
+const C = { trabalho: "#4FB233", transporte: "#7A7A7A", ocioso: "#EE8A2E" };
+
+/** 15120 s -> "4 h 12 min"; abaixo de 1 h -> "36 min" (formato do Operations Center) */
+const hm = (seg: number) => { const m = Math.round(seg / 60), h = Math.floor(m / 60); return h > 0 ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
+
+/** Resumo da utilização no padrão do Operations Center: barra empilhada com % + tabela de horas e combustível por estado. */
+function ResumoUtilizacao({ r, escopo, periodo }: { r: { t: number; tr: number; o: number; lt: number; ltr: number; lo: number; l: number; ate: string; prov: boolean }; escopo: string; periodo: string }) {
+  const tot = r.t + r.tr + r.o;
+  const linhas = [
+    { nome: "Trabalhando", cor: C.trabalho, seg: r.t, l: r.lt },
+    { nome: "Transporte", cor: C.transporte, seg: r.tr, l: r.ltr },
+    { nome: "Ocioso", cor: C.ocioso, seg: r.o, l: r.lo },
+  ];
+  const ate = r.ate ? new Date(r.ate) : null;
+  const ateTxt = ate ? `${ate.toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba", hour: "2-digit", minute: "2-digit" })} de ${ate.toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", day: "2-digit", month: "2-digit" })}` : "";
+  return (
+    <Painel titulo={`Utilização${escopo ? ` · ${escopo}` : ""}`}>
+      <p className="mb-3 text-xs text-muted-foreground">{periodo}</p>
+      {tot > 0 ? (
+        <div className="flex h-9 w-full gap-0.5 overflow-hidden rounded-md" role="img" aria-label={linhas.map((x) => `${x.nome} ${Math.round((100 * x.seg) / tot)}%`).join(", ")}>
+          {linhas.filter((x) => x.seg > 0).map((x) => {
+            const p = (100 * x.seg) / tot;
+            return <div key={x.nome} style={{ width: `${p}%`, background: x.cor }} className="flex items-center justify-center text-sm font-semibold text-white">{p >= 6 ? `${Math.round(p)}%` : ""}</div>;
+          })}
+        </div>
+      ) : <p className="text-sm text-muted-foreground">Sem dados de utilização neste período.</p>}
+      <div className="mt-4 overflow-hidden rounded-md border text-sm">
+        <div className="grid grid-cols-[1fr_auto_auto] gap-x-6 border-b bg-muted/40 px-3 py-2 font-semibold"><span>Estado de trabalho</span><span className="text-right">Horário</span><span className="w-20 text-right">Combustível</span></div>
+        {linhas.map((x) => (
+          <div key={x.nome} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-6 border-b px-3 py-2">
+            <span className="flex items-center gap-2"><i className="inline-block size-3 rounded-full" style={{ background: x.cor }} />{x.nome}</span>
+            <span className="text-right tabular-nums">{hm(x.seg)}</span><span className="w-20 text-right tabular-nums">{fmt(x.l, 1)} L</span>
+          </div>
+        ))}
+        <div className="grid grid-cols-[1fr_auto_auto] gap-x-6 px-3 py-2 font-semibold"><span>Total</span><span className="text-right tabular-nums">{hm(tot)}</span><span className="w-20 text-right tabular-nums">{fmt(r.l, 1)} L</span></div>
+      </div>
+      {r.prov && ateTxt && <p className="mt-2 text-xs text-[#B35F14]">Dados da John Deere recebidos até {ateTxt}. A API pode atrasar algumas horas em relação ao aplicativo da John Deere; o Hub completa sozinho quando os dados chegam.</p>}
+    </Painel>
+  );
+}
 
 function AnalisarMaquina() {
   const f = useFiltros();
@@ -47,8 +87,14 @@ function AnalisarMaquina() {
   }, [lista]);
 
   const resU = useMemo(() => {
-    const s = { t: 0, tr: 0, o: 0, l: 0 };
-    listaU.forEach((d) => { s.t += d.trabalhandoS; s.tr += d.transporteS; s.o += d.ociosoS; s.l += (d.combTrabalhandoL ?? 0) + (d.combTransporteL ?? 0) + (d.combOciosoL ?? 0); });
+    const s = { t: 0, tr: 0, o: 0, l: 0, lt: 0, ltr: 0, lo: 0, ate: "", prov: false, n: new Set<string>() };
+    listaU.forEach((d) => {
+      s.t += d.trabalhandoS; s.tr += d.transporteS; s.o += d.ociosoS; s.lt += d.combTrabalhandoL ?? 0; s.ltr += d.combTransporteL ?? 0; s.lo += d.combOciosoL ?? 0;
+      if (d.ultimoDado && d.ultimoDado > s.ate) s.ate = d.ultimoDado;
+      if (d.provisorio) s.prov = true;
+      s.n.add(d.principalId);
+    });
+    s.l = s.lt + s.ltr + s.lo;
     return s;
   }, [listaU]);
   const porDiaU = useMemo(() => {
@@ -131,12 +177,7 @@ function AnalisarMaquina() {
         <div className="space-y-4">
           {u.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {u.error && <p className="text-sm text-destructive">Erro: {(u.error as Error).message}</p>}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard titulo="Trabalhando" valor={hhmm(resU.t)} sub="valor oficial (igual ao Operations Center)" tom="ok" />
-            <KpiCard titulo="Transporte" valor={hhmm(resU.tr)} sub="conforme API; pode diferir do OC" />
-            <KpiCard titulo="Ocioso" valor={hhmm(resU.o)} sub="conforme API; pode diferir do OC" />
-            <KpiCard titulo="Combustível" valor={`${fmt(resU.l, 0)} L`} sub="soma dos três estados" />
-          </div>
+          <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} />
           {porDiaU.length > 0 && (
             <Painel titulo="Utilização por dia (h)">
               <div style={{ height: 240 }}>
