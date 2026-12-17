@@ -15,6 +15,7 @@ export function VariedadesTab() {
   const [busca, setBusca] = useState("");
   const [painel, setPainel] = useState<"" | "nomes" | "status">("");
   const [soSemCor, setSoSemCor] = useState(false);
+  const [verLotes, setVerLotes] = useState(false);
   const { user } = useAuth();
   const podeEditar = user?.role === "admin" || user?.role === "editor";
   const cult = useQuery({ queryKey: ["culturas-rows"], queryFn: listCulturasRows });
@@ -35,13 +36,17 @@ export function VariedadesTab() {
     mutationFn: (v: { id: string; cor: string | null }) => salvarVariedadeCor(v.id, v.cor),
     onSuccess: () => { refresh(); void qc.invalidateQueries({ queryKey: ["nomes-maquina"] }); void qc.invalidateQueries({ queryKey: ["plantio-talhoes"] }); },
   });
-  const nomes = useQuery({ queryKey: ["nomes-maquina", "SOYBEANS"], queryFn: () => listNomesMaquina("SOYBEANS"), enabled: painel === "nomes" });
+  const nomes = useQuery({ queryKey: ["nomes-maquina", "SOYBEANS"], queryFn: () => listNomesMaquina("SOYBEANS") });
   const dep = useMutation({
     mutationFn: (v: { nomeJd: string; id: number | null }) => salvarVariedadeDepara(v.nomeJd, v.id),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["nomes-maquina"] }); void qc.invalidateQueries({ queryKey: ["plantio-talhoes"] }); },
   });
+  // nomes com lote/código que já apontam para outra variedade: escondidos por padrão (ficam no painel de de-para)
+  const aliases = new Set((nomes.data ?? []).filter((n) => n.variedadeId != null && n.nomeJd !== n.variedade).map((n) => n.nomeJd));
+  const qtdNomes = new Map<number, number>();
+  for (const n of nomes.data ?? []) if (n.variedadeId != null && n.nomeJd !== n.variedade) qtdNomes.set(n.variedadeId, (qtdNomes.get(n.variedadeId) ?? 0) + 1);
   const nomeCult = new Map((cult.data ?? []).map((c) => [c.codigo, c.nome]));
-  const lista = (q.data ?? []).filter((v) => (!filtro || v.cultura === filtro) && (!soSemCor || !v.cor) && (!busca || v.nome.toLowerCase().includes(busca.toLowerCase())));
+  const lista = (q.data ?? []).filter((v) => (!filtro || v.cultura === filtro) && (verLotes || !(v.cultura === "SOYBEANS" && aliases.has(v.nome))) && (!soSemCor || !v.cor) && (!busca || v.nome.toLowerCase().includes(busca.toLowerCase())));
   const ok = !!cultura && !!nome.trim();
   return (
     <div className="space-y-4">
@@ -67,6 +72,7 @@ export function VariedadesTab() {
           <option value="">Todas as culturas</option>
           {(cult.data ?? []).map((c) => <option key={c.codigo} value={c.codigo}>{c.nome}</option>)}
         </select>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={verLotes} onChange={(e) => setVerLotes(e.target.checked)} /> Mostrar nomes com lote ({aliases.size})</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={soSemCor} onChange={(e) => setSoSemCor(e.target.checked)} /> Só sem cor</label>
         <button onClick={() => setPainel(painel === "nomes" ? "" : "nomes")} className="rounded border px-3 py-1" style={painel === "nomes" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Nomes da máquina (de-para)</button>
         <button onClick={() => setPainel(painel === "status" ? "" : "status")} className="rounded border px-3 py-1" style={painel === "status" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores do mapa por situação</button>
@@ -110,7 +116,7 @@ export function VariedadesTab() {
           <tbody>
             {lista.map((v) => (
               <tr key={v.id} className="border-t">
-                <td className="px-2 py-1">{v.nome}</td>
+                <td className="px-2 py-1">{v.nome}{(qtdNomes.get(Number(v.id)) ?? 0) > 0 && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">+{qtdNomes.get(Number(v.id))} nomes da máquina</span>}</td>
                 <td className="px-2 py-1">{nomeCult.get(v.cultura) ?? v.cultura}</td>
                 <td className="px-2 py-1">
                   <span className="flex items-center gap-2">
