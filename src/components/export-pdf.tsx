@@ -1,4 +1,5 @@
 import { useState, type RefObject } from "react";
+import { abrirJanelaImpressao, escreverJanelaImpressao } from "@/lib/relatorio-html";
 
 export type EscopoOpcao = { value: string; label: string };
 
@@ -6,7 +7,7 @@ export type EscopoOpcao = { value: string; label: string };
  * Imprime/salva em PDF o conteúdo de `el` (cabeçalho GMS + conteúdo sem filtros e botões).
  * Usa um iframe oculto, então não depende do layout do app nem de pop-ups.
  */
-export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string) {
+export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string, janela: Window | null = null) {
   const clone = el.cloneNode(true) as HTMLElement;
   clone.querySelectorAll(".no-print, button, input, select").forEach((n) => n.remove());
   const estilos = [...document.querySelectorAll('link[rel="stylesheet"], style')]
@@ -26,6 +27,7 @@ export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string
 </style></head><body>
 <div class="pdf-head"><img src="/gms-logo.png" alt="GMS Agronegócios"><div class="meta"><b>${titulo}</b><br>${escopo}<br>Gerado em ${data}</div></div>
 <div class="pdf-body">${clone.outerHTML}</div></body></html>`;
+  if (janela) { escreverJanelaImpressao(janela, html); return; }
   const iframe = document.createElement("iframe");
   iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(iframe);
@@ -59,10 +61,11 @@ export function ExportarPdf({ titulo, areaRef, opcoes, aplicar, descricaoAtual }
     const el = areaRef.current;
     if (!el) return;
     setBusy(true);
+    const janela = abrirJanelaImpressao(); // no celular precisa abrir dentro do clique
     const restaura = escopo === "atual" ? () => {} : aplicar(escopo);
     const desc = escopo === "atual" ? descricaoAtual : escopo === "todos" ? "Completo (todas as fazendas)" : opcoes.find((o) => o.value === escopo)?.label ?? escopo;
     setTimeout(() => {
-      imprimirElemento(areaRef.current ?? el, titulo, desc);
+      imprimirElemento(areaRef.current ?? el, titulo, desc, janela);
       restaura();
       setBusy(false);
     }, 500);

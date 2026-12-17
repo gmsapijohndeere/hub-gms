@@ -57,7 +57,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
         </label>
         <button onClick={() => setMostrarNomes((v) => !v)} className="rounded border px-3 py-1">{mostrarNomes ? "Ocultar" : "Associar nomes das máquinas"}</button>
         <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, `Relatório de Adubação — ${produto?.nome ?? ""}`, CSS_ADUBACAO)}
-          className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Gerar PDF</button>
+          className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
         <div className="ml-auto flex items-center gap-2">
           <input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Novo produto sólido (ex.: KCL R1)" className="rounded border px-2 py-1" />
           <button disabled={!novoNome.trim() || criar.isPending} onClick={() => criar.mutate()} className="rounded border px-3 py-1">Criar</button>

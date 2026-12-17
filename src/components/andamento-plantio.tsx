@@ -56,7 +56,7 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
         <button onClick={() => setPainel(painel === "cores" ? "" : "cores")} className="rounded border px-3 py-1" style={painel === "cores" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores por situação</button>
         <button onClick={() => setPainel(painel === "variedades" ? "" : "variedades")} className="rounded border px-3 py-1" style={painel === "variedades" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores das variedades</button>
         <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, `Relatório de Plantio ${nomeCultura} ${safra}`, CSS_PLANTIO)}
-          className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Gerar PDF</button>
+          className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
       </div>
 
       {painel === "cores" && <CoresMapa onPreview={setPrevia} />}

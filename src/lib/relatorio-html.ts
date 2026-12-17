@@ -165,8 +165,28 @@ html, body { font-family: Gilroy, Montserrat, Poppins, 'Helvetica Neue', Arial, 
 .foot { margin-top:8px; color:#6b6b60; font-size:8px; text-align:center; }
 `;
 
+/** Celular/tablet: o iframe oculto não imprime no iOS/Android; abre o relatório numa aba própria com botão "Imprimir / salvar PDF". */
+export const ehMovel = () =>
+  typeof navigator !== "undefined" && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform)));
+
+/** Deve ser chamada direto no clique (antes de qualquer espera), senão o navegador bloqueia a nova aba. */
+export function abrirJanelaImpressao(): Window | null {
+  if (!ehMovel()) return null;
+  try { return window.open("about:blank", "_blank"); } catch { return null; }
+}
+
+export function escreverJanelaImpressao(w: Window, html: string) {
+  const barra = `<style>.nb{position:sticky;top:0;left:0;z-index:99;display:flex;gap:24px;padding:22px;background:#3E5923}.nb button{font:600 44px system-ui,sans-serif;padding:22px 40px;border-radius:16px;border:0;background:#A0C64B;color:#222}.nb button.s{background:#F1F0E7}@media print{.nb{display:none!important}}</style>`;
+  const doc = html
+    .replace("<head>", `<head><meta name="viewport" content="width=1123">${barra}`)
+    .replace("<body>", `<body><div class="nb"><button onclick="window.print()">Imprimir / salvar PDF</button><button class="s" onclick="window.close()">Fechar</button></div>`);
+  w.document.open(); w.document.write(doc); w.document.close();
+}
+
 export function imprimirHtml(corpo: string, titulo: string, cssExtra = "") {
   const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(titulo)}</title><style>${CSS}${cssExtra}</style></head><body>${corpo}</body></html>`;
+  const janela = abrirJanelaImpressao();
+  if (janela) { escreverJanelaImpressao(janela, html); return; }
   const iframe = document.createElement("iframe");
   iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(iframe);
