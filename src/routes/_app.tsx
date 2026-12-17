@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppHeader } from "@/components/layout/app-header";
 import { useAuth } from "@/hooks/use-auth";
 import { FiltrosProvider } from "@/lib/filtros";
+import { AlertaPendencias } from "@/components/alerta-pendencias";
 
 // Session lives in browser storage, so the protected area renders client-side only.
 export const Route = createFileRoute("/_app")({
@@ -29,6 +30,7 @@ function AppLayout() {
           <AppSidebar />
           <SidebarInset className="min-w-0 bg-background">
             <AppHeader />
+            <AlertaPendencias />
             <main className="flex-1 p-4 md:p-6">
               <Outlet />
             </main>

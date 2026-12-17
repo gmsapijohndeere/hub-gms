@@ -9,6 +9,8 @@ import { ProdutosTab } from "@/components/cadastros/produtos-tab";
 import { VariedadesTab } from "@/components/cadastros/variedades-tab";
 import { DieselTab } from "@/components/cadastros/diesel-tab";
 import { MaquinasTab } from "@/components/cadastros/maquinas-tab";
+import { PendenciasTab } from "@/components/cadastros/pendencias-tab";
+import { usePendencias } from "@/lib/pendencias";
 import { culturasQuery, fazendasQuery, produtosQuery, talhoesQuery, variedadesQuery } from "@/lib/queries";
 
 interface Search { tab?: string; fazenda?: string; q?: string }
@@ -45,6 +47,7 @@ export const Route = createFileRoute("/_app/cadastros")({
 function CadastrosPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const npend = (usePendencias().data ?? []).length;
   const set = (next: Search) => void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true });
 
   return (
@@ -53,6 +56,7 @@ function CadastrosPage() {
       <MockNotice />
       <Tabs value={search.tab ?? "talhoes"} onValueChange={(tab) => set({ tab })}>
         <TabsList className="mb-4 h-auto w-full justify-start overflow-x-auto">
+          <TabsTrigger value="pendencias">Pendências{npend > 0 && <span className="ml-1.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: "#E1B75A", color: "#251C10" }}>{npend}</span>}</TabsTrigger>
           <TabsTrigger value="talhoes">Talhões</TabsTrigger>
           <TabsTrigger value="culturas">Culturas</TabsTrigger>
           <TabsTrigger value="variedades">Variedades</TabsTrigger>
@@ -60,6 +64,9 @@ function CadastrosPage() {
           <TabsTrigger value="maquinas">Máquinas</TabsTrigger>
           <TabsTrigger value="diesel">Diesel</TabsTrigger>
         </TabsList>
+        <TabsContent value="pendencias">
+          <PendenciasTab />
+        </TabsContent>
         <TabsContent value="talhoes">
           <NovoTalhao />
           <TalhoesTab fazenda={search.fazenda ?? ""} q={search.q ?? ""} onChange={set} />
