@@ -36,7 +36,7 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
   const paginas = useMemo(() => {
     if (!tal.data || !dias.data || !geo.data) return [];
     const base = posicao ? posicionarEm(tal.data, dias.data, posicao) : { talhoes: tal.data, dias: dias.data };
-    const pags = montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
+    const pags = montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, poligonos: polQ.data, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
     // mapa de variedades (polígonos reais do plantio); só entra quando já há polígonos coletados
     if (polQ.data?.length) pags.push(...paginasMapaVariedade({ cultura, safra, talhoes: base.talhoes, geo: geo.data, poligonos: polQ.data, cores, posicao: posicao || undefined }));
     return pags;

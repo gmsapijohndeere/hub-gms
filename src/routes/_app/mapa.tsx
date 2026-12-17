@@ -117,7 +117,13 @@ function Mapa() {
       const poly = emVariedade
         ? lf.polygon(aneis, { color: selKey === k ? "#ffffff" : "#222222", weight: selKey === k ? 3 : 1.2, fillColor: "#E4E2D6", fillOpacity: a ? 0.25 : 0.1 })
         : lf.polygon(aneis, { color: selKey === k ? "#ffffff" : "#222222", weight: selKey === k ? 3 : 1, fillColor: cor, fillOpacity: a ? 0.6 : 0.2 });
-      poly.bindTooltip(`${g.talhao}${a && !emVariedade ? ` · ${fmt(a.pct, 0)}%` : ""}`, { sticky: true });
+      if (emVariedade && temPol.has(k)) {
+        const dele = pols.filter((p) => chaveT(p.fazenda, p.talhao) === k);
+        const soma = new Map<string, number>();
+        dele.forEach((p) => soma.set(p.variedade, (soma.get(p.variedade) ?? 0) + p.ha));
+        const ord = [...soma.entries()].sort((x, y) => y[1] - x[1]);
+        poly.bindTooltip(`<b>${g.talhao}</b><br>${ord[0]![0]}${ord.length > 1 ? ` +${ord.length - 1}` : ""}`, { permanent: true, direction: "center", className: "lbl-talhao" });
+      } else poly.bindTooltip(`${g.talhao}${a && !emVariedade ? ` · ${fmt(a.pct, 0)}%` : ""}`, { sticky: true });
       poly.on("click", () => setSelKey(k));
       poly.addTo(grupo);
       todos.push(poly.getBounds());
@@ -177,8 +183,16 @@ function Mapa() {
   const sel = selKey ? porTalhao.get(selKey) ?? [] : [];
   const selGeo = selKey ? geo.data?.find((g) => chaveT(g.fazenda, g.talhao) === selKey) : undefined;
 
+  useEffect(() => {
+    const map = mapRef.current; if (!pronto || !map) return;
+    const ajustar = () => map.getContainer().classList.toggle("zoom-rotulos", map.getZoom() >= 14);
+    ajustar(); map.on("zoomend", ajustar);
+    return () => { map.off("zoomend", ajustar); };
+  }, [pronto]);
+
   return (
     <div>
+      <style>{`.lbl-talhao{display:none;background:rgba(255,255,255,.85);border:0;box-shadow:none;font-size:10px;line-height:1.15;text-align:center;padding:1px 4px;color:#111}.lbl-talhao:before{display:none}.zoom-rotulos .lbl-talhao{display:block}`}</style>
       <PageHeader title="Mapa" description="Talhões coloridos pelo andamento da atividade selecionada" />
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <FiltroSelect valor={camada} onChange={(v) => v && setCamada(v)} todos="Atividade…" opcoes={camadas.map(([k, n]) => ({ value: k, label: n }))} />
