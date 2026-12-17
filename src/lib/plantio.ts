@@ -286,6 +286,11 @@ function poloInterno(aneis: Anel[], precisao = 0.6): { x: number; y: number; d: 
   return { x: melhor.x, y: melhor.y, d: melhor.d };
 }
 
+/** Limpeza do mapa de variedade (mesmo critério usado no localizador de variedade das colheitadeiras, safra 26/27). */
+const LIMPA_HA = 4; // pedaço de outra variedade até 4 ha…
+const LIMPA_BORDA_M = 90; // …inteiro a até 90 m da borda do talhão = replantio de bordadura
+const FECHA_M = 8; // faixas sem registro mais finas que isto, entre passadas, são fechadas
+
 let contadorMapa = 0;
 export function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: string, cores: CoresStatus, pol: PoligonoPlantio[] = [], modo: "status" | "variedade" | "misto" = "status"): string {
   let g = geo.filter((x) => x.fazenda === fazenda && x.aneis.length);
@@ -323,14 +328,41 @@ export function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazen
     const d = t.aneis.map((a) => `M${a.map(([x, y]) => P(x!, y!)).join("L")}Z`).join("");
     const pols = modo !== "status" && !sem ? (polDe.get(t.talhao) ?? []).filter((q) => q.aneis.length) : [];
     if (modo !== "status" && !sem && pols.length) {
-      // base cinza clara (ainda sem plantio) + área plantada de cada variedade recortada pelo contorno do talhão; as menores ficam por cima
+      // Limpeza igual à do localizador de variedade das colheitadeiras:
+      // 1) variedade principal do talhão = a de maior área;
+      // 2) pedaços pequenos (até LIMPA_HA) de outra variedade, inteiros a até LIMPA_BORDA_M da borda (replantio na bordadura), ganham a cor da principal;
+      // 3) falhas: talhão finalizado tem o fundo na cor da principal (curvas, terraços e cantos sem registro somem);
+      //    em plantio, faixas finas sem registro (até FECHA_M) entre passadas são fechadas com a cor da própria variedade.
+      const mUn = 111320 / esc1000; // metros por unidade do desenho
+      const aneisT: Anel[] = t.aneis.map((a) => a.map(([x, y]) => Pn(x!, y!)));
+      const porVar = new Map<string, { ha: number; cor: string }>();
+      for (const q of pols) { const c = corVariedade({ nome: q.variedade, cor: q.cor, id: q.variedadeId }); const a = porVar.get(q.variedade); if (a) a.ha += q.ha; else porVar.set(q.variedade, { ha: q.ha, cor: c }); }
+      const [principal, dp] = [...porVar.entries()].sort((a, b) => b[1].ha - a[1].ha)[0]!;
+      const corP = dp.cor;
+      const finalizado = info!.situacao === "FINALIZADO";
+      const fecha = (FECHA_M / mUn).toFixed(2);
+      const anelD = (a: number[][]) => `M${a.map(([x, y]) => P(x!, y!)).join("L")}Z`;
       const idc = `${prefixo}c${clips.length}`;
       clips.push(`<clipPath id="${idc}"><path d="${d}" clip-rule="evenodd"/></clipPath>`);
-      paths += `<path d="${d}" fill="${modo === "misto" ? cores.falta : "#E4E2D6"}" fill-rule="evenodd"/><g clip-path="url(#${idc})">`;
+      paths += `<path d="${d}" fill="${finalizado ? corP : modo === "misto" ? cores.falta : "#E4E2D6"}" fill-rule="evenodd"/><g clip-path="url(#${idc})">`;
+      let limpos = "";
       for (const q of [...pols].sort((a, b) => b.ha - a.ha)) {
-        const dq = q.aneis.map((a) => `M${a.map(([x, y]) => P(x!, y!)).join("L")}Z`).join("");
-        paths += `<path d="${dq}" fill="${corVariedade({ nome: q.variedade, cor: q.cor, id: q.variedadeId })}" fill-rule="evenodd" stroke="none"/>`;
+        const c = corVariedade({ nome: q.variedade, cor: q.cor, id: q.variedadeId });
+        let manter = q.aneis;
+        if (q.variedade !== principal) {
+          manter = [];
+          for (const a of q.aneis) {
+            const pa = a.map(([x, y]) => Pn(x!, y!));
+            let ar = 0;
+            for (let i = 0, j = pa.length - 1; i < pa.length; j = i++) ar += (pa[j]![0] + pa[i]![0]) * (pa[j]![1] - pa[i]![1]);
+            const ha = (Math.abs(ar) / 2) * mUn * mUn / 10000;
+            const naBorda = pa.every(([x, y]) => Math.abs(distBorda(x, y, aneisT)) * mUn <= LIMPA_BORDA_M);
+            if (ha <= LIMPA_HA && naBorda) limpos += anelD(a); else manter.push(a);
+          }
+        }
+        if (manter.length) paths += `<path d="${manter.map(anelD).join("")}" fill="${c}" fill-rule="evenodd" stroke="${c}" stroke-width="${fecha}" stroke-linejoin="round"/>`;
       }
+      if (limpos) paths += `<path d="${limpos}" fill="${corP}" stroke="${corP}" stroke-width="${fecha}" stroke-linejoin="round"/>`;
       paths += `</g><path d="${d}" fill="none" stroke="#2d3a1a" stroke-width="1.1"/>`;
     } else {
       const fill = modo === "variedade" ? (sem ? cores.sem : "#E4E2D6") : info ? preenchimento(info, cores, defs) : cores.sem;

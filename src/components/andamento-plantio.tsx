@@ -5,11 +5,11 @@ import { CORES_PADRAO, CSS_PLANTIO, CULTURAS_PLANTIO, corVariedade, getCoresStat
 import { salvarVariedadeCor } from "@/lib/cadastros";
 import { listTurnoCfg, listTurnosPlantio } from "@/lib/turnos";
 import { imprimirHtml } from "@/lib/relatorio-html";
-import { CSS_MAPA_VARIEDADE, listPoligonosPlantio, paginasMapaVariedade } from "@/lib/plantio-geo";
+import { listPoligonosPlantio } from "@/lib/plantio-geo";
 import { CoresMapa } from "@/components/cadastros/cores-mapa";
 import { useAuth } from "@/hooks/use-auth";
 
-/** Aba "Relatório de plantio": visão geral, linha do tempo, uma página por fazenda (mapa por variedade) e eficiência. Tela e PDF A4 paisagem. */
+/** Aba "Relatório de plantio": visão geral, linha do tempo, uma página por fazenda (mapa por variedade junto dos dados) e eficiência. Tela e PDF A4 paisagem. */
 export function AndamentoPlantio({ safra }: { safra: string }) {
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -31,15 +31,13 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
   const turnosQ = useQuery({ queryKey: ["plantio-turnos", cultura, turnoCfg?.t1Inicio, turnoCfg?.t2Inicio], queryFn: () => listTurnosPlantio(cultura), enabled: !!turnoCfg?.doisTurnos, retry: false });
 
   const polQ = useQuery({ queryKey: ["plantio-poligonos", safra, cultura], queryFn: () => listPoligonosPlantio(safra, cultura), retry: false, staleTime: 300_000 });
-  const CSS = CSS_PLANTIO + CSS_MAPA_VARIEDADE;
+  const CSS = CSS_PLANTIO;
 
   const paginas = useMemo(() => {
     if (!tal.data || !dias.data || !geo.data) return [];
     const base = posicao ? posicionarEm(tal.data, dias.data, posicao) : { talhoes: tal.data, dias: dias.data };
-    const pags = montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, poligonos: polQ.data, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
-    // mapa de variedades (polígonos reais do plantio); só entra quando já há polígonos coletados
-    if (polQ.data?.length) pags.push(...paginasMapaVariedade({ cultura, safra, talhoes: base.talhoes, geo: geo.data, poligonos: polQ.data, cores, posicao: posicao || undefined }));
-    return pags;
+    // o mapa de variedade fica só na página de cada fazenda, junto dos demais dados (sem páginas separadas)
+    return montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, poligonos: polQ.data, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
   }, [tal.data, dias.data, geo.data, cultura, safra, cores, posicao, turnoCfg, turnosQ.data, polQ.data]);
   const visiveis = paginas.filter((p) => !pagina || p.id === pagina);
   const html = visiveis.map((p) => p.html).join("");
