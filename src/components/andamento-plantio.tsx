@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listGeoTalhoes } from "@/lib/adubacao";
 import { CORES_PADRAO, CSS_PLANTIO, CULTURAS_PLANTIO, corVariedade, getCoresStatus, listDiasPlantio, listTalhoesPlantio, montarRelatorioPlantio, posicionarEm, type CoresStatus } from "@/lib/plantio";
 import { salvarVariedadeCor } from "@/lib/cadastros";
+import { listTurnoCfg, listTurnosPlantio } from "@/lib/turnos";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { CoresMapa } from "@/components/cadastros/cores-mapa";
 import { useAuth } from "@/hooks/use-auth";
@@ -23,12 +24,16 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
   const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 });
   const coresQ = useQuery({ queryKey: ["cores-status"], queryFn: getCoresStatus, staleTime: 60_000 });
   const cores = previa ?? coresQ.data ?? CORES_PADRAO;
+  // turnos são opcionais: sem o SQL turnos_v1 ou com turno único, o relatório segue sem a página "Por turno"
+  const turnoCfgQ = useQuery({ queryKey: ["turnos-cfg"], queryFn: listTurnoCfg, retry: false, staleTime: 60_000 });
+  const turnoCfg = (turnoCfgQ.data ?? []).find((c) => c.cultura === cultura && c.atividade === "PLANTIO");
+  const turnosQ = useQuery({ queryKey: ["plantio-turnos", cultura, turnoCfg?.t1Inicio, turnoCfg?.t2Inicio], queryFn: () => listTurnosPlantio(cultura), enabled: !!turnoCfg?.doisTurnos, retry: false });
 
   const paginas = useMemo(() => {
     if (!tal.data || !dias.data || !geo.data) return [];
     const base = posicao ? posicionarEm(tal.data, dias.data, posicao) : { talhoes: tal.data, dias: dias.data };
-    return montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, posicao: posicao || undefined });
-  }, [tal.data, dias.data, geo.data, cultura, safra, cores, posicao]);
+    return montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
+  }, [tal.data, dias.data, geo.data, cultura, safra, cores, posicao, turnoCfg, turnosQ.data]);
   const visiveis = paginas.filter((p) => !pagina || p.id === pagina);
   const html = visiveis.map((p) => p.html).join("");
   const nomeCultura = CULTURAS_PLANTIO[cultura] ?? cultura;

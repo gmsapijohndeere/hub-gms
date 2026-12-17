@@ -1,6 +1,7 @@
 import { getSupabase } from "./supabase";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
 import { CSS_ADUBACAO, type GeoTalhao } from "./adubacao";
+import { hh, type TurnoCfg, type TurnoDia } from "./turnos";
 
 /**
  * Relatório de plantio (soja, milho, algodão…): andamento por fazenda, linha do tempo, mapa por variedade e eficiência das máquinas.
@@ -194,6 +195,9 @@ export interface EntradaRelatorio {
   cultura: string; safra: string; talhoes: TalhaoPlantio[]; dias: DiaPlantio[]; geo: GeoTalhao[]; cores: CoresStatus; gerado?: Date;
   /** Posição do relatório (AAAA-MM-DD). Sem ela, vale o último dia com dados. */
   posicao?: string | undefined;
+  /** Plantio por turno (só quando a cultura está configurada com 2 turnos e há coleta por hora). */
+  turnos?: TurnoDia[] | undefined;
+  turnoCfg?: TurnoCfg | undefined;
 }
 
 /**
@@ -531,6 +535,48 @@ function painelAndamentoGeral(talhoes: TalhaoPlantio[], lista: string[], res: Ma
 <div class="cartao" style="flex:1"><div class="ct">Talhões por situação</div><table class="tb"><thead><tr><th>Fazenda</th><th>Finalizados</th><th>Plantando</th><th>A plantar</th><th>Sem cultura</th></tr></thead><tbody>${situ}</tbody></table></div></div>`;
 }
 
+/** Página "Por turno": só existe quando a cultura tem 2 turnos configurados e há área coletada por hora. */
+function paginaTurnos(e: EntradaRelatorio, lista: string[], base: string, titulo: string, rodape: string, nomeCultura: string): Pagina | null {
+  const c = e.turnoCfg;
+  if (!c?.doisTurnos || !e.turnos?.length) return null;
+  const rows = e.turnos.filter((t) => lista.includes(t.fazenda) && t.dia <= base);
+  if (!rows.length) return null;
+  const nome = (n: 1 | 2) => (n === 1 ? c.t1Nome : c.t2Nome);
+  const soT = (rs: TurnoDia[], n: number) => rs.filter((r) => r.turno === n);
+  const ha = (rs: TurnoDia[], n: number) => soma(soT(rs, n).map((r) => r.ha)), hr = (rs: TurnoDia[], n: number) => soma(soT(rs, n).map((r) => r.horas));
+  const totHa = soma(rows.map((r) => r.ha));
+  const pc = (v: number, t: number) => (t > 0 ? `${fmt((100 * v) / t, 0)}%` : "—");
+  const rend = (rs: TurnoDia[], n: number) => (hr(rs, n) > 0 ? fmt(ha(rs, n) / hr(rs, n)) : "—");
+  const linhas = lista.map((f) => {
+    const rs = rows.filter((r) => r.fazenda === f); if (!rs.length) return "";
+    const t = soma(rs.map((r) => r.ha));
+    return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${fmt(ha(rs, 1), 0)}</td><td>${pc(ha(rs, 1), t)}</td><td>${rend(rs, 1)}</td><td>${fmt(ha(rs, 2), 0)}</td><td>${pc(ha(rs, 2), t)}</td><td>${rend(rs, 2)}</td><td>${fmt(t, 0)}</td></tr>`;
+  }).join("");
+  const porDia = new Map<string, [number, number]>();
+  for (const r of rows) { const a = porDia.get(r.dia) ?? [0, 0]; a[r.turno === 1 ? 0 : 1] += r.ha; porDia.set(r.dia, a); }
+  const ds = [...porDia.keys()].sort();
+  const t0 = ms(ds[0]!), nd = Math.round((ms(ds[ds.length - 1]!) - t0) / DIA_MS) + 1;
+  const W = 900, H = 190, pl = 34, pb = 16, pt = 6, bw = (W - pl - 4) / nd;
+  const max = Math.max(...ds.map((d) => porDia.get(d)![0] + porDia.get(d)![1]), 1), topo10 = Math.ceil(max / 200) * 200;
+  let barras = "", eixo = "";
+  for (let g = 0; g <= 4; g++) { const v = (topo10 / 4) * g, y = H - pb - (v / topo10) * (H - pb - pt); eixo += `<line x1="${pl}" x2="${W - 4}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#E7E4D8"/><text x="${pl - 4}" y="${(y + 3).toFixed(1)}" font-size="8" text-anchor="end" fill="#666">${fmt(v, 0)}</text>`; }
+  for (let i = 0; i < nd; i++) {
+    const d = iso(t0 + i * DIA_MS), v = porDia.get(d);
+    if (i % 7 === 0) { const x = (pl + i * bw + bw / 2).toFixed(1); eixo += `<text x="${x}" y="${H - 3}" font-size="8" text-anchor="middle" fill="#666">${dmy(d)}</text>`; }
+    if (!v) continue;
+    let y = H - pb;
+    ([[v[0], "#E1B75A"], [v[1], "#3E5923"]] as [number, string][]).forEach(([h0, cor]) => {
+      if (h0 <= 0) return; const h = (h0 / topo10) * (H - pb - pt); y -= h;
+      barras += `<rect x="${(pl + i * bw + 0.6).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(bw - 1.2, 0.8).toFixed(1)}" height="${h.toFixed(1)}" fill="${cor}"/>`;
+    });
+  }
+  const html = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Plantio por turno — ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">${esc(c.t1Nome)} ${hh(c.t1Inicio)}–${hh(c.t2Inicio)} · ${esc(c.t2Nome)} ${hh(c.t2Inicio)}–${hh(c.t1Inicio)} (a madrugada conta no dia em que o turno começou) · posição em ${dmy(base)} · área trabalhada pelas máquinas</div>
+<div class="kpis">${kpi(`${nome(1)} (ha)`, `${fmt(ha(rows, 1), 0)} · ${pc(ha(rows, 1), totHa)}`, "#E1B75A")}${kpi(`${nome(2)} (ha)`, `${fmt(ha(rows, 2), 0)} · ${pc(ha(rows, 2), totHa)}`, "#3E5923")}${kpi(`${nome(1)} ha/h`, rend(rows, 1), "#E1B75A")}${kpi(`${nome(2)} ha/h`, rend(rows, 2), "#3E5923")}</div>
+<div class="cartao"><div class="ct">Por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>${esc(nome(1))} ha</th><th>%</th><th>ha/h</th><th>${esc(nome(2))} ha</th><th>%</th><th>ha/h</th><th>Total ha</th></tr></thead><tbody>${linhas}<tr class="tot"><td>GMS</td><td>${fmt(ha(rows, 1), 0)}</td><td>${pc(ha(rows, 1), totHa)}</td><td>${rend(rows, 1)}</td><td>${fmt(ha(rows, 2), 0)}</td><td>${pc(ha(rows, 2), totHa)}</td><td>${rend(rows, 2)}</td><td>${fmt(totHa, 0)}</td></tr></tbody></table></div>
+<div class="cartao" style="margin-top:8px;flex:1"><div class="ct">Área trabalhada por dia e turno (ha) — GMS</div><div style="padding:4px 10px"><svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${eixo}${barras}</svg><div class="legmapa"><span><i style="background:#E1B75A"></i>${esc(nome(1))}</span><span><i style="background:#3E5923"></i>${esc(nome(2))}</span></div></div></div></div>${rodape}</div>`;
+  return { id: "turnos", titulo: "Por turno", html };
+}
+
 // ---- páginas principais ------------------------------------------------------------------------
 export function montarRelatorioPlantio(e: EntradaRelatorio): Pagina[] {
   contadorMapa = 0;
@@ -570,7 +616,8 @@ ${blocoTimelineFazenda(e, f, r, base)}</div>${rodape}</div>`;
   });
 
   const efi = paginasEficiencia(e, res, titulo, rodape, nomeCultura, lista);
-  return [geral, tl, ...porFaz, ...efi];
+  const pt = paginaTurnos(e, lista, base, titulo, rodape, nomeCultura);
+  return [geral, tl, ...porFaz, ...efi, ...(pt ? [pt] : [])];
 }
 
 export const CSS_PLANTIO = `${CSS_ADUBACAO}
