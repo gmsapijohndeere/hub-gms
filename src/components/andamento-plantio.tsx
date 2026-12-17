@@ -5,6 +5,7 @@ import { CORES_PADRAO, CSS_PLANTIO, CULTURAS_PLANTIO, corVariedade, getCoresStat
 import { salvarVariedadeCor } from "@/lib/cadastros";
 import { listTurnoCfg, listTurnosPlantio } from "@/lib/turnos";
 import { imprimirHtml } from "@/lib/relatorio-html";
+import { CSS_MAPA_VARIEDADE, listPoligonosPlantio, paginasMapaVariedade } from "@/lib/plantio-geo";
 import { CoresMapa } from "@/components/cadastros/cores-mapa";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -29,11 +30,17 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
   const turnoCfg = (turnoCfgQ.data ?? []).find((c) => c.cultura === cultura && c.atividade === "PLANTIO");
   const turnosQ = useQuery({ queryKey: ["plantio-turnos", cultura, turnoCfg?.t1Inicio, turnoCfg?.t2Inicio], queryFn: () => listTurnosPlantio(cultura), enabled: !!turnoCfg?.doisTurnos, retry: false });
 
+  const polQ = useQuery({ queryKey: ["plantio-poligonos", safra, cultura], queryFn: () => listPoligonosPlantio(safra, cultura), retry: false, staleTime: 300_000 });
+  const CSS = CSS_PLANTIO + CSS_MAPA_VARIEDADE;
+
   const paginas = useMemo(() => {
     if (!tal.data || !dias.data || !geo.data) return [];
     const base = posicao ? posicionarEm(tal.data, dias.data, posicao) : { talhoes: tal.data, dias: dias.data };
-    return montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
-  }, [tal.data, dias.data, geo.data, cultura, safra, cores, posicao, turnoCfg, turnosQ.data]);
+    const pags = montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
+    // mapa de variedades (polígonos reais do plantio); só entra quando já há polígonos coletados
+    if (polQ.data?.length) pags.push(...paginasMapaVariedade({ cultura, safra, talhoes: base.talhoes, geo: geo.data, poligonos: polQ.data, cores, posicao: posicao || undefined }));
+    return pags;
+  }, [tal.data, dias.data, geo.data, cultura, safra, cores, posicao, turnoCfg, turnosQ.data, polQ.data]);
   const visiveis = paginas.filter((p) => !pagina || p.id === pagina);
   const html = visiveis.map((p) => p.html).join("");
   const nomeCultura = CULTURAS_PLANTIO[cultura] ?? cultura;
@@ -69,7 +76,7 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
         </label>
         <button onClick={() => setPainel(painel === "cores" ? "" : "cores")} className="rounded border px-3 py-1" style={painel === "cores" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores por situação</button>
         <button onClick={() => setPainel(painel === "variedades" ? "" : "variedades")} className="rounded border px-3 py-1" style={painel === "variedades" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores das variedades</button>
-        <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, `Relatório de Plantio ${nomeCultura} ${safra}`, CSS_PLANTIO)}
+        <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, `Relatório de Plantio ${nomeCultura} ${safra}`, CSS)}
           className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
       </div>
 
@@ -99,7 +106,7 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
       {erro && !faltaSql && <p className="text-sm text-red-600">Erro: {erro.message}</p>}
       {html && (
         <div className="overflow-auto rounded-lg border p-3" style={{ background: "#E7E5DA" }}>
-          <style>{CSS_PLANTIO.replace(/@page[^}]*}/, "")}</style>
+          <style>{CSS.replace(/@page[^}]*}/, "")}</style>
           <div className="adb" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       )}

@@ -8,6 +8,7 @@ import { hh, type TurnoCfg, type TurnoDia } from "./turnos";
  * Dados: app_plantio_talhao_rpc (situação por talhão, já somando os planos de cada variedade) e app_plantio_dia_rpc (dia × máquina).
  */
 
+import type { PoligonoPlantio } from "./plantio-geo";
 export type SitPlantio = "SEM_CULTURA" | "FALTA" | "PLANTANDO" | "FINALIZADO";
 export interface VarTalhao { id: number | null; nome: string; cor: string | null; ha: number }
 export interface TalhaoPlantio {
@@ -78,7 +79,7 @@ const DIA_MS = 86400000;
 export const ms = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return Date.UTC(y!, m! - 1, dd!); };
 export const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 export const dmy = (d: string) => (d ? d.split("-").reverse().slice(0, 2).join("/") : "—");
-const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const pct1 = (v: number | null) => (v == null ? "—" : `${fmt(Math.min(v, 100))}%`);
 
 const FALLBACK = ["#7B2FBE", "#1F4FE0", "#F28C28", "#D7263D", "#1B998B", "#E83E8C", "#8D5524", "#F2C94C", "#2EC4F1", "#1F3A93", "#B5179E", "#FF6B6B"];
@@ -176,7 +177,7 @@ export function haPorVariedade(ts: TalhaoPlantio[]): { id: number | null; nome: 
 // ------------------------------------------------------------------------------------------------
 
 const COR_FAZ: Record<string, string> = { AL: "#A0C64B", CR: "#3E5923", MJ: "#E1B75A", SM: "#6D4B16", UI: "#4A90A4", VS: "#C0504D" };
-const topo = (titulo: string, destaque = "") => `<div class="top"><img src="/gms-logo-branca.png" alt="GMS"><span>${esc(titulo)}</span>${destaque ? `<span class="fzn">${esc(destaque)}</span>` : ""}</div>`;
+export const topo = (titulo: string, destaque = "") => `<div class="top"><img src="/gms-logo-branca.png" alt="GMS"><span>${esc(titulo)}</span>${destaque ? `<span class="fzn">${esc(destaque)}</span>` : ""}</div>`;
 /** Texto curto da estimativa de término de uma fazenda. */
 function textoTermino(r: ResumoFaz): { data: string; detalhe: string } {
   if (r.status === "CONCLUIDO") return { data: dmy(r.ultimo), detalhe: "plantio concluído" };
@@ -193,6 +194,8 @@ const chipStatus = (st: StatusFaz) => {
 export interface Pagina { id: string; titulo: string; html: string }
 export interface EntradaRelatorio {
   cultura: string; safra: string; talhoes: TalhaoPlantio[]; dias: DiaPlantio[]; geo: GeoTalhao[]; cores: CoresStatus; gerado?: Date;
+  /** Polígonos reais da área plantada por variedade (shapefile JD); quando existem, o mapa da fazenda mostra a variedade em cada trecho. */
+  poligonos?: PoligonoPlantio[] | undefined;
   /** Posição do relatório (AAAA-MM-DD). Sem ela, vale o último dia com dados. */
   posicao?: string | undefined;
   /** Plantio por turno (só quando a cultura está configurada com 2 turnos e há coleta por hora). */
@@ -284,7 +287,7 @@ function poloInterno(aneis: Anel[], precisao = 0.6): { x: number; y: number; d: 
 }
 
 let contadorMapa = 0;
-function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: string, cores: CoresStatus): string {
+export function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: string, cores: CoresStatus, pol: PoligonoPlantio[] = [], modo: "status" | "variedade" = "status"): string {
   let g = geo.filter((x) => x.fazenda === fazenda && x.aneis.length);
   if (!g.length) return `<div class="vazio">Contornos não disponíveis para esta fazenda.</div>`;
   const porTal = new Map(talhoes.filter((t) => t.fazenda === fazenda).map((t) => [t.talhao, t] as const));
@@ -309,12 +312,30 @@ function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: str
   const doisNiveis = g.length <= 36;
   const defs: string[] = [];
   let paths = "", rotulos = "";
+  contadorMapa++;
+  const prefixo = `m${contadorMapa}_`;
+  const clips: string[] = [];
+  const polDe = new Map<string, PoligonoPlantio[]>();
+  if (modo === "variedade") for (const q of pol) if (q.fazenda === fazenda) { const l = polDe.get(q.talhao); if (l) l.push(q); else polDe.set(q.talhao, [q]); }
   for (const t of g) {
     const info = porTal.get(t.talhao);
-    const fill = info ? preenchimento(info, cores, defs) : cores.sem;
     const sem = !info || info.meta <= 0;
     const d = t.aneis.map((a) => `M${a.map(([x, y]) => P(x!, y!)).join("L")}Z`).join("");
-    paths += `<path d="${d}" fill="${fill}" fill-rule="evenodd" stroke="${sem ? "#8d8a7e" : "#2d3a1a"}" stroke-width="${sem ? 0.8 : 1.1}"${sem ? ' stroke-dasharray="3 2"' : ""}/>`;
+    const pols = modo === "variedade" && !sem ? (polDe.get(t.talhao) ?? []).filter((q) => q.aneis.length) : [];
+    if (modo === "variedade" && !sem && pols.length) {
+      // base cinza clara (ainda sem plantio) + área plantada de cada variedade recortada pelo contorno do talhão; as menores ficam por cima
+      const idc = `${prefixo}c${clips.length}`;
+      clips.push(`<clipPath id="${idc}"><path d="${d}" clip-rule="evenodd"/></clipPath>`);
+      paths += `<path d="${d}" fill="#E4E2D6" fill-rule="evenodd"/><g clip-path="url(#${idc})">`;
+      for (const q of [...pols].sort((a, b) => b.ha - a.ha)) {
+        const dq = q.aneis.map((a) => `M${a.map(([x, y]) => P(x!, y!)).join("L")}Z`).join("");
+        paths += `<path d="${dq}" fill="${corVariedade({ nome: q.variedade, cor: q.cor, id: q.variedadeId })}" fill-rule="evenodd" stroke="none"/>`;
+      }
+      paths += `</g><path d="${d}" fill="none" stroke="#2d3a1a" stroke-width="1.1"/>`;
+    } else {
+      const fill = modo === "variedade" ? (sem ? cores.sem : "#E4E2D6") : info ? preenchimento(info, cores, defs) : cores.sem;
+      paths += `<path d="${d}" fill="${fill}" fill-rule="evenodd" stroke="${sem ? "#8d8a7e" : "#2d3a1a"}" stroke-width="${sem ? 0.8 : 1.1}"${sem ? ' stroke-dasharray="3 2"' : ""}/>`;
+    }
     // contorno maior + furos que ficam dentro dele; o rótulo vai no ponto mais afastado da borda (centro visual)
     const proj: Anel[] = t.aneis.map((a) => a.map(([x, y]) => Pn(x!, y!)));
     const caixa = (a: Anel) => { const xs = a.map((p) => p[0]), ys = a.map((p) => p[1]); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
@@ -325,7 +346,7 @@ function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: str
     const aneisPol: Anel[] = [proj[iMaior]!, ...furos];
     const polo = poloInterno(aneisPol);
     const X = polo.x.toFixed(1), Y = polo.y;
-    const dois = doisNiveis && !!info && info.meta > 0;
+    const dois = modo === "status" && doisNiveis && !!info && info.meta > 0;
     const pctTxt = dois ? `${Math.round(Math.min(info!.pct ?? 0, 100))}%` : "";
     // encolhe a letra até o bloco de texto (retângulo) caber inteiro dentro do polígono
     const larg = (sz: number) => Math.max(t.talhao.length * 0.62 * sz, dois ? pctTxt.length * 0.6 * sz * 0.82 : 0);
@@ -342,9 +363,7 @@ function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: str
     else rotulos += txt(Y + tam * 0.36, t.talhao, tam);
   }
   const norte = `<g transform="translate(${(pw + m - 16).toFixed(0)},${m + 4})"><path d="M0,0 L-5,14 L0,11 L5,14Z" fill="#222"/><text y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#222">N</text></g>`;
-  contadorMapa++;
-  const prefixo = `m${contadorMapa}_`;
-  const defsTxt = defs.length ? `<defs>${defs.join("").replace(/id="lst/g, `id="${prefixo}lst`)}</defs>` : "";
+  const defsTxt = defs.length || clips.length ? `<defs>${defs.join("").replace(/id="lst/g, `id="${prefixo}lst`)}${clips.join("")}</defs>` : "";
   const body = (defsTxt + paths + rotulos + norte).replace(/url\(#lst/g, `url(#${prefixo}lst`);
   return `<svg viewBox="0 0 ${(pw + 2 * m).toFixed(0)} ${(ph + 2 * m).toFixed(0)}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
 }
