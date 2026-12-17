@@ -16,7 +16,9 @@ import { Route as AppAnalisarMaquinaRouteImport } from './routes/_app/analisar-m
 import { Route as AppAnalisarTrabalhoRouteImport } from './routes/_app/analisar-trabalho'
 import { Route as AppAndamentoRouteImport } from './routes/_app/andamento'
 import { Route as AppCadastrosRouteImport } from './routes/_app/cadastros'
+import { Route as AppMapaRouteImport } from './routes/_app/mapa'
 import { Route as AppPlanejamentoRouteImport } from './routes/_app/planejamento'
+import { Route as AppVisaoGeralRouteImport } from './routes/_app/visao-geral'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,9 +54,19 @@ const AppCadastrosRoute = AppCadastrosRouteImport.update({
   path: '/cadastros',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMapaRoute = AppMapaRouteImport.update({
+  id: '/mapa',
+  path: '/mapa',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPlanejamentoRoute = AppPlanejamentoRouteImport.update({
   id: '/planejamento',
   path: '/planejamento',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppVisaoGeralRoute = AppVisaoGeralRouteImport.update({
+  id: '/visao-geral',
+  path: '/visao-geral',
   getParentRoute: () => AppRoute,
 } as any)
 
@@ -65,7 +77,9 @@ export interface FileRoutesByFullPath {
   '/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/andamento': typeof AppAndamentoRoute
   '/cadastros': typeof AppCadastrosRoute
+  '/mapa': typeof AppMapaRoute
   '/planejamento': typeof AppPlanejamentoRoute
+  '/visao-geral': typeof AppVisaoGeralRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -74,7 +88,9 @@ export interface FileRoutesByTo {
   '/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/andamento': typeof AppAndamentoRoute
   '/cadastros': typeof AppCadastrosRoute
+  '/mapa': typeof AppMapaRoute
   '/planejamento': typeof AppPlanejamentoRoute
+  '/visao-geral': typeof AppVisaoGeralRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -85,7 +101,9 @@ export interface FileRoutesById {
   '/_app/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/_app/andamento': typeof AppAndamentoRoute
   '/_app/cadastros': typeof AppCadastrosRoute
+  '/_app/mapa': typeof AppMapaRoute
   '/_app/planejamento': typeof AppPlanejamentoRoute
+  '/_app/visao-geral': typeof AppVisaoGeralRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -96,7 +114,9 @@ export interface FileRouteTypes {
     | '/analisar-trabalho'
     | '/andamento'
     | '/cadastros'
+    | '/mapa'
     | '/planejamento'
+    | '/visao-geral'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -105,7 +125,9 @@ export interface FileRouteTypes {
     | '/analisar-trabalho'
     | '/andamento'
     | '/cadastros'
+    | '/mapa'
     | '/planejamento'
+    | '/visao-geral'
   id:
     | '__root__'
     | '/'
@@ -115,7 +137,9 @@ export interface FileRouteTypes {
     | '/_app/analisar-trabalho'
     | '/_app/andamento'
     | '/_app/cadastros'
+    | '/_app/mapa'
     | '/_app/planejamento'
+    | '/_app/visao-geral'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -175,11 +199,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCadastrosRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/mapa': {
+      id: '/_app/mapa'
+      path: '/mapa'
+      fullPath: '/mapa'
+      preLoaderRoute: typeof AppMapaRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/planejamento': {
       id: '/_app/planejamento'
       path: '/planejamento'
       fullPath: '/planejamento'
       preLoaderRoute: typeof AppPlanejamentoRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/visao-geral': {
+      id: '/_app/visao-geral'
+      path: '/visao-geral'
+      fullPath: '/visao-geral'
+      preLoaderRoute: typeof AppVisaoGeralRouteImport
       parentRoute: typeof AppRoute
     }
   }
@@ -190,7 +228,9 @@ interface AppRouteChildren {
   AppAnalisarTrabalhoRoute: typeof AppAnalisarTrabalhoRoute
   AppAndamentoRoute: typeof AppAndamentoRoute
   AppCadastrosRoute: typeof AppCadastrosRoute
+  AppMapaRoute: typeof AppMapaRoute
   AppPlanejamentoRoute: typeof AppPlanejamentoRoute
+  AppVisaoGeralRoute: typeof AppVisaoGeralRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -198,7 +238,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalisarTrabalhoRoute: AppAnalisarTrabalhoRoute,
   AppAndamentoRoute: AppAndamentoRoute,
   AppCadastrosRoute: AppCadastrosRoute,
+  AppMapaRoute: AppMapaRoute,
   AppPlanejamentoRoute: AppPlanejamentoRoute,
+  AppVisaoGeralRoute: AppVisaoGeralRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

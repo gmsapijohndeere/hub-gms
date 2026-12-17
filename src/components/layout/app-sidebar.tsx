@@ -1,17 +1,25 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, CalendarRange, ClipboardList, Database, Tractor } from "lucide-react";
+import { BarChart3, CalendarRange, Database, LayoutDashboard, ListChecks, Map as MapIcon, Tractor } from "lucide-react";
 import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarHeader,
+  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
 import { BrandMark } from "./brand";
 
-const items = [
-  { title: "Analisar Máquina", url: "/analisar-maquina", icon: Tractor },
-  { title: "Analisar Trabalho", url: "/analisar-trabalho", icon: BarChart3 },
-  { title: "Andamento da Atividade", url: "/andamento", icon: ClipboardList },
-  { title: "Planejamento", url: "/planejamento", icon: CalendarRange },
-  { title: "Cadastros", url: "/cadastros", icon: Database },
+const grupos = [
+  { titulo: "", itens: [
+    { title: "Visão geral", url: "/visao-geral", icon: LayoutDashboard },
+    { title: "Mapa", url: "/mapa", icon: MapIcon },
+  ] },
+  { titulo: "Analisar", itens: [
+    { title: "Máquinas", url: "/analisar-maquina", icon: Tractor },
+    { title: "Trabalho", url: "/analisar-trabalho", icon: BarChart3 },
+  ] },
+  { titulo: "Planejar", itens: [
+    { title: "Planejamento", url: "/planejamento", icon: CalendarRange },
+    { title: "Andamento", url: "/andamento", icon: ListChecks },
+  ] },
+  { titulo: "Configurar", itens: [{ title: "Cadastros", url: "/cadastros", icon: Database }] },
 ] as const;
 
 export function AppSidebar() {
@@ -19,30 +27,34 @@ export function AppSidebar() {
   const path = useRouterState({ select: (r) => r.location.pathname });
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="p-3">
+      <SidebarHeader className="h-14 justify-center border-b px-3 py-0">
         {state === "collapsed" ? (
-          <div className="grid size-8 place-items-center rounded-md bg-primary font-bold text-secondary">G</div>
+          <div className="grid size-8 place-items-center rounded-md bg-primary font-bold text-foreground">G</div>
         ) : (
           <BrandMark />
         )}
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {items.map((item) => (
-                <SidebarMenuItem key={item.url}>
-                  <SidebarMenuButton asChild isActive={path.startsWith(item.url)} tooltip={item.title}>
-                    <Link to={item.url}>
-                      <item.icon className="size-4" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+      <SidebarContent className="gap-0 pt-2">
+        {grupos.map((g) => (
+          <SidebarGroup key={g.titulo || "topo"} className="py-1">
+            {g.titulo && <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{g.titulo}</SidebarGroupLabel>}
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {g.itens.map((item) => (
+                  <SidebarMenuItem key={item.url}>
+                    <SidebarMenuButton asChild isActive={path.startsWith(item.url)} tooltip={item.title}
+                      className="data-[active=true]:bg-primary data-[active=true]:font-semibold data-[active=true]:text-foreground">
+                      <Link to={item.url}>
+                        <item.icon className="size-4" />
+                        <span>{item.title}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
     </Sidebar>
   );

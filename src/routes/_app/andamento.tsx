@@ -1,228 +1,189 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
+import { Search } from "lucide-react";
 import { ExportarPdf } from "@/components/export-pdf";
 import { AndamentoAdubacao } from "@/components/andamento-adubacao";
 import { LancamentoManual } from "@/components/lancamento-manual";
+import { PageHeader } from "@/components/layout/page-header";
+import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Progresso, SITUACAO, StatusDot, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
-import { encerrarPlanejamento, listAndamento, listForaPlano, type Situacao } from "@/lib/andamento";
+import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { encerrarPlanejamento, listAndamento, listForaPlano, type Andamento as Item, type ForaPlano, type Situacao } from "@/lib/andamento";
 
+type Aba = "plano" | "adub" | "fora";
 export const Route = createFileRoute("/_app/andamento")({
-  head: () => ({
-    meta: [
-      { title: "Andamento da Atividade — HUB GMS" },
-      { name: "description", content: "Planejado × realizado por talhão." },
-    ],
-  }),
+  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "adub" || s["aba"] === "fora" ? { aba: s["aba"] } : {}),
+  head: () => ({ meta: [{ title: "Andamento da Atividade — HUB GMS" }, { name: "description", content: "Planejado × realizado por talhão." }] }),
   component: Andamento,
 });
 
-const SIT: Record<Situacao, { nome: string; cor: string }> = {
-  CONCLUIDO: { nome: "Concluído", cor: "#5DB534" },
-  EM_ANDAMENTO: { nome: "Em andamento", cor: "#EA7F31" },
-  NAO_INICIADO: { nome: "Não iniciado", cor: "#7F7F7F" },
-  ENCERRADO_MANUAL: { nome: "Encerrado (manual)", cor: "#6D4B16" },
-};
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
 const ATIV: Record<string, string> = { PLANTIO: "Plantio", FERTILIZANTE: "Fertilizante (sólido)", APLICACAO: "Aplicação" };
-const fmt = (v: number | null | undefined, d = 1) =>
-  v == null ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const dm = (d: string) => (d ? d.split("-").reverse().slice(0, 2).join("/") : "—");
+const CORES_PROG: Record<Situacao, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENTO: "#EA7F31", NAO_INICIADO: "#B9B6A8", ENCERRADO_MANUAL: "#6D4B16" };
 
 function Andamento() {
   const qc = useQueryClient();
-  const safra = "26/27";
-  const [aba, setAba] = useState<"plano" | "fora" | "adub">("plano");
-  const [fazenda, setFazenda] = useState("");
+  const { aba = "plano" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const f = useFiltros();
+  const safra = f.safra;
   const [cultura, setCultura] = useState("");
   const [situacao, setSituacao] = useState("");
+  const [busca, setBusca] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
   const podeEditar = user?.role === "admin" || user?.role === "editor";
+  const [sel, setSel] = useState<Item | null>(null);
   const [lanc, setLanc] = useState<{ id: number; titulo: string; meta: number; maquina: number | null } | null>(null);
 
   const a = useQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra) });
   const fp = useQuery({ queryKey: ["fora-plano", safra], queryFn: () => listForaPlano(safra) });
   const enc = useMutation({
     mutationFn: (v: { id: number; concluir: boolean }) => encerrarPlanejamento(v.id, v.concluir),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["andamento", safra] }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["andamento", safra] }); setSel(null); },
   });
 
   const dados = a.data ?? [];
-  const fazendas = useMemo(() => [...new Set(dados.map((d) => d.fazenda))].sort(), [dados]);
   const culturas = useMemo(() => [...new Set(dados.map((d) => d.cultura))].sort(), [dados]);
-  const f = dados.filter((d) => (!fazenda || d.fazenda === fazenda) && (!cultura || d.cultura === cultura) && (!situacao || d.situacao === situacao));
+  const lista = useMemo(() => dados.filter((d) =>
+    (!f.fazenda || d.fazenda === f.fazenda) && (!cultura || d.cultura === cultura) && (!situacao || d.situacao === situacao) &&
+    (!busca || `${d.fazenda} ${d.talhao} ${d.variedade}`.toLowerCase().includes(busca.toLowerCase()))), [dados, f.fazenda, cultura, situacao, busca]);
 
   const res = useMemo(() => {
-    const meta = f.reduce((s, d) => s + d.meta, 0);
-    const real = f.reduce((s, d) => s + Math.min(d.realizado, d.meta), 0);
-    const sobre = f.reduce((s, d) => s + d.sobreposicao, 0);
+    const meta = lista.reduce((s, d) => s + d.meta, 0);
+    const real = lista.reduce((s, d) => s + Math.min(d.realizado, d.meta), 0);
+    const sobre = lista.reduce((s, d) => s + d.sobreposicao, 0);
     const cont = { CONCLUIDO: 0, EM_ANDAMENTO: 0, NAO_INICIADO: 0, ENCERRADO_MANUAL: 0 } as Record<Situacao, number>;
-    f.forEach((d) => { cont[d.situacao] += 1; });
+    lista.forEach((d) => { cont[d.situacao] += 1; });
     return { meta, real, sobre, restante: Math.max(meta - real, 0), pct: meta > 0 ? (100 * real) / meta : null, cont };
-  }, [f]);
+  }, [lista]);
+
+  const fora = useMemo(() => (fp.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [fp.data, f.fazenda]);
 
   const aplicarEscopo = (e: string) => {
-    const ant = { fazenda, cultura, situacao };
-    setFazenda(e.startsWith("f:") ? e.slice(2) : ""); setCultura(""); setSituacao("");
-    return () => { setFazenda(ant.fazenda); setCultura(ant.cultura); setSituacao(ant.situacao); };
+    const ant = f.fazenda;
+    f.set({ fazenda: e.startsWith("f:") ? e.slice(2) : "" });
+    return () => f.set({ fazenda: ant });
   };
-  const descAtual = [fazenda && `Fazenda ${fazenda}`, cultura && (CULT[cultura] ?? cultura), situacao && SIT[situacao as Situacao]?.nome, aba === "fora" ? "Fora do planejamento" : "Planejado × realizado"].filter(Boolean).join(" · ");
-  const fora = (fp.data ?? []).filter((d) => !fazenda || d.fazenda === fazenda);
+  const nomeFaz = FAZENDAS.find((x) => x.codigo === f.fazenda)?.nome;
+  const descAtual = [nomeFaz && `Fazenda ${nomeFaz}`, cultura && (CULT[cultura] ?? cultura), situacao && SITUACAO[situacao]?.nome, aba === "fora" ? "Fora do planejamento" : "Planejado × realizado"].filter(Boolean).join(" · ");
+
+  const colunas: Coluna<Item>[] = [
+    { id: "fazenda", titulo: "Faz.", valor: (d) => d.fazenda },
+    { id: "talhao", titulo: "Talhão", valor: (d) => d.talhao, celula: (d) => <b>{d.talhao}</b> },
+    { id: "cultura", titulo: "Cultura", valor: (d) => CULT[d.cultura] ?? d.cultura },
+    { id: "variedade", titulo: "Variedade", valor: (d) => d.variedade, celula: (d) => d.variedade || "—" },
+    { id: "meta", titulo: "Meta ha", alinhar: "right", valor: (d) => d.meta, celula: (d) => fmt(d.meta) },
+    { id: "real", titulo: "Realizado ha", alinhar: "right", valor: (d) => d.realizado, celula: (d) => (
+      <span>{fmt(d.realizado)}{d.fonte === "MANUAL" && <span title="Valor lançado manualmente (maior que o da máquina)" className="ml-1 rounded bg-accent px-1 text-[10px] font-semibold text-accent-foreground">manual</span>}</span>) },
+    { id: "prog", titulo: "Avanço", valor: (d) => d.pct, largura: "170px", celula: (d) => <Progresso pct={d.pct} cor={CORES_PROG[d.situacao]} /> },
+    { id: "restante", titulo: "Restante", alinhar: "right", valor: (d) => d.restante, celula: (d) => fmt(d.restante) },
+    { id: "sobre", titulo: "Sobrepos.", alinhar: "right", valor: (d) => d.sobreposicao, celula: (d) => (d.sobreposicao > 0 ? fmt(d.sobreposicao) : "—") },
+    { id: "periodo", titulo: "Período", valor: (d) => d.primeiroDia, celula: (d) => (d.primeiroDia ? `${dm(d.primeiroDia)}–${dm(d.ultimoDia)}` : "—") },
+    { id: "sit", titulo: "Situação", valor: (d) => SITUACAO[d.situacao]!.nome, celula: (d) => <StatusDot situacao={d.situacao} /> },
+  ];
+  const colunasFora: Coluna<ForaPlano>[] = [
+    { id: "fazenda", titulo: "Faz.", valor: (d) => d.fazenda },
+    { id: "talhao", titulo: "Talhão", valor: (d) => d.talhao, celula: (d) => <b>{d.talhao}</b> },
+    { id: "atividade", titulo: "Atividade", valor: (d) => ATIV[d.atividade] ?? d.atividade },
+    { id: "cultura", titulo: "Cultura", valor: (d) => CULT[d.cultura] ?? d.cultura, celula: (d) => CULT[d.cultura] ?? (d.cultura || "—") },
+    { id: "produtos", titulo: "Produto", valor: (d) => d.produtos, celula: (d) => d.produtos || "—" },
+    { id: "ha", titulo: "ha", alinhar: "right", valor: (d) => d.ha, celula: (d) => fmt(d.ha) },
+    { id: "periodo", titulo: "Período", valor: (d) => d.primeiroDia, celula: (d) => `${dm(d.primeiroDia)}–${dm(d.ultimoDia)}` },
+    { id: "maq", titulo: "Máquinas", valor: (d) => d.maquinas, celula: (d) => <span className="text-xs">{d.maquinas}</span> },
+  ];
 
   return (
-    <div ref={areaRef} className="space-y-6 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold">Andamento da Atividade · Safra {safra}</h1>
-        <p className="text-sm text-muted-foreground">
-          Planejado × realizado (dados John Deere). Um talhão conclui quando a área trabalhada atinge 98% da área real; o excedente é sobreposição.
-        </p>
-      </div>
+    <div ref={areaRef}>
+      <PageHeader grupo="Planejar" title="Andamento" description={`Safra ${safra} · planejado × realizado com dados John Deere`}>
         <ExportarPdf titulo="Andamento da Atividade" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
-          opcoes={fazendas.map((x) => ({ value: `f:${x}`, label: `Fazenda ${x}` }))} />
-      </div>
+          opcoes={FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` }))} />
+      </PageHeader>
 
-      <div className="no-print flex flex-wrap gap-3 text-sm">
-        {aba !== "adub" && <select value={fazenda} onChange={(e) => setFazenda(e.target.value)} className="rounded border px-2 py-1">
-          <option value="">Todas as fazendas</option>
-          {fazendas.map((t) => <option key={t}>{t}</option>)}
-        </select>}
-        {aba === "plano" && (
-          <>
-            <select value={cultura} onChange={(e) => setCultura(e.target.value)} className="rounded border px-2 py-1">
-              <option value="">Todas as culturas</option>
-              {culturas.map((t) => <option key={t} value={t}>{CULT[t] ?? t}</option>)}
-            </select>
-            <select value={situacao} onChange={(e) => setSituacao(e.target.value)} className="rounded border px-2 py-1">
-              <option value="">Todas as situações</option>
-              {(Object.keys(SIT) as Situacao[]).map((k) => <option key={k} value={k}>{SIT[k].nome}</option>)}
-            </select>
-          </>
-        )}
-        <div className="ml-auto flex gap-2">
-          <button onClick={() => setAba("adub")} className="rounded border px-3 py-1" style={aba === "adub" ? { background: "#3E5923", color: "#F1F0E7" } : undefined}>Adubação sólida (mapa)</button>
-          <button onClick={() => setAba("plano")} className="rounded border px-3 py-1" style={aba === "plano" ? { background: "#3E5923", color: "#F1F0E7" } : undefined}>Planejado × realizado</button>
-          <button onClick={() => setAba("fora")} className="rounded border px-3 py-1" style={aba === "fora" ? { background: "#3E5923", color: "#F1F0E7" } : undefined}>
-            Fora do planejamento ({fora.length})
-          </button>
-        </div>
-      </div>
+      <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "plano" ? {} : { aba: v }, replace: true })}
+        abas={[{ id: "plano", titulo: "Planejado × realizado" }, { id: "adub", titulo: "Adubação sólida" }, { id: "fora", titulo: "Fora do planejamento", contagem: fora.length }]} />
 
-      {(a.isLoading || fp.isLoading) && <p>Carregando…</p>}
-      {a.error && <p className="text-red-600">Erro: {(a.error as Error).message}</p>}
-      {enc.error && <p className="text-red-600">Erro ao salvar: {(enc.error as Error).message}</p>}
+      {(a.isLoading || fp.isLoading) && <p className="text-sm text-muted-foreground">Carregando…</p>}
+      {a.error && <p className="text-sm text-destructive">Erro: {(a.error as Error).message}</p>}
+      {enc.error && <p className="text-sm text-destructive">Erro ao salvar: {(enc.error as Error).message}</p>}
 
       {aba === "plano" && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-4">
-            {[["Meta (ha)", fmt(res.meta, 0)], ["Realizado (ha)", fmt(res.real, 0)], ["Restante (ha)", fmt(res.restante, 0)], ["Sobreposição (ha)", fmt(res.sobre, 0)]].map(([k, v]) => (
-              <div key={k} className="rounded-lg border p-4">
-                <div className="text-xs text-muted-foreground">{k}</div>
-                <div className="text-2xl font-bold" style={{ color: "#3E5923" }}>{v}</div>
-              </div>
-            ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <KpiCard titulo="Meta" valor={`${fmt(res.meta, 0)} ha`} sub={`${lista.length} talhões`} />
+            <KpiCard titulo="Realizado" valor={`${fmt(res.real, 0)} ha`} sub={`${fmt(res.pct)}% da meta`} tom="ok" />
+            <KpiCard titulo="Restante" valor={`${fmt(res.restante, 0)} ha`} />
+            <KpiCard titulo="Concluídos" valor={`${res.cont.CONCLUIDO + res.cont.ENCERRADO_MANUAL}`} sub={`${res.cont.EM_ANDAMENTO} em andamento · ${res.cont.NAO_INICIADO} não iniciados`} />
+            <KpiCard titulo="Sobreposição" valor={`${fmt(res.sobre, 0)} ha`} sub="área passada além do talhão" />
           </div>
 
-          <div className="rounded-lg border p-4">
-            <div className="mb-2 flex justify-between text-sm">
-              <span className="font-semibold">Avanço geral</span>
-              <span>{fmt(res.pct)}%</span>
+          <BarraFiltros>
+            <div className="relative w-full sm:w-auto">
+              <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar talhão ou variedade" className="h-9 w-full rounded-md border bg-card pl-8 pr-2 text-sm outline-none focus:ring-2 focus:ring-ring sm:w-56 md:h-8" />
             </div>
-            <div className="h-4 w-full overflow-hidden rounded bg-gray-200">
-              <div className="h-4" style={{ width: `${Math.min(res.pct ?? 0, 100)}%`, background: "#5DB534" }} />
-            </div>
-            <div className="mt-3 flex flex-wrap gap-4 text-xs">
-              {(Object.keys(SIT) as Situacao[]).map((k) => (
-                <span key={k} className="flex items-center gap-1">
-                  <span className="inline-block h-3 w-3 rounded" style={{ background: SIT[k].cor }} /> {SIT[k].nome}: <b>{res.cont[k]}</b>
-                </span>
-              ))}
-            </div>
-          </div>
+            <FiltroSelect valor={cultura} onChange={setCultura} todos="Todas as culturas" opcoes={culturas.map((c) => ({ value: c, label: CULT[c] ?? c }))} />
+            <FiltroSelect valor={situacao} onChange={setSituacao} todos="Todas as situações" opcoes={(Object.keys(SITUACAO).slice(0, 4)).map((k) => ({ value: k, label: SITUACAO[k]!.nome }))} />
+            {(cultura || situacao || busca) && <button className="text-xs text-muted-foreground underline" onClick={() => { setCultura(""); setSituacao(""); setBusca(""); }}>Limpar filtros</button>}
+          </BarraFiltros>
 
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
-              <thead style={{ background: "#3E5923", color: "#F1F0E7" }}>
-                <tr>{["Faz.", "Talhão", "Cultura", "Variedade", "Meta ha", "Realizado ha", "Restante", "Sobrepos.", "%", "Período", "Situação", ""].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
-              </thead>
-              <tbody>
-                {f.map((d) => (
-                  <tr key={d.id} className="border-t">
-                    <td className="px-2 py-1">{d.fazenda}</td>
-                    <td className="px-2 py-1">{d.talhao}</td>
-                    <td className="px-2 py-1">{CULT[d.cultura] ?? d.cultura ?? "—"}</td>
-                    <td className="px-2 py-1">{d.variedade || "—"}</td>
-                    <td className="px-2 py-1">{fmt(d.meta)}</td>
-                    <td className="px-2 py-1">{fmt(d.realizado)}{d.fonte === "MANUAL" && <span title="Valor lançado manualmente (maior que o da máquina)" className="ml-1 rounded px-1 text-[10px] font-semibold" style={{ background: "#E1B75A", color: "#251C10" }}>manual</span>}</td>
-                    <td className="px-2 py-1">{fmt(d.restante)}</td>
-                    <td className="px-2 py-1">{d.sobreposicao > 0 ? fmt(d.sobreposicao) : "—"}</td>
-                    <td className="px-2 py-1">{fmt(d.pct)}</td>
-                    <td className="px-2 py-1">{d.primeiroDia ? `${dm(d.primeiroDia)}–${dm(d.ultimoDia)}` : "—"}</td>
-                    <td className="px-2 py-1 font-medium" style={{ color: SIT[d.situacao].cor }}>{SIT[d.situacao].nome}</td>
-                    <td className="whitespace-nowrap px-2 py-1">
-                      <button
-                        onClick={() => setLanc({ id: d.id, titulo: `${d.fazenda} ${d.talhao}`, meta: d.meta, maquina: d.maquinaHa })}
-                        className="mr-1 rounded border px-2 py-0.5 text-xs"
-                        title="Lançar área aplicada que a máquina não registrou"
-                      >
-                        {d.manualHa ? "Manual ✎" : "Lançar"}
-                      </button>
-                      {d.situacao !== "CONCLUIDO" && (
-                        <button
-                          disabled={enc.isPending}
-                          onClick={() => enc.mutate({ id: d.id, concluir: !d.encerradoManual })}
-                          className="rounded border px-2 py-0.5 text-xs"
-                        >
-                          {d.encerradoManual ? "Reabrir" : "Encerrar"}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Tabela colunas={colunas} linhas={lista} chave={(d) => String(d.id)} onLinha={setSel} linhaAtiva={(d) => d.id === sel?.id} exportar={`andamento-${safra.replace("/", "-")}`} altura={620}
+            cartao={{ titulo: (d) => <>{d.fazenda} {d.talhao}</>, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["cultura", "variedade", "meta", "real", "prog", "restante"] }} />
           <p className="text-xs text-muted-foreground">
-            O realizado é o maior entre a máquina e o lançamento manual: quando a máquina sincroniza e alcança o valor, ela passa a valer sozinha. Se a área atingir a meta, o talhão aparece como concluído mesmo sem encerramento manual. Milho e algodão (2ª safra) ainda não iniciados — plantio previsto após a colheita da soja.
+            Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. O realizado é o maior entre a máquina e o lançamento manual. Clique numa linha para ver detalhes, lançar área ou encerrar.
           </p>
-        </>
-      )}
-
-      {lanc && (
-        <LancamentoManual planejamentoId={lanc.id} titulo={lanc.titulo} meta={lanc.meta} maquinaHa={lanc.maquina} podeEditar={podeEditar}
-          onClose={() => setLanc(null)} onMudou={() => { void qc.invalidateQueries({ queryKey: ["andamento", safra] }); void qc.invalidateQueries({ queryKey: ["adubacao"] }); }} />
+        </div>
       )}
 
       {aba === "adub" && <AndamentoAdubacao safra={safra} />}
 
       {aba === "fora" && (
-        <>
-          <p className="text-sm text-muted-foreground">
-            Operações registradas pela máquina em talhões sem planejamento correspondente (plantio e aplicação de sólidos).
-          </p>
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
-              <thead style={{ background: "#3E5923", color: "#F1F0E7" }}>
-                <tr>{["Faz.", "Talhão", "Atividade", "Cultura", "Produto", "ha", "Período", "Máquinas"].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
-              </thead>
-              <tbody>
-                {fora.map((d) => (
-                  <tr key={d.fazenda + d.talhao + d.atividade + d.cultura} className="border-t">
-                    <td className="px-2 py-1">{d.fazenda}</td>
-                    <td className="px-2 py-1">{d.talhao}</td>
-                    <td className="px-2 py-1">{ATIV[d.atividade] ?? d.atividade}</td>
-                    <td className="px-2 py-1">{CULT[d.cultura] ?? (d.cultura || "—")}</td>
-                    <td className="px-2 py-1">{d.produtos || "—"}</td>
-                    <td className="px-2 py-1">{fmt(d.ha)}</td>
-                    <td className="px-2 py-1">{dm(d.primeiroDia)}–{dm(d.ultimoDia)}</td>
-                    <td className="px-2 py-1 text-xs">{d.maquinas}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <Painel titulo="Operações da máquina sem planejamento correspondente">
+          <p className="mb-3 text-sm text-muted-foreground">Plantio e aplicação de sólidos registrados pela máquina em talhões sem planejamento.</p>
+          <Tabela colunas={colunasFora} linhas={fora} chave={(d) => d.fazenda + d.talhao + d.atividade + d.cultura} exportar="fora-do-planejamento"
+            cartao={{ titulo: (d) => <>{d.fazenda} {d.talhao}</>, destaque: (d) => <span className="text-sm font-medium">{fmt(d.ha)} ha</span>, campos: ["atividade", "cultura", "produtos", "periodo"] }} />
+        </Painel>
+      )}
+
+      <Sheet open={!!sel} onOpenChange={(o) => !o && setSel(null)}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+          {sel && (
+            <>
+              <SheetHeader>
+                <SheetTitle className="text-secondary">{sel.fazenda} {sel.talhao}</SheetTitle>
+                <SheetDescription>{CULT[sel.cultura] ?? sel.cultura} · {sel.variedade || "sem variedade"}</SheetDescription>
+              </SheetHeader>
+              <div className="space-y-4 px-4 pb-6">
+                <div className="flex items-center justify-between"><StatusDot situacao={sel.situacao} /><span className="text-xs text-muted-foreground">{sel.primeiroDia ? `${dm(sel.primeiroDia)} a ${dm(sel.ultimoDia)}` : "sem operação"}</span></div>
+                <Progresso pct={sel.pct} cor={CORES_PROG[sel.situacao]} />
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border bg-card p-3 text-sm">
+                  {([["Meta", `${fmt(sel.meta)} ha`], ["Realizado", `${fmt(sel.realizado)} ha`], ["Máquina", sel.maquinaHa == null ? "—" : `${fmt(sel.maquinaHa)} ha`],
+                    ["Manual", sel.manualHa ? `${fmt(sel.manualHa)} ha` : "—"], ["Restante", `${fmt(sel.restante)} ha`], ["Sobreposição", sel.sobreposicao > 0 ? `${fmt(sel.sobreposicao)} ha` : "—"],
+                    ["Área real do talhão", sel.areaReal == null ? "—" : `${fmt(sel.areaReal)} ha`], ["Fonte do realizado", sel.fonte === "MANUAL" ? "Lançamento manual" : "Máquina"]] as const).map(([k, v]) => (
+                    <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
+                  ))}
+                </dl>
+                {podeEditar ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => setLanc({ id: sel.id, titulo: `${sel.fazenda} ${sel.talhao}`, meta: sel.meta, maquina: sel.maquinaHa })}>{sel.manualHa ? "Editar lançamento manual" : "Lançar área aplicada"}</Button>
+                    {sel.situacao !== "CONCLUIDO" && (
+                      <Button size="sm" variant="outline" disabled={enc.isPending} onClick={() => enc.mutate({ id: sel.id, concluir: !sel.encerradoManual })}>{sel.encerradoManual ? "Reabrir" : "Encerrar manualmente"}</Button>
+                    )}
+                  </div>
+                ) : <p className="text-xs text-muted-foreground">Seu perfil é de leitura: lançamentos e encerramentos ficam com editores e admins.</p>}
+                <p className="text-xs text-muted-foreground">O lançamento manual vale até a máquina sincronizar e alcançar o mesmo valor.</p>
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {lanc && (
+        <LancamentoManual planejamentoId={lanc.id} titulo={lanc.titulo} meta={lanc.meta} maquinaHa={lanc.maquina} podeEditar={podeEditar}
+          onClose={() => setLanc(null)} onMudou={() => { void qc.invalidateQueries({ queryKey: ["andamento", safra] }); void qc.invalidateQueries({ queryKey: ["adubacao"] }); setSel(null); }} />
       )}
     </div>
   );

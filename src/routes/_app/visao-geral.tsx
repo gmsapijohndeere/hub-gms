@@ -1,0 +1,120 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { format, subDays } from "date-fns";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { PageHeader } from "@/components/layout/page-header";
+import { KpiCard, Painel, Progresso, fmt, dm } from "@/components/gms/kit";
+import { listAndamento } from "@/lib/andamento";
+import { listTrabalhoDia } from "@/lib/trabalho";
+import { listUtilizacao, hhmm } from "@/lib/utilizacao";
+import { FAZENDAS, useFiltros } from "@/lib/filtros";
+
+export const Route = createFileRoute("/_app/visao-geral")({
+  head: () => ({ meta: [{ title: "Visão geral — HUB GMS" }, { name: "description", content: "Resumo da safra e das operações de hoje." }] }),
+  component: VisaoGeral,
+});
+
+const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
+const COR: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#6D4B16", PLANTIO: "#A0C64B", COLHEITA: "#3E5923" };
+const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
+const TIPO: Record<string, string> = { PLANTIO: "Plantio", APLICACAO: "Aplicação" };
+
+function VisaoGeral() {
+  const f = useFiltros();
+  const hoje = format(new Date(), "yyyy-MM-dd");
+  const ini7 = format(subDays(new Date(), 6), "yyyy-MM-dd");
+  const and = useQuery({ queryKey: ["andamento", f.safra], queryFn: () => listAndamento(f.safra) });
+  const trab = useQuery({ queryKey: ["trabalho-dia", ini7, hoje], queryFn: () => listTrabalhoDia(ini7, hoje) });
+  const uti = useQuery({ queryKey: ["utilizacao", hoje, hoje], queryFn: () => listUtilizacao(hoje, hoje), retry: false });
+
+  const dAnd = useMemo(() => (and.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [and.data, f.fazenda]);
+  const dTrab = useMemo(() => (trab.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [trab.data, f.fazenda]);
+  const dUti = useMemo(() => (uti.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [uti.data, f.fazenda]);
+
+  const hojeT = dTrab.filter((d) => d.dia === hoje);
+  const haHoje = hojeT.reduce((s, d) => s + d.ha, 0);
+  const trabalhando = dUti.filter((d) => d.trabalhandoS > 0);
+
+  const camadas = useMemo(() => {
+    const m = new Map<string, { nome: string; meta: number; real: number; faz: Map<string, { meta: number; real: number }> }>();
+    dAnd.forEach((d) => {
+      const k = `${d.tipo}|${d.cultura}`;
+      const x = m.get(k) ?? { nome: `${TIPO[d.tipo] ?? d.tipo} · ${CULT[d.cultura] ?? d.cultura}`, meta: 0, real: 0, faz: new Map() };
+      const r = Math.min(d.realizado, d.meta);
+      x.meta += d.meta; x.real += r;
+      const z = x.faz.get(d.fazenda) ?? { meta: 0, real: 0 }; z.meta += d.meta; z.real += r; x.faz.set(d.fazenda, z);
+      m.set(k, x);
+    });
+    return [...m.entries()].filter(([, v]) => v.real > 0 || v.meta > 0).sort((a, b) => b[1].real - a[1].real);
+  }, [dAnd]);
+
+  const porDia = useMemo(() => {
+    const m = new Map<string, Record<string, number | string>>();
+    dTrab.forEach((d) => { const x = m.get(d.dia) ?? { dia: dm(d.dia), _k: d.dia }; x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha; m.set(d.dia, x); });
+    return [...m.values()].sort((a, b) => String(a["_k"]).localeCompare(String(b["_k"])));
+  }, [dTrab]);
+  const ativs = [...new Set(dTrab.map((d) => d.atividade))];
+
+  // talhões "em andamento" sem operação há 3 dias ou mais
+  const parados = useMemo(() => {
+    const lim = format(subDays(new Date(), 3), "yyyy-MM-dd");
+    return dAnd.filter((d) => d.situacao === "EM_ANDAMENTO" && d.ultimoDia && d.ultimoDia <= lim).sort((a, b) => a.ultimoDia.localeCompare(b.ultimoDia)).slice(0, 8);
+  }, [dAnd]);
+
+  const nomeFaz = (c: string) => FAZENDAS.find((x) => x.codigo === c)?.nome ?? c;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Visão geral" description={`Safra ${f.safra}${f.fazenda ? ` · ${nomeFaz(f.fazenda)}` : " · todas as fazendas"}`} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard titulo="Área trabalhada hoje" valor={`${fmt(haHoje, 0)} ha`} sub={`${new Set(hojeT.map((d) => d.talhao)).size} talhões · ${new Set(hojeT.map((d) => d.maquina)).size} máquinas`} />
+        <KpiCard titulo="Máquinas trabalhando hoje" valor={uti.error ? "—" : String(trabalhando.length)} sub={uti.error ? "dados de utilização indisponíveis" : `de ${dUti.length} com sinal`} />
+        <KpiCard titulo="Horas trabalhando hoje" valor={uti.error ? "—" : hhmm(dUti.reduce((s, d) => s + d.trabalhandoS, 0))} sub="soma das máquinas, parcial do dia" />
+        <KpiCard titulo="Talhões parados" valor={String(parados.length)} sub="em andamento, sem operação há 3+ dias" tom={parados.length ? "alerta" : "ok"} />
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
+        <Painel titulo="Andamento da safra" acoes={<Link to="/andamento" className="text-xs text-secondary underline">Abrir andamento</Link>}>
+          {and.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
+          <div className="space-y-4">
+            {camadas.map(([k, c]) => (
+              <div key={k}>
+                <div className="mb-1 flex items-baseline justify-between text-sm"><b>{c.nome}</b><span className="text-xs text-muted-foreground">{fmt(c.real, 0)} de {fmt(c.meta, 0)} ha</span></div>
+                <Progresso pct={c.meta > 0 ? (100 * c.real) / c.meta : null} />
+                {!f.fazenda && c.faz.size > 1 && (
+                  <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-3">
+                    {[...c.faz.entries()].sort().map(([fz, v]) => (
+                      <div key={fz} className="flex items-center gap-2 text-xs text-muted-foreground"><span className="w-6">{fz}</span><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-secondary/70" style={{ width: `${v.meta > 0 ? Math.min(100, (100 * v.real) / v.meta) : 0}%` }} /></div><span className="w-8 text-right tabular-nums">{v.meta > 0 ? fmt((100 * v.real) / v.meta, 0) : "—"}%</span></div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </Painel>
+
+        <Painel titulo="Atenção" acoes={<Link to="/mapa" className="text-xs text-secondary underline">Ver no mapa</Link>}>
+          {parados.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum talhão parado no momento.</p> : (
+            <ul className="divide-y text-sm">
+              {parados.map((d) => (
+                <li key={d.id} className="flex items-center justify-between py-1.5"><span><b>{d.fazenda} {d.talhao}</b> <span className="text-xs text-muted-foreground">{TIPO[d.tipo] ?? d.tipo} · {CULT[d.cultura] ?? d.cultura}</span></span><span className="text-xs text-muted-foreground">{fmt(d.pct, 0)}% · última op. {dm(d.ultimoDia)}</span></li>
+              ))}
+            </ul>
+          )}
+        </Painel>
+      </div>
+
+      <Painel titulo="Área trabalhada nos últimos 7 dias (ha)" acoes={<Link to="/analisar-trabalho" className="text-xs text-secondary underline">Analisar trabalho</Link>}>
+        <div style={{ height: 250 }}>
+          <ResponsiveContainer>
+            <BarChart data={porDia}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend />
+              {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR[a] ?? "#7F7F7F"} />)}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Painel>
+    </div>
+  );
+}

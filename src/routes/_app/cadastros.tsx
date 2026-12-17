@@ -52,7 +52,7 @@ function CadastrosPage() {
       <PageHeader title="Cadastros" description="Base de dados das fazendas GMS" />
       <MockNotice />
       <Tabs value={search.tab ?? "talhoes"} onValueChange={(tab) => set({ tab })}>
-        <TabsList className="mb-4">
+        <TabsList className="mb-4 h-auto w-full justify-start overflow-x-auto">
           <TabsTrigger value="talhoes">Talhões</TabsTrigger>
           <TabsTrigger value="culturas">Culturas</TabsTrigger>
           <TabsTrigger value="variedades">Variedades</TabsTrigger>

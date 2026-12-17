@@ -1,209 +1,153 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
-import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { listTrabalhoDia } from "@/lib/trabalho";
+import { listTrabalhoDia, type TrabalhoDia } from "@/lib/trabalho";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioOperacao } from "@/components/relatorio-operacao";
+import { PageHeader } from "@/components/layout/page-header";
+import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { fmtUnid } from "@/lib/relatorio-html";
 import { prefetchMapa } from "@/lib/mapa-operacao";
+import { FAZENDAS, useFiltros } from "@/lib/filtros";
 
+type Aba = "detalhe" | "talhao";
 export const Route = createFileRoute("/_app/analisar-trabalho")({
+  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "talhao" ? { aba: "talhao" } : {}),
+  head: () => ({ meta: [{ title: "Analisar Trabalho — HUB GMS" }, { name: "description", content: "Operações por talhão, máquina e operador." }] }),
   component: AnalisarTrabalho,
 });
 
-const COR: Record<string, string> = {
-  PULVERIZACAO: "#5DB534",
-  FERTILIZANTE: "#E1B75A",
-  PREPARO_SOLO: "#6D4B16",
-  PLANTIO: "#A0C64B",
-  COLHEITA: "#3E5923",
-};
-const NOME: Record<string, string> = {
-  PULVERIZACAO: "Pulverização",
-  FERTILIZANTE: "Fertilizante",
-  PREPARO_SOLO: "Preparo de solo",
-  PLANTIO: "Plantio",
-  COLHEITA: "Colheita",
-};
-const fmt = (v: number | null | undefined, d = 1) =>
-  v == null ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const dm = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
+const COR: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#6D4B16", PLANTIO: "#A0C64B", COLHEITA: "#3E5923" };
+const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
+
+interface ResTalhao { fazenda: string; talhao: string; atividade: string; ha: number; horas: number; litros: number; dias: Set<string>; maq: Set<string> }
 
 function AnalisarTrabalho() {
-  const [ini, setIni] = useState(format(subDays(new Date(), 6), "yyyy-MM-dd"));
-  const [fim, setFim] = useState(format(new Date(), "yyyy-MM-dd"));
-  const [fazenda, setFazenda] = useState("");
+  const f = useFiltros();
+  const { aba = "detalhe" } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const [atividade, setAtividade] = useState("");
   const [maquina, setMaquina] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
-  const [visao, setVisao] = useState<"detalhe" | "talhao">("detalhe");
   const [relat, setRelat] = useState<{ op: string; dia: string; titulo: string } | null>(null);
 
-  const q = useQuery({ queryKey: ["trabalho-dia", ini, fim], queryFn: () => listTrabalhoDia(ini, fim) });
+  const q = useQuery({ queryKey: ["trabalho-dia", f.ini, f.fim], queryFn: () => listTrabalhoDia(f.ini, f.fim) });
   const dados = q.data ?? [];
-  const fazendas = useMemo(() => [...new Set(dados.map((d) => d.fazenda).filter(Boolean))].sort(), [dados]);
-  const atividades = useMemo(() => [...new Set(dados.map((d) => d.atividade))].sort(), [dados]);
-  const maquinas = useMemo(() => [...new Set(dados.map((d) => d.maquina).filter(Boolean))].sort(), [dados]);
-  const f = dados.filter((d) => (!fazenda || d.fazenda === fazenda) && (!atividade || d.atividade === atividade) && (!maquina || d.maquina === maquina));
+  const noFaz = useMemo(() => dados.filter((d) => !f.fazenda || d.fazenda === f.fazenda), [dados, f.fazenda]);
+  const atividades = useMemo(() => [...new Set(noFaz.map((d) => d.atividade))].sort(), [noFaz]);
+  const maquinas = useMemo(() => [...new Set(noFaz.map((d) => d.maquina).filter(Boolean))].sort(), [noFaz]);
+  const lista = useMemo(() => noFaz.filter((d) => (!atividade || d.atividade === atividade) && (!maquina || d.maquina === maquina)), [noFaz, atividade, maquina]);
+
   const aplicarEscopo = (e: string) => {
-    const ant = { fazenda, atividade, maquina };
-    setFazenda(e.startsWith("f:") ? e.slice(2) : ""); setAtividade(""); setMaquina(e.startsWith("m:") ? e.slice(2) : "");
-    return () => { setFazenda(ant.fazenda); setAtividade(ant.atividade); setMaquina(ant.maquina); };
+    const ant = { fazenda: f.fazenda, atividade, maquina };
+    f.set({ fazenda: e.startsWith("f:") ? e.slice(2) : "" }); setAtividade(""); setMaquina(e.startsWith("m:") ? e.slice(2) : "");
+    return () => { f.set({ fazenda: ant.fazenda }); setAtividade(ant.atividade); setMaquina(ant.maquina); };
   };
-  const descAtual = [fazenda && `Fazenda ${fazenda}`, maquina && `Máquina ${maquina}`, atividade && (NOME[atividade] ?? atividade), `${dm(ini)} a ${dm(fim)}`].filter(Boolean).join(" · ");
+  const nomeFaz = FAZENDAS.find((x) => x.codigo === f.fazenda)?.nome;
+  const descAtual = [nomeFaz && `Fazenda ${nomeFaz}`, maquina && `Máquina ${maquina}`, atividade && (NOME[atividade] ?? atividade), f.rotuloPeriodo].filter(Boolean).join(" · ");
 
   const kpi = useMemo(() => {
-    const talhoes = new Set(f.map((d) => d.fazenda + d.talhao));
-    const ha = f.reduce((s, d) => s + d.ha, 0);
-    const horas = f.reduce((s, d) => s + d.horas, 0);
-    const litros = f.reduce((s, d) => s + (d.litros ?? 0), 0);
-    return { talhoes: talhoes.size, ha, horas, rend: horas > 0 ? ha / horas : null, lha: ha > 0 ? litros / ha : null };
-  }, [f]);
+    const ha = lista.reduce((s, d) => s + d.ha, 0);
+    const horas = lista.reduce((s, d) => s + d.horas, 0);
+    const litros = lista.reduce((s, d) => s + (d.litros ?? 0), 0);
+    return { talhoes: new Set(lista.map((d) => d.fazenda + d.talhao)).size, ha, horas, rend: horas > 0 ? ha / horas : null, lha: ha > 0 ? litros / ha : null };
+  }, [lista]);
 
   const porDia = useMemo(() => {
     const m = new Map<string, Record<string, number | string>>();
-    f.forEach((d) => {
-      const x = m.get(d.dia) ?? { dia: dm(d.dia), _k: d.dia };
-      x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha;
-      m.set(d.dia, x);
-    });
-    return [...m.values()].sort((a, b) => String(a._k).localeCompare(String(b._k)));
-  }, [f]);
-
-  const porTalhao = useMemo(() => {
-    const m = new Map<string, { fazenda: string; talhao: string; atividade: string; ha: number; horas: number; litros: number; dias: Set<string>; maq: Set<string> }>();
-    f.forEach((d) => {
-      const k = [d.fazenda, d.talhao, d.atividade].join("|");
-      const x = m.get(k) ?? { fazenda: d.fazenda, talhao: d.talhao, atividade: d.atividade, ha: 0, horas: 0, litros: 0, dias: new Set(), maq: new Set() };
-      x.ha += d.ha; x.horas += d.horas; x.litros += d.litros ?? 0; x.dias.add(d.dia); x.maq.add(d.maquina);
-      m.set(k, x);
-    });
-    return [...m.values()].sort((a, b) => a.fazenda.localeCompare(b.fazenda) || a.talhao.localeCompare(b.talhao));
-  }, [f]);
-
+    lista.forEach((d) => { const x = m.get(d.dia) ?? { dia: dm(d.dia), _k: d.dia }; x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha; m.set(d.dia, x); });
+    return [...m.values()].sort((a, b) => String(a["_k"]).localeCompare(String(b["_k"])));
+  }, [lista]);
   const usadas = atividades.filter((a) => porDia.some((r) => r[a] != null));
 
+  const porTalhao = useMemo(() => {
+    const m = new Map<string, ResTalhao>();
+    lista.forEach((d) => {
+      const k = [d.fazenda, d.talhao, d.atividade].join("|");
+      const x = m.get(k) ?? { fazenda: d.fazenda, talhao: d.talhao, atividade: d.atividade, ha: 0, horas: 0, litros: 0, dias: new Set<string>(), maq: new Set<string>() };
+      x.ha += d.ha; x.horas += d.horas; x.litros += d.litros ?? 0; x.dias.add(d.dia); x.maq.add(d.maquina); m.set(k, x);
+    });
+    return [...m.values()];
+  }, [lista]);
+
+  const colDetalhe: Coluna<TrabalhoDia>[] = [
+    { id: "dia", titulo: "Dia", valor: (d) => d.dia, celula: (d) => dm(d.dia) },
+    { id: "fazenda", titulo: "Faz.", valor: (d) => d.fazenda },
+    { id: "talhao", titulo: "Talhão", valor: (d) => d.talhao, celula: (d) => <b>{d.talhao}</b> },
+    { id: "atividade", titulo: "Atividade", valor: (d) => NOME[d.atividade] ?? d.atividade },
+    { id: "maquina", titulo: "Máquina", valor: (d) => d.maquina },
+    { id: "operador", titulo: "Operador", valor: (d) => d.operador, celula: (d) => d.operador || "—" },
+    { id: "produto", titulo: "Produto", valor: (d) => d.produto, celula: (d) => d.produto || "—" },
+    { id: "ha", titulo: "ha", alinhar: "right", valor: (d) => d.ha, celula: (d) => fmt(d.ha) },
+    { id: "h", titulo: "h", alinhar: "right", valor: (d) => d.horas, celula: (d) => fmt(d.horas) },
+    { id: "hah", titulo: "ha/h", alinhar: "right", valor: (d) => d.haPorHora, celula: (d) => fmt(d.haPorHora) },
+    { id: "kmh", titulo: "km/h", alinhar: "right", valor: (d) => d.velocidade, celula: (d) => fmt(d.velocidade) },
+    { id: "lha", titulo: "L/ha", alinhar: "right", valor: (d) => d.lPorHa, celula: (d) => fmt(d.lPorHa, 2) },
+    { id: "taxa", titulo: "Taxa (aplic./alvo)", valor: (d) => d.taxaAplicada, celula: (d) => (d.taxaAplicada != null ? `${fmt(d.taxaAplicada)} / ${fmt(d.taxaAlvo)} ${fmtUnid(d.taxaUnid)}` : "—") },
+    { id: "desvio", titulo: "Desvio", alinhar: "right", valor: (d) => d.desvioPct, celula: (d) => <span className={d.alertaTaxa ? "font-semibold text-[#EA7F31]" : ""}>{d.desvioPct != null ? `${fmt(d.desvioPct)}%` : "—"}</span> },
+    { id: "mapa", titulo: "", semExportar: true, celula: (d) => d.operationId ? (
+      <button onMouseEnter={() => prefetchMapa(d.operationId)} onFocus={() => prefetchMapa(d.operationId)}
+        onClick={(e) => { e.stopPropagation(); setRelat({ op: d.operationId, dia: d.dia, titulo: `${d.fazenda} · ${d.talhao} · ${NOME[d.atividade] ?? d.atividade}` }); }}
+        className="no-print whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-foreground hover:brightness-95" title="Mapa e PDF da operação (dados da máquina)">Mapa/PDF</button>) : null },
+  ];
+  const colTalhao: Coluna<ResTalhao>[] = [
+    { id: "fazenda", titulo: "Faz.", valor: (t) => t.fazenda },
+    { id: "talhao", titulo: "Talhão", valor: (t) => t.talhao, celula: (t) => <b>{t.talhao}</b> },
+    { id: "atividade", titulo: "Atividade", valor: (t) => NOME[t.atividade] ?? t.atividade },
+    { id: "ha", titulo: "ha", alinhar: "right", valor: (t) => t.ha, celula: (t) => fmt(t.ha) },
+    { id: "h", titulo: "Horas", alinhar: "right", valor: (t) => t.horas, celula: (t) => fmt(t.horas) },
+    { id: "hah", titulo: "ha/h", alinhar: "right", valor: (t) => (t.horas > 0 ? t.ha / t.horas : null), celula: (t) => fmt(t.horas > 0 ? t.ha / t.horas : null) },
+    { id: "lha", titulo: "L/ha", alinhar: "right", valor: (t) => (t.ha > 0 ? t.litros / t.ha : null), celula: (t) => fmt(t.ha > 0 ? t.litros / t.ha : null, 2) },
+    { id: "dias", titulo: "Dias", alinhar: "right", valor: (t) => t.dias.size },
+    { id: "maq", titulo: "Máquinas", alinhar: "right", valor: (t) => t.maq.size },
+  ];
+
   return (
-    <div ref={areaRef} className="space-y-6 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold">Analisar Trabalho</h1>
-        <p className="text-sm text-muted-foreground">Dados John Deere · operações por talhão, máquina e operador</p>
-      </div>
+    <div ref={areaRef}>
+      <PageHeader grupo="Analisar" title="Trabalho" description={`Operações por talhão, máquina e operador · ${f.rotuloPeriodo}`}>
         <ExportarPdf titulo="Analisar Trabalho" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
-          opcoes={[...fazendas.map((x) => ({ value: `f:${x}`, label: `Fazenda ${x}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
-      </div>
+          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
+      </PageHeader>
 
-      <div className="no-print flex flex-wrap gap-3 text-sm">
-        <label>De <input type="date" value={ini} onChange={(e) => setIni(e.target.value)} className="ml-1 rounded border px-2 py-1" /></label>
-        <label>Até <input type="date" value={fim} onChange={(e) => setFim(e.target.value)} className="ml-1 rounded border px-2 py-1" /></label>
-        <select value={fazenda} onChange={(e) => setFazenda(e.target.value)} className="rounded border px-2 py-1">
-          <option value="">Todas as fazendas</option>
-          {fazendas.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <select value={maquina} onChange={(e) => setMaquina(e.target.value)} className="rounded border px-2 py-1">
-          <option value="">Todas as máquinas</option>
-          {maquinas.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <select value={atividade} onChange={(e) => setAtividade(e.target.value)} className="rounded border px-2 py-1">
-          <option value="">Todas as atividades</option>
-          {atividades.map((t) => <option key={t} value={t}>{NOME[t] ?? t}</option>)}
-        </select>
-        <select value={visao} onChange={(e) => setVisao(e.target.value as "detalhe" | "talhao")} className="rounded border px-2 py-1">
-          <option value="detalhe">Detalhe (dia × máquina)</option>
-          <option value="talhao">Resumo por talhão</option>
-        </select>
-      </div>
+      {q.isLoading && <p className="mb-3 text-sm text-muted-foreground">Carregando…</p>}
+      {q.error && <p className="mb-3 text-sm text-destructive">Erro: {(q.error as Error).message}</p>}
 
-      {q.isLoading && <p>Carregando…</p>}
-      {q.error && <p className="text-red-600">Erro: {(q.error as Error).message}</p>}
-
-      <div className="grid gap-4 sm:grid-cols-4">
-        {[["Talhões trabalhados", String(kpi.talhoes)], ["Área trabalhada (ha)", fmt(kpi.ha, 0)], ["Rendimento (ha/h)", fmt(kpi.rend)], ["Combustível (L/ha)", fmt(kpi.lha, 2)]].map(([k, v]) => (
-          <div key={k} className="rounded-lg border p-4">
-            <div className="text-xs text-muted-foreground">{k}</div>
-            <div className="text-2xl font-bold" style={{ color: "#3E5923" }}>{v}</div>
-          </div>
-        ))}
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard titulo="Talhões trabalhados" valor={String(kpi.talhoes)} />
+        <KpiCard titulo="Área trabalhada" valor={`${fmt(kpi.ha, 0)} ha`} />
+        <KpiCard titulo="Rendimento" valor={`${fmt(kpi.rend)} ha/h`} sub={`${fmt(kpi.horas, 0)} h de operação`} />
+        <KpiCard titulo="Combustível" valor={`${fmt(kpi.lha, 2)} L/ha`} />
       </div>
 
       {porDia.length > 0 && (
-        <div className="rounded-lg border p-4">
-          <h2 className="mb-2 font-semibold">Área por dia (ha)</h2>
-          <div style={{ height: 260 }}>
+        <Painel titulo="Área por dia (ha)" className="mb-4">
+          <div style={{ height: 240 }}>
             <ResponsiveContainer>
               <BarChart data={porDia}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend />
                 {usadas.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR[a] ?? "#7F7F7F"} />)}
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </Painel>
       )}
 
-      <div className="overflow-x-auto rounded-lg border">
-        {visao === "detalhe" ? (
-          <table className="w-full text-sm">
-            <thead style={{ background: "#3E5923", color: "#F1F0E7" }}>
-              <tr>{["Dia", "Faz.", "Talhão", "Atividade", "Máquina", "Operador", "Produto", "ha", "h", "ha/h", "km/h", "L/ha", "Taxa (aplic./alvo)", "Desvio", ""].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
-            </thead>
-            <tbody>
-              {f.map((d, i) => (
-                <tr key={`${d.operationId}|${d.dia}|${d.maquina}|${d.produto}|${i}`} className="border-t">
-                  <td className="px-2 py-1">{dm(d.dia)}</td>
-                  <td className="px-2 py-1">{d.fazenda}</td>
-                  <td className="px-2 py-1">{d.talhao}</td>
-                  <td className="px-2 py-1">{NOME[d.atividade] ?? d.atividade}</td>
-                  <td className="px-2 py-1">{d.maquina}</td>
-                  <td className="px-2 py-1">{d.operador || "—"}</td>
-                  <td className="px-2 py-1">{d.produto || "—"}</td>
-                  <td className="px-2 py-1">{fmt(d.ha)}</td>
-                  <td className="px-2 py-1">{fmt(d.horas)}</td>
-                  <td className="px-2 py-1">{fmt(d.haPorHora)}</td>
-                  <td className="px-2 py-1">{fmt(d.velocidade)}</td>
-                  <td className="px-2 py-1">{fmt(d.lPorHa, 2)}</td>
-                  <td className="px-2 py-1">{d.taxaAplicada != null ? `${fmt(d.taxaAplicada)} / ${fmt(d.taxaAlvo)} ${fmtUnid(d.taxaUnid)}` : "—"}</td>
-                  <td className="px-2 py-1 font-medium" style={{ color: d.alertaTaxa ? "#EA7F31" : undefined }}>{d.desvioPct != null ? `${fmt(d.desvioPct)}%` : "—"}</td>
-                  <td className="no-print px-2 py-1">
-                    {d.operationId && (
-                      <button onMouseEnter={() => prefetchMapa(d.operationId)} onFocus={() => prefetchMapa(d.operationId)} onClick={() => setRelat({ op: d.operationId, dia: d.dia, titulo: `${d.fazenda} · ${d.talhao} · ${NOME[d.atividade] ?? d.atividade}` })}
-                        className="whitespace-nowrap rounded px-2 py-0.5 text-xs" style={{ background: "#A0C64B", color: "#222222" }} title="Mapa e PDF da operação (dados da máquina)">
-                        Mapa/PDF
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <table className="w-full text-sm">
-            <thead style={{ background: "#3E5923", color: "#F1F0E7" }}>
-              <tr>{["Faz.", "Talhão", "Atividade", "ha", "Horas", "ha/h", "L/ha", "Dias", "Máquinas"].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
-            </thead>
-            <tbody>
-              {porTalhao.map((t) => (
-                <tr key={t.fazenda + t.talhao + t.atividade} className="border-t">
-                  <td className="px-2 py-1">{t.fazenda}</td>
-                  <td className="px-2 py-1">{t.talhao}</td>
-                  <td className="px-2 py-1">{NOME[t.atividade] ?? t.atividade}</td>
-                  <td className="px-2 py-1">{fmt(t.ha)}</td>
-                  <td className="px-2 py-1">{fmt(t.horas)}</td>
-                  <td className="px-2 py-1">{fmt(t.horas > 0 ? t.ha / t.horas : null)}</td>
-                  <td className="px-2 py-1">{fmt(t.ha > 0 ? t.litros / t.ha : null, 2)}</td>
-                  <td className="px-2 py-1">{t.dias.size}</td>
-                  <td className="px-2 py-1">{t.maq.size}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "detalhe" ? {} : { aba: v }, replace: true })}
+        abas={[{ id: "detalhe", titulo: "Detalhe (dia × máquina)" }, { id: "talhao", titulo: "Resumo por talhão" }]} />
+      <BarraFiltros>
+        <FiltroSelect valor={atividade} onChange={setAtividade} todos="Todas as atividades" opcoes={atividades.map((a) => ({ value: a, label: NOME[a] ?? a }))} />
+        <FiltroSelect valor={maquina} onChange={setMaquina} todos="Todas as máquinas" opcoes={maquinas.map((m) => ({ value: m, label: m }))} />
+        {(atividade || maquina) && <button className="text-xs text-muted-foreground underline" onClick={() => { setAtividade(""); setMaquina(""); }}>Limpar filtros</button>}
+      </BarraFiltros>
+
+      {aba === "detalhe"
+        ? <Tabela colunas={colDetalhe} linhas={lista} chave={(d, i) => `${d.operationId}|${d.dia}|${d.maquina}|${d.produto}|${i}`} exportar="trabalho-dia" altura={620} ordemInicial={{ id: "dia", dir: "desc" }}
+          cartao={{ titulo: (d) => <>{dm(d.dia)} · {d.fazenda} {d.talhao}</>, destaque: (d) => <span className="text-sm font-medium">{fmt(d.ha)} ha</span>, campos: ["atividade", "maquina", "operador", "produto", "h", "hah", "desvio", "mapa"] }} />
+        : <Tabela colunas={colTalhao} linhas={porTalhao} chave={(t) => t.fazenda + t.talhao + t.atividade} exportar="trabalho-por-talhao" altura={620}
+          cartao={{ titulo: (t) => <>{t.fazenda} {t.talhao}</>, destaque: (t) => <span className="text-sm font-medium">{fmt(t.ha)} ha</span>, campos: ["atividade", "h", "hah", "lha", "dias", "maq"] }} />}
       {relat && <RelatorioOperacao op={relat.op} dia={relat.dia} titulo={relat.titulo} onFechar={() => setRelat(null)} />}
-      <p className="text-xs text-muted-foreground">Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; no resumo, a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
+      <p className="mt-3 text-xs text-muted-foreground">Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; no resumo, a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
     </div>
   );
 }
