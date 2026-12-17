@@ -44,19 +44,26 @@ export interface Safra {
   nome: string;
 }
 
-export type Operacao = "plantio" | "aplicacao";
+export type Operacao = "plantio" | "colheita" | "aplicacao";
 export type FormaAplicacao = "SOLIDO" | "LIQUIDO";
 
 export interface PlanejamentoInput {
   safraId: string;
-  fazendaId: string;
+  /** Legado (uma fazenda); o planejamento novo pode misturar fazendas — o que vale são os talhões. */
+  fazendaId?: string;
   operacao: Operacao;
   culturaId: string;
   talhaoIds: string[];
-  /** Variedade (plantio) or produto (aplicação). */
+  /** Variedade (plantio) or produto (aplicação). Colheita não usa. */
   insumoId: string;
   /** População (plantas/ha) or dose (por ha). */
   quantidade: number;
   /** Aplicação: sólido (kg/ha) ou líquido (L/ha). */
   forma?: FormaAplicacao;
+  /** Janela prevista (AAAA-MM-DD). */
+  dataInicio?: string;
+  dataFim?: string;
+  observacao?: string;
+  /** Plantio: todos os talhões escolhidos já têm planejamento — variedade/população podem ficar como estão. */
+  mantemExistente?: boolean;
 }

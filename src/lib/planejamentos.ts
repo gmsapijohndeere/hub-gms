@@ -5,7 +5,11 @@ export type PlanRow = {
   safra: string;
   talhao: string;
   fazenda: string;
-  tipo: "PLANTIO" | "APLICACAO";
+  tipo: "PLANTIO" | "APLICACAO" | "COLHEITA";
+  /** field_id do talhão (mesmo id de Talhao.id). */
+  talhaoId: string;
+  janelaIni: string;
+  janelaFim: string;
   cultura: string;
   variedade: string;
   produto: string;
@@ -31,7 +35,7 @@ export async function listPlanejamentos(safra: string): Promise<PlanRow[]> {
     const rows = (data ?? []) as Record<string, unknown>[];
     for (const r of rows) {
       out.push({
-        id: Number(r.id), safra: String(r.safra), talhao: String(r.talhao ?? ""), fazenda: String(r.fazenda_id ?? ""),
+        id: Number(r.id), safra: String(r.safra), talhaoId: String(r.talhao_id ?? ""), janelaIni: String(r.janela_ini ?? ""), janelaFim: String(r.janela_fim ?? ""), talhao: String(r.talhao ?? ""), fazenda: String(r.fazenda_id ?? ""),
         tipo: String(r.tipo) as PlanRow["tipo"], cultura: String(r.cultura_id ?? ""),
         variedade: String(r.variedade ?? ""), produto: String(r.produto ?? ""),
         variedadeId: num(r.variedade_id), produtoId: num(r.produto_id),
@@ -55,5 +59,13 @@ export async function atualizarPlanejamento(p: {
     p_id: p.id, p_variedade_id: p.variedadeId, p_produto_id: p.produtoId, p_populacao: p.populacao, p_dose: p.dose,
     p_forma: p.forma, p_area: p.area, p_status: p.status, p_obs: p.obs || null,
   });
+  if (error) throw new Error(error.message);
+}
+
+/** Define (ou limpa, com null) a janela de datas de vários planejamentos de uma vez. */
+export async function definirJanela(ids: number[], ini: string | null, fim: string | null) {
+  const sb = getSupabase();
+  if (!sb) throw new Error("não conectado");
+  const { error } = await sb.rpc("app_planejar_janela", { p_ids: ids, p_ini: ini, p_fim: fim });
   if (error) throw new Error(error.message);
 }

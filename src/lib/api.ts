@@ -13,6 +13,7 @@ import {
   mockTalhoes,
   mockVariedades,
 } from "./mock-data";
+import { epocaDaCultura } from "./planejamento";
 import type {
   Cultura,
   Fazenda,
@@ -96,30 +97,38 @@ export async function listSafras(): Promise<Safra[]> {
 }
 
 /** Grava o planejamento (um registro por talhão) pela função app_salvar_planejamento. */
-export async function savePlanejamento(input: PlanejamentoInput): Promise<{ ok: true }> {
+export async function savePlanejamento(input: PlanejamentoInput): Promise<{ ok: true; criados: number; atualizados: number }> {
   const sb = db();
   if (!sb) {
     console.info("[api] savePlanejamento (demo)", input);
     await new Promise((r) => setTimeout(r, 400));
-    return { ok: true };
+    return { ok: true, criados: input.talhaoIds.length, atualizados: 0 };
   }
   const talhoes = await listTalhoes();
   const areaDe = new Map(talhoes.map((t) => [t.id, t.areaRealHa]));
-  const plantio = input.operacao === "plantio";
+  const tipo = input.operacao === "plantio" ? "PLANTIO" : input.operacao === "colheita" ? "COLHEITA" : "APLICACAO";
   const payload = {
     safra: input.safraId,
-    tipo: plantio ? "PLANTIO" : "APLICACAO",
+    epoca: epocaDaCultura(input.culturaId),
+    tipo,
     cultura: input.culturaId,
-    variedade_id: plantio ? input.insumoId : null,
-    produto_id: plantio ? null : input.insumoId,
-    populacao_alvo: plantio ? input.quantidade : null,
-    forma_aplicacao: plantio ? null : input.forma ?? null,
+    variedade_id: tipo === "PLANTIO" ? input.insumoId || null : null,
+    produto_id: tipo === "APLICACAO" ? input.insumoId : null,
+    populacao_alvo: tipo === "PLANTIO" && input.quantidade > 0 ? input.quantidade : null,
+    forma_aplicacao: tipo === "APLICACAO" ? input.forma ?? null : null,
+    janela_ini: input.dataInicio || null,
+    janela_fim: input.dataFim || null,
+    observacao: input.observacao || null,
     talhoes: input.talhaoIds.map((id) => ({ field_id: id, area_prevista_ha: areaDe.get(id) ?? null })),
-    parcelas: plantio ? [] : [{ ordem: 1, dose_kg_ha: input.quantidade, referencia: "PRE_PLANTIO", dias: 0 }],
+    parcelas: tipo === "APLICACAO" ? [{ ordem: 1, dose_kg_ha: input.quantidade, referencia: "PRE_PLANTIO", dias: 0 }] : [],
   };
-  const { error } = await sb.rpc("app_salvar_planejamento", { payload });
-  if (error) throw new Error(error.message);
-  return { ok: true };
+  const { data, error } = await sb.rpc("app_salvar_planejamento", { payload });
+  if (error) {
+    if (/planejamento_tipo_check/.test(error.message)) throw new Error("A colheita ainda não foi liberada no banco de dados (falta rodar o SQL do Planejamento v2).");
+    throw new Error(error.message);
+  }
+  const r = (data ?? {}) as { criados?: number; atualizados?: number };
+  return { ok: true, criados: Number(r.criados ?? input.talhaoIds.length), atualizados: Number(r.atualizados ?? 0) };
 }
 
 /** Papel do usuário logado, ou null quando o e-mail não está cadastrado no HUB. */

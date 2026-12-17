@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_app/mapa")({
 });
 
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
-const TIPO: Record<string, string> = { PLANTIO: "Plantio", APLICACAO: "Aplicação" };
+const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
 const COR: Record<string, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENTO: "#EA7F31", NAO_INICIADO: "#B9B6A8", ENCERRADO_MANUAL: "#6D4B16" };
 const SEM_PLANO = "#6b6b6b";
 const chaveT = (faz: string, t: string) => `${faz}|${t.replace(/\s+/g, "").toUpperCase()}`;

@@ -21,7 +21,11 @@ export const Route = createFileRoute("/_app/andamento")({
 });
 
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
-const ATIV: Record<string, string> = { PLANTIO: "Plantio", FERTILIZANTE: "Fertilizante (sólido)", APLICACAO: "Aplicação" };
+const ATIV: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", FERTILIZANTE: "Fertilizante (sólido)", APLICACAO: "Aplicação" };
+const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/** Janela prevista; marca em vermelho quando já passou e a atividade não terminou. */
+const janelaTxt = (d: Item) => (d.janelaIni ? (d.janelaIni === d.janelaFim || !d.janelaFim ? dm(d.janelaIni) : `${dm(d.janelaIni)}–${dm(d.janelaFim)}`) : "—");
+const atrasado = (d: Item) => !!d.janelaFim && d.janelaFim < hojeISO() && d.situacao !== "CONCLUIDO" && d.situacao !== "ENCERRADO_MANUAL";
 const CORES_PROG: Record<Situacao, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENTO: "#EA7F31", NAO_INICIADO: "#B9B6A8", ENCERRADO_MANUAL: "#6D4B16" };
 
 function Andamento() {
@@ -31,6 +35,7 @@ function Andamento() {
   const f = useFiltros();
   const safra = f.safra;
   const [cultura, setCultura] = useState("");
+  const [atividade, setAtividade] = useState("");
   const [situacao, setSituacao] = useState("");
   const [busca, setBusca] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
@@ -49,8 +54,8 @@ function Andamento() {
   const dados = a.data ?? [];
   const culturas = useMemo(() => [...new Set(dados.map((d) => d.cultura))].sort(), [dados]);
   const lista = useMemo(() => dados.filter((d) =>
-    (!f.fazenda || d.fazenda === f.fazenda) && (!cultura || d.cultura === cultura) && (!situacao || d.situacao === situacao) &&
-    (!busca || `${d.fazenda} ${d.talhao} ${d.variedade}`.toLowerCase().includes(busca.toLowerCase()))), [dados, f.fazenda, cultura, situacao, busca]);
+    (!f.fazenda || d.fazenda === f.fazenda) && (!cultura || d.cultura === cultura) && (!atividade || d.tipo === atividade) && (!situacao || d.situacao === situacao) &&
+    (!busca || `${d.fazenda} ${d.talhao} ${d.variedade}`.toLowerCase().includes(busca.toLowerCase()))), [dados, f.fazenda, cultura, atividade, situacao, busca]);
 
   const res = useMemo(() => {
     const meta = lista.reduce((s, d) => s + d.meta, 0);
@@ -74,6 +79,7 @@ function Andamento() {
   const colunas: Coluna<Item>[] = [
     { id: "fazenda", titulo: "Faz.", valor: (d) => d.fazenda },
     { id: "talhao", titulo: "Talhão", valor: (d) => d.talhao, celula: (d) => <b>{d.talhao}</b> },
+    { id: "tipo", titulo: "Atividade", valor: (d) => ATIV[d.tipo] ?? d.tipo },
     { id: "cultura", titulo: "Cultura", valor: (d) => CULT[d.cultura] ?? d.cultura },
     { id: "variedade", titulo: "Variedade", valor: (d) => d.variedade, celula: (d) => d.variedade || "—" },
     { id: "meta", titulo: "Meta ha", alinhar: "right", valor: (d) => d.meta, celula: (d) => fmt(d.meta) },
@@ -82,7 +88,8 @@ function Andamento() {
     { id: "prog", titulo: "Avanço", valor: (d) => d.pct, largura: "170px", celula: (d) => <Progresso pct={d.pct} cor={CORES_PROG[d.situacao]} /> },
     { id: "restante", titulo: "Restante", alinhar: "right", valor: (d) => d.restante, celula: (d) => fmt(d.restante) },
     { id: "sobre", titulo: "Sobrepos.", alinhar: "right", valor: (d) => d.sobreposicao, celula: (d) => (d.sobreposicao > 0 ? fmt(d.sobreposicao) : "—") },
-    { id: "periodo", titulo: "Período", valor: (d) => d.primeiroDia, celula: (d) => (d.primeiroDia ? `${dm(d.primeiroDia)}–${dm(d.ultimoDia)}` : "—") },
+    { id: "janela", titulo: "Previsto", valor: (d) => d.janelaIni, celula: (d) => <span className={atrasado(d) ? "font-medium text-destructive" : ""} title={atrasado(d) ? "Janela prevista já passou e a atividade não terminou" : undefined}>{janelaTxt(d)}{atrasado(d) && " ⚠"}</span> },
+    { id: "periodo", titulo: "Realizado em", valor: (d) => d.primeiroDia, celula: (d) => (d.primeiroDia ? `${dm(d.primeiroDia)}–${dm(d.ultimoDia)}` : "—") },
     { id: "sit", titulo: "Situação", valor: (d) => SITUACAO[d.situacao]!.nome, celula: (d) => <StatusDot situacao={d.situacao} /> },
   ];
   const colunasFora: Coluna<ForaPlano>[] = [
@@ -125,13 +132,14 @@ function Andamento() {
               <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar talhão ou variedade" className="h-9 w-full rounded-md border bg-card pl-8 pr-2 text-sm outline-none focus:ring-2 focus:ring-ring sm:w-56 md:h-8" />
             </div>
+            <FiltroSelect valor={atividade} onChange={setAtividade} todos="Todas as atividades" opcoes={[...new Set(dados.map((d) => d.tipo))].sort().map((t) => ({ value: t, label: ATIV[t] ?? t }))} />
             <FiltroSelect valor={cultura} onChange={setCultura} todos="Todas as culturas" opcoes={culturas.map((c) => ({ value: c, label: CULT[c] ?? c }))} />
             <FiltroSelect valor={situacao} onChange={setSituacao} todos="Todas as situações" opcoes={(Object.keys(SITUACAO).slice(0, 4)).map((k) => ({ value: k, label: SITUACAO[k]!.nome }))} />
-            {(cultura || situacao || busca) && <button className="text-xs text-muted-foreground underline" onClick={() => { setCultura(""); setSituacao(""); setBusca(""); }}>Limpar filtros</button>}
+            {(cultura || atividade || situacao || busca) && <button className="text-xs text-muted-foreground underline" onClick={() => { setCultura(""); setAtividade(""); setSituacao(""); setBusca(""); }}>Limpar filtros</button>}
           </BarraFiltros>
 
           <Tabela colunas={colunas} linhas={lista} chave={(d) => String(d.id)} onLinha={setSel} linhaAtiva={(d) => d.id === sel?.id} exportar={`andamento-${safra.replace("/", "-")}`} altura={620}
-            cartao={{ titulo: (d) => <>{d.fazenda} {d.talhao}</>, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["cultura", "variedade", "meta", "real", "prog", "restante"] }} />
+            cartao={{ titulo: (d) => <>{d.fazenda} {d.talhao}</>, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["tipo", "cultura", "janela", "meta", "real", "prog", "restante"] }} />
           <p className="text-xs text-muted-foreground">
             Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. O realizado é o maior entre a máquina e o lançamento manual. Clique numa linha para ver detalhes, lançar área ou encerrar.
           </p>
@@ -154,7 +162,7 @@ function Andamento() {
             <>
               <SheetHeader>
                 <SheetTitle className="text-secondary">{sel.fazenda} {sel.talhao}</SheetTitle>
-                <SheetDescription>{CULT[sel.cultura] ?? sel.cultura} · {sel.variedade || "sem variedade"}</SheetDescription>
+                <SheetDescription>{ATIV[sel.tipo] ?? sel.tipo} · {CULT[sel.cultura] ?? sel.cultura}{sel.variedade ? ` · ${sel.variedade}` : ""}</SheetDescription>
               </SheetHeader>
               <div className="space-y-4 px-4 pb-6">
                 <div className="flex items-center justify-between"><StatusDot situacao={sel.situacao} /><span className="text-xs text-muted-foreground">{sel.primeiroDia ? `${dm(sel.primeiroDia)} a ${dm(sel.ultimoDia)}` : "sem operação"}</span></div>
@@ -162,7 +170,7 @@ function Andamento() {
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border bg-card p-3 text-sm">
                   {([["Meta", `${fmt(sel.meta)} ha`], ["Realizado", `${fmt(sel.realizado)} ha`], ["Máquina", sel.maquinaHa == null ? "—" : `${fmt(sel.maquinaHa)} ha`],
                     ["Manual", sel.manualHa ? `${fmt(sel.manualHa)} ha` : "—"], ["Restante", `${fmt(sel.restante)} ha`], ["Sobreposição", sel.sobreposicao > 0 ? `${fmt(sel.sobreposicao)} ha` : "—"],
-                    ["Área real do talhão", sel.areaReal == null ? "—" : `${fmt(sel.areaReal)} ha`], ["Fonte do realizado", sel.fonte === "MANUAL" ? "Lançamento manual" : "Máquina"]] as const).map(([k, v]) => (
+                    ["Previsto", janelaTxt(sel)], ["Área real do talhão", sel.areaReal == null ? "—" : `${fmt(sel.areaReal)} ha`], ["Fonte do realizado", sel.fonte === "MANUAL" ? "Lançamento manual" : "Máquina"]] as const).map(([k, v]) => (
                     <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
                   ))}
                 </dl>
