@@ -9,6 +9,7 @@ import { ProdutosTab } from "@/components/cadastros/produtos-tab";
 import { VariedadesTab } from "@/components/cadastros/variedades-tab";
 import { DieselTab } from "@/components/cadastros/diesel-tab";
 import { MaquinasTab } from "@/components/cadastros/maquinas-tab";
+import { OperadoresTab } from "@/components/cadastros/operadores-tab";
 import { PendenciasTab } from "@/components/cadastros/pendencias-tab";
 import { usePendencias } from "@/lib/pendencias";
 import { culturasQuery, fazendasQuery, produtosQuery, talhoesQuery, variedadesQuery } from "@/lib/queries";
@@ -62,6 +63,7 @@ function CadastrosPage() {
           <TabsTrigger value="variedades">Variedades</TabsTrigger>
           <TabsTrigger value="produtos">Produtos</TabsTrigger>
           <TabsTrigger value="maquinas">Máquinas</TabsTrigger>
+          <TabsTrigger value="operadores">Operadores</TabsTrigger>
           <TabsTrigger value="diesel">Diesel</TabsTrigger>
         </TabsList>
         <TabsContent value="pendencias">
@@ -82,6 +84,9 @@ function CadastrosPage() {
         </TabsContent>
         <TabsContent value="maquinas">
           <MaquinasTab />
+        </TabsContent>
+        <TabsContent value="operadores">
+          <OperadoresTab />
         </TabsContent>
         <TabsContent value="diesel">
           <DieselTab />

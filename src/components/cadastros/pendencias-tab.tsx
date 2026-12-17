@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { atualizarPendencias, conferirPendencia, ORDEM_PEND, TITULO_PEND, usePendencias, type Pendencia } from "@/lib/pendencias";
 import { listVariedadesRows, salvarProduto, salvarVariedade, salvarVariedadeDepara } from "@/lib/cadastros";
 import { definirMaquinaFazenda } from "@/lib/maquina";
+import { cadastrarOperadorDoJd, listOperadores, salvarOperadorDepara } from "@/lib/operadores";
 import { listFazendas } from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -18,6 +19,7 @@ export function PendenciasTab() {
   const q = usePendencias();
   const vars = useQuery({ queryKey: ["variedades-rows"], queryFn: listVariedadesRows });
   const faz = useQuery({ queryKey: ["fazendas-codigo"], queryFn: listFazendas });
+  const opsQ = useQuery({ queryKey: ["operadores-rows"], queryFn: listOperadores, retry: false });
   const lista = q.data ?? [];
 
   const depois = async () => {
@@ -61,7 +63,7 @@ export function PendenciasTab() {
                   </div>
                   {podeEditar && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <Acoes p={p} vars={(vars.data ?? []).filter((v) => v.ativo && v.cultura === p.cultura)} fazendas={faz.data ?? []} busy={acao.isPending} run={(f) => acao.mutate(f)} />
+                      <Acoes p={p} vars={(vars.data ?? []).filter((v) => v.ativo && v.cultura === p.cultura)} fazendas={faz.data ?? []} operadores={(opsQ.data ?? []).filter((o) => o.ativo)} busy={acao.isPending} run={(f) => acao.mutate(f)} />
                       <button disabled={acao.isPending} onClick={() => ignora(p)} className="rounded border px-2 py-1 text-xs text-muted-foreground" title="Tira da lista sem cadastrar">{tipo === "TALHAO" ? "Conferido" : "Ignorar"}</button>
                     </div>
                   )}
@@ -75,7 +77,7 @@ export function PendenciasTab() {
   );
 }
 
-function Acoes({ p, vars, fazendas, busy, run }: { p: Pendencia; vars: { id: string; nome: string }[]; fazendas: { id: string; sigla: string; nome: string }[]; busy: boolean; run: (f: () => Promise<void>) => void }) {
+function Acoes({ p, vars, fazendas, operadores, busy, run }: { p: Pendencia; vars: { id: string; nome: string }[]; fazendas: { id: string; sigla: string; nome: string }[]; operadores: { id: number; nome: string }[]; busy: boolean; run: (f: () => Promise<void>) => void }) {
   const [sel, setSel] = useState("");
   const [tipoProd, setTipoProd] = useState(/defensivo/i.test(p.detalhe) ? "LIQUIDO" : "SOLIDO");
   const nomeJd = p.tipo === "VARIEDADE_USO" ? p.nome : p.nome;
@@ -101,6 +103,18 @@ function Acoes({ p, vars, fazendas, busy, run }: { p: Pendencia; vars: { id: str
           <option value="SOLIDO">Sólido</option><option value="LIQUIDO">Líquido</option><option value="SEMENTE">Semente</option><option value="OUTRO">Outro</option>
         </select>
         <button disabled={busy} onClick={() => run(() => salvarProduto("", p.nome, tipoProd, true))} className={btn} style={verde}>Cadastrar produto</button>
+      </>
+    );
+  }
+  if (p.tipo === "OPERADOR_NOVO") {
+    return (
+      <>
+        <select value={sel} onChange={(e) => setSel(e.target.value)} className="max-w-48 rounded border px-2 py-1 text-xs">
+          <option value="">É o mesmo que…</option>
+          {operadores.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
+        </select>
+        <button disabled={!sel || busy} onClick={() => run(() => salvarOperadorDepara(p.chave, Number(sel)))} className={btn} style={{ ...verde, opacity: sel ? 1 : 0.5 }}>Associar</button>
+        <button disabled={busy} onClick={() => run(() => cadastrarOperadorDoJd(p.chave))} className={`${btn} border`}>Cadastrar novo</button>
       </>
     );
   }
