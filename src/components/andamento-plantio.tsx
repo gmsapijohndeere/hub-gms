@@ -1,0 +1,94 @@
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { listGeoTalhoes } from "@/lib/adubacao";
+import { CORES_PADRAO, CSS_PLANTIO, CULTURAS_PLANTIO, corVariedade, getCoresStatus, listDiasPlantio, listTalhoesPlantio, montarRelatorioPlantio, type CoresStatus } from "@/lib/plantio";
+import { salvarVariedadeCor } from "@/lib/cadastros";
+import { imprimirHtml } from "@/lib/relatorio-html";
+import { CoresMapa } from "@/components/cadastros/cores-mapa";
+import { useAuth } from "@/hooks/use-auth";
+
+/** Aba "Relatório de plantio": visão geral, linha do tempo, uma página por fazenda (mapa por variedade) e eficiência. Tela e PDF A4 paisagem. */
+export function AndamentoPlantio({ safra }: { safra: string }) {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const podeEditar = user?.role === "admin" || user?.role === "editor";
+  const [cultura, setCultura] = useState("SOYBEANS");
+  const [pagina, setPagina] = useState("");
+  const [painel, setPainel] = useState<"" | "cores" | "variedades">("");
+  const [previa, setPrevia] = useState<CoresStatus | null>(null);
+
+  const tal = useQuery({ queryKey: ["plantio-talhoes", safra, cultura], queryFn: () => listTalhoesPlantio(safra, cultura) });
+  const dias = useQuery({ queryKey: ["plantio-dias", safra, cultura], queryFn: () => listDiasPlantio(safra, cultura) });
+  const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 });
+  const coresQ = useQuery({ queryKey: ["cores-status"], queryFn: getCoresStatus, staleTime: 60_000 });
+  const cores = previa ?? coresQ.data ?? CORES_PADRAO;
+
+  const paginas = useMemo(() => (tal.data && dias.data && geo.data ? montarRelatorioPlantio({ cultura, safra, talhoes: tal.data, dias: dias.data, geo: geo.data, cores }) : []), [tal.data, dias.data, geo.data, cultura, safra, cores]);
+  const visiveis = paginas.filter((p) => !pagina || p.id === pagina);
+  const html = visiveis.map((p) => p.html).join("");
+  const nomeCultura = CULTURAS_PLANTIO[cultura] ?? cultura;
+
+  const usadas = useMemo(() => {
+    const m = new Map<number, { id: number; nome: string; cor: string | null; ha: number }>();
+    for (const t of tal.data ?? []) for (const v of t.variedades) if (v.id != null) { const a = m.get(v.id) ?? { id: v.id, nome: v.nome, cor: v.cor, ha: 0 }; a.ha += v.ha; m.set(v.id, a); }
+    return [...m.values()].sort((a, b) => b.ha - a.ha);
+  }, [tal.data]);
+  const cor = useMutation({ mutationFn: (v: { id: number; cor: string }) => salvarVariedadeCor(String(v.id), v.cor), onSuccess: () => void qc.invalidateQueries({ queryKey: ["plantio-talhoes"] }) });
+
+  const erro = (tal.error ?? dias.error ?? geo.error) as Error | null;
+  const faltaSql = !!erro && /app_plantio|function|does not exist|schema cache/i.test(erro.message);
+  const carregando = tal.isLoading || dias.isLoading || geo.isLoading;
+
+  return (
+    <div className="space-y-4">
+      <div className="no-print flex flex-wrap items-end gap-3 text-sm">
+        <label>Cultura{" "}
+          <select value={cultura} onChange={(e) => { setCultura(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
+            {Object.entries(CULTURAS_PLANTIO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label>Páginas{" "}
+          <select value={pagina} onChange={(e) => setPagina(e.target.value)} className="ml-1 rounded border px-2 py-1">
+            <option value="">Todas</option>
+            {paginas.map((p) => <option key={p.id} value={p.id}>{p.titulo}</option>)}
+          </select>
+        </label>
+        <button onClick={() => setPainel(painel === "cores" ? "" : "cores")} className="rounded border px-3 py-1" style={painel === "cores" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores por situação</button>
+        <button onClick={() => setPainel(painel === "variedades" ? "" : "variedades")} className="rounded border px-3 py-1" style={painel === "variedades" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores das variedades</button>
+        <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, `Relatório de Plantio ${nomeCultura} ${safra}`, CSS_PLANTIO)}
+          className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Gerar PDF</button>
+      </div>
+
+      {painel === "cores" && <CoresMapa onPreview={setPrevia} />}
+      {painel === "variedades" && (
+        <div className="no-print rounded-lg border p-3 text-sm">
+          <p className="mb-2 text-muted-foreground">Variedades plantadas em {nomeCultura.toLowerCase()}. A cor vale para todos os relatórios. Nomes com lote/código são agrupados em <b>Cadastros › Variedades › Nomes da máquina</b>.</p>
+          {cor.error && <p className="text-red-600">Erro ao salvar: {(cor.error as Error).message}</p>}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {usadas.map((v) => (
+              <label key={v.id} className="flex items-center gap-2 rounded border p-2">
+                <input type="color" defaultValue={corVariedade({ nome: v.nome, cor: v.cor, id: v.id })} disabled={!podeEditar} onBlur={(e) => { if (e.target.value.toUpperCase() !== (v.cor ?? "").toUpperCase()) cor.mutate({ id: v.id, cor: e.target.value.toUpperCase() }); }} className="h-8 w-10 cursor-pointer rounded border" />
+                <span className="flex-1"><b>{v.nome}</b><br /><span className="text-xs text-muted-foreground">{v.ha.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} ha{v.cor ? "" : " · cor automática"}</span></span>
+              </label>
+            ))}
+            {usadas.length === 0 && <p className="text-muted-foreground">Nenhuma variedade plantada ainda.</p>}
+          </div>
+        </div>
+      )}
+
+      {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
+      {faltaSql && (
+        <div className="rounded-lg border p-4 text-sm" style={{ background: "#F7F4E6" }}>
+          Este relatório precisa do SQL <b>plantio_v3</b> no banco (de-para de variedades, cores e dados do relatório). Rode o arquivo no SQL Editor do Supabase e recarregue.
+        </div>
+      )}
+      {erro && !faltaSql && <p className="text-sm text-red-600">Erro: {erro.message}</p>}
+      {html && (
+        <div className="overflow-auto rounded-lg border p-3" style={{ background: "#E7E5DA" }}>
+          <style>{CSS_PLANTIO.replace(/@page[^}]*}/, "")}</style>
+          <div className="adb" dangerouslySetInnerHTML={{ __html: html }} />
+        </div>
+      )}
+    </div>
+  );
+}
