@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { listMaquinaDia, type MaquinaDia } from "@/lib/maquina";
 import { listUtilizacao, hhmm, type UtilizacaoDia } from "@/lib/utilizacao";
+import { listHorasOperacao } from "@/lib/horas-operacao";
+import { LinhaTempoOperacao } from "@/components/gms/linha-tempo-operacao";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioMaquinas } from "@/components/relatorios/relatorio-maquinas";
 import { PageHeader } from "@/components/layout/page-header";
@@ -75,6 +77,8 @@ function AnalisarMaquina() {
   const maquinas = useMemo(() => [...new Set(dados.map((d) => d.maquina).filter(Boolean))].sort(), [dados]);
   const lista = useMemo(() => dados.filter((d) => (!tipo || d.tipo === tipo) && (!maquina || d.maquina === maquina)), [dados, tipo, maquina]);
 
+  const h = useQuery({ queryKey: ["horas-operacao", f.ini, f.fim], queryFn: () => listHorasOperacao(f.ini, f.fim), enabled: aba === "utilizacao", retry: false, refetchInterval: 5 * 60_000 });
+
   const dU = useMemo(() => (u.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [u.data, f.fazenda]);
   const tiposU = useMemo(() => [...new Set(dU.map((d) => d.tipo).filter(Boolean))].sort(), [dU]);
   const maquinasU = useMemo(() => [...new Set(dU.map((d) => d.maquina).filter(Boolean))].sort(), [dU]);
@@ -85,6 +89,14 @@ function AnalisarMaquina() {
     lista.forEach((d) => { s.ha += d.haDentro; s.hDentro += d.horasDentro; s.litros += d.litrosDentro; });
     return s;
   }, [lista]);
+
+  const horasOp = useMemo(() => (h.data ?? []).filter((x) => (!f.fazenda || x.fazenda === f.fazenda) && (!tipo || x.tipo === tipo) && (!maquina || x.maquina === maquina)), [h.data, f.fazenda, tipo, maquina]);
+  const diasHoras = useMemo(() => {
+    const out: string[] = [];
+    for (let t = Date.parse(`${f.ini}T12:00:00Z`); t <= Date.parse(`${f.fim}T12:00:00Z`) && out.length < 62; t += 86400000) out.push(new Date(t).toISOString().slice(0, 10));
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" });
+    return out.filter((d) => d <= hoje);
+  }, [f.ini, f.fim]);
 
   const resU = useMemo(() => {
     const s = { t: 0, tr: 0, o: 0, l: 0, lt: 0, ltr: 0, lo: 0, ate: "", prov: false, n: new Set<string>() };
@@ -178,6 +190,11 @@ function AnalisarMaquina() {
           {u.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {u.error && <p className="text-sm text-destructive">Erro: {(u.error as Error).message}</p>}
           <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} />
+          <Painel titulo="Horas de operação (motor ligado)">
+            {h.error ? <p className="text-sm text-muted-foreground">Linha do tempo indisponível: {(h.error as Error).message}. Rode o SQL <b>horas_operacao_v1</b> no Supabase.</p>
+              : h.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p>
+              : <LinhaTempoOperacao dados={horasOp} dias={diasHoras} />}
+          </Painel>
           {porDiaU.length > 0 && (
             <Painel titulo="Utilização por dia (h)">
               <div style={{ height: 240 }}>
