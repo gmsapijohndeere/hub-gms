@@ -100,7 +100,7 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, linhaAtiva, altura 
   colunas: Coluna<T>[]; linhas: T[]; chave: (r: T, i: number) => string; onLinha?: (r: T) => void; linhaAtiva?: (r: T) => boolean;
   altura?: number; exportar?: string; vazio?: string; ordemInicial?: { id: string; dir: "asc" | "desc" };
   /** No celular a tabela vira lista de cartões: título, destaque (à direita) e os campos (ids de coluna) mostrados abaixo. */
-  cartao?: { titulo: (r: T) => ReactNode; destaque?: (r: T) => ReactNode; campos: string[] };
+  cartao?: { titulo: (r: T) => ReactNode; destaque?: (r: T) => ReactNode; campos: string[]; /** se informado, substitui a grade de campos */ corpo?: (r: T) => ReactNode };
 }) {
   const celular = useIsMobile();
   const [ord, setOrd] = useState<{ id: string; dir: "asc" | "desc" } | null>(ordemInicial ?? null);
@@ -141,10 +141,10 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, linhaAtiva, altura 
             <div key={chave(r, i)} onClick={onLinha ? () => onLinha(r) : undefined}
               className={cn("rounded-xl border bg-card p-3 shadow-sm", onLinha && "cursor-pointer active:bg-primary/10", linhaAtiva?.(r) && "border-secondary bg-primary/10")}>
               <div className="flex items-start justify-between gap-2"><div className="min-w-0 text-sm font-semibold text-secondary">{cartao.titulo(r)}</div>{cartao.destaque && <div className="shrink-0">{cartao.destaque(r)}</div>}</div>
-              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
+              {cartao.corpo ? <div className="mt-2">{cartao.corpo(r)}</div> : <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
                 {cartao.campos.map((id) => { const c = colunas.find((x) => x.id === id); if (!c) return null;
                   return <div key={id} className="min-w-0"><dt className="text-[11px] text-muted-foreground">{c.titulo}</dt><dd className="truncate text-sm">{c.celula ? c.celula(r) : (c.valor?.(r) ?? "—")}</dd></div>; })}
-              </dl>
+              </dl>}
             </div>
           ))}
           {ordenadas.length === 0 && <div className="rounded-xl border bg-card px-3 py-8 text-center text-sm text-muted-foreground">{vazio}</div>}

@@ -11,6 +11,7 @@ import { RelatorioMaquinas } from "@/components/relatorios/relatorio-maquinas";
 import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 type Aba = "analise" | "utilizacao" | "relatorio";
 export const Route = createFileRoute("/_app/analisar-maquina")({
@@ -61,8 +62,39 @@ function ResumoUtilizacao({ r, escopo, periodo }: { r: { t: number; tr: number; 
   );
 }
 
+/** Versão compacta (para o cartão de cada máquina/dia): barra de utilização com %, horas e combustível por estado. */
+function BarraEstados({ d }: { d: UtilizacaoDia }) {
+  const linhas = [
+    { nome: "Trabalhando", cor: C.trabalho, seg: d.trabalhandoS, l: d.combTrabalhandoL ?? 0 },
+    { nome: "Transporte", cor: C.transporte, seg: d.transporteS, l: d.combTransporteL ?? 0 },
+    { nome: "Ocioso", cor: C.ocioso, seg: d.ociosoS, l: d.combOciosoL ?? 0 },
+  ];
+  const tot = linhas.reduce((a, x) => a + x.seg, 0), totL = linhas.reduce((a, x) => a + x.l, 0);
+  if (tot <= 0) return <p className="text-sm text-muted-foreground">Sem dados de utilização.</p>;
+  return (
+    <div>
+      <div className="flex h-8 w-full gap-0.5 overflow-hidden rounded-md" role="img" aria-label={linhas.map((x) => `${x.nome} ${Math.round((100 * x.seg) / tot)}%`).join(", ")}>
+        {linhas.filter((x) => x.seg > 0).map((x) => { const p = (100 * x.seg) / tot;
+          return <div key={x.nome} style={{ width: `${p}%`, background: x.cor }} className="flex items-center justify-center text-xs font-semibold text-white">{p >= 9 ? `${Math.round(p)}%` : ""}</div>; })}
+      </div>
+      <div className="mt-2 text-sm">
+        {linhas.map((x) => (
+          <div key={x.nome} className="flex items-center gap-2 py-0.5">
+            <i className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: x.cor }} />
+            <span className="flex-1">{x.nome}</span>
+            <span className="tabular-nums">{hm(x.seg)}</span><span className="w-16 text-right tabular-nums text-muted-foreground">{fmt(x.l, 1)} L</span>
+          </div>
+        ))}
+        <div className="mt-1 flex items-center gap-2 border-t pt-1 font-semibold"><span className="flex-1">Total</span><span className="tabular-nums">{hm(tot)}</span><span className="w-16 text-right tabular-nums">{fmt(totL, 1)} L</span></div>
+        <div className="mt-1 flex gap-4 text-xs text-muted-foreground"><span>Motor ligado {hm(d.motorS)}</span>{d.velTrabalhandoKmh != null && <span>{fmt(d.velTrabalhandoKmh)} km/h trab.</span>}</div>
+      </div>
+    </div>
+  );
+}
+
 function AnalisarMaquina() {
   const f = useFiltros();
+  const celular = useIsMobile();
   const { aba = "analise" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [tipo, setTipo] = useState("");
@@ -189,7 +221,7 @@ function AnalisarMaquina() {
         <div className="space-y-4">
           {u.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {u.error && <p className="text-sm text-destructive">Erro: {(u.error as Error).message}</p>}
-          <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} />
+          {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} />}
           <Painel titulo="Horas de operação (motor ligado)">
             {h.error ? <p className="text-sm text-muted-foreground">Linha do tempo indisponível: {(h.error as Error).message}. Rode o SQL <b>horas_operacao_v1</b> no Supabase.</p>
               : h.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p>
@@ -211,7 +243,7 @@ function AnalisarMaquina() {
           )}
           {filtros(tiposU, maquinasU)}
           <Tabela colunas={colUtil} linhas={listaU} chave={(d) => `${d.dia}|${d.principalId}`} exportar="utilizacao-maquinas" altura={560} ordemInicial={{ id: "dia", dir: "desc" }}
-            cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["trab", "transp", "ocioso", "motor", "ltr", "vel"] }} vazio="Sem dados de utilização neste período. A coleta começou em 15/12 e preenche os últimos 3 dias a cada rodada." />
+            cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["trab", "transp", "ocioso", "motor", "ltr", "vel"], corpo: (d) => <BarraEstados d={d} /> }} vazio="Sem dados de utilização neste período. A coleta começou em 15/12 e preenche os últimos 3 dias a cada rodada." />
           <p className="text-xs text-muted-foreground">
             Dia de Cuiabá (UTC−4). “Trabalhando” bate com o Operations Center. A divisão entre Transporte e Ocioso segue a API da John Deere, que não reclassifica o transporte lento como o Operations Center faz; a soma dos dois confere. * dia em fechamento: a John Deere ainda pode enviar dados atrasados.
           </p>
