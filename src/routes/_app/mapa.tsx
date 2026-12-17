@@ -89,7 +89,7 @@ function Mapa() {
       const k = chaveT(g.fazenda, g.talhao);
       const a = daCamada(k);
       const cor = a ? COR[a.situacao] ?? SEM_PLANO : SEM_PLANO;
-      const poly = lf.polygon(g.aneis.map((r) => r.map(([x, y]) => [y!, x!] as L.LatLngTuple)), {
+      const poly = lf.polygon(g.aneis.map((r) => [r.map(([x, y]) => [y!, x!] as L.LatLngTuple)]), {
         color: selKey === k ? "#ffffff" : "#222222", weight: selKey === k ? 3 : 1, fillColor: cor, fillOpacity: a ? 0.6 : 0.2,
       });
       poly.bindTooltip(`${g.talhao}${a ? ` · ${fmt(a.pct, 0)}%` : ""}`, { sticky: true });

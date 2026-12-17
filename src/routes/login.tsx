@@ -30,7 +30,7 @@ function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (status === "signedIn") void navigate({ to: "/planejamento" });
+    if (status === "signedIn") void navigate({ to: "/visao-geral" });
   }, [status, navigate]);
 
   async function onSubmit(e: FormEvent) {

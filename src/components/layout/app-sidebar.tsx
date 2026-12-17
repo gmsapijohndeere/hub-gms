@@ -23,7 +23,7 @@ const grupos = [
 ] as const;
 
 export function AppSidebar() {
-  const { state } = useSidebar();
+  const { state, setOpenMobile } = useSidebar();
   const path = useRouterState({ select: (r) => r.location.pathname });
   return (
     <Sidebar collapsible="icon">
@@ -44,7 +44,7 @@ export function AppSidebar() {
                   <SidebarMenuItem key={item.url}>
                     <SidebarMenuButton asChild isActive={path.startsWith(item.url)} tooltip={item.title}
                       className="data-[active=true]:bg-primary data-[active=true]:font-semibold data-[active=true]:text-foreground">
-                      <Link to={item.url}>
+                      <Link to={item.url} onClick={() => setOpenMobile(false)}>
                         <item.icon className="size-4" />
                         <span>{item.title}</span>
                       </Link>
