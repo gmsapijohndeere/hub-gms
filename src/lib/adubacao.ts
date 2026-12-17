@@ -117,7 +117,7 @@ const kpis = (t: Total, rotuloMeta: string) =>
   `<div class="kpis">${[[rotuloMeta, `${fmt(t.meta)} ha`, "#A0C64B"], ["Área aplicada", `${fmt(t.aplicada)} ha`, "#A0C64B"], ["Área faltante", `${fmt(t.faltante)} ha`, "#E1B75A"], ["% concluído", t.pct != null ? `${fmt(t.pct)} %` : "—", "#9a968a"]]
     .map(([k, v, c]) => `<div class="kpi" style="border-top-color:${c}"><small>${esc(k!)}</small><b>${esc(v!)}</b></div>`).join("")}</div>`;
 
-const topo = (titulo: string) => `<div class="top"><img src="/gms-logo.png" alt="GMS"><span>${esc(titulo)}</span></div>`;
+const topo = (titulo: string) => `<div class="top"><img src="/gms-logo-branca.png" alt="GMS"><span>${esc(titulo)}</span></div>`;
 
 function donut(pct: number): string {
   const r = 70, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, pct)) / 100;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listGeoTalhoes } from "@/lib/adubacao";
-import { CORES_PADRAO, CSS_PLANTIO, CULTURAS_PLANTIO, corVariedade, getCoresStatus, listDiasPlantio, listTalhoesPlantio, montarRelatorioPlantio, type CoresStatus } from "@/lib/plantio";
+import { CORES_PADRAO, CSS_PLANTIO, CULTURAS_PLANTIO, corVariedade, getCoresStatus, listDiasPlantio, listTalhoesPlantio, montarRelatorioPlantio, posicionarEm, type CoresStatus } from "@/lib/plantio";
 import { salvarVariedadeCor } from "@/lib/cadastros";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { CoresMapa } from "@/components/cadastros/cores-mapa";
@@ -16,6 +16,7 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
   const [pagina, setPagina] = useState("");
   const [painel, setPainel] = useState<"" | "cores" | "variedades">("");
   const [previa, setPrevia] = useState<CoresStatus | null>(null);
+  const [posicao, setPosicao] = useState(""); // vazio = hoje (todos os dados)
 
   const tal = useQuery({ queryKey: ["plantio-talhoes", safra, cultura], queryFn: () => listTalhoesPlantio(safra, cultura) });
   const dias = useQuery({ queryKey: ["plantio-dias", safra, cultura], queryFn: () => listDiasPlantio(safra, cultura) });
@@ -23,7 +24,11 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
   const coresQ = useQuery({ queryKey: ["cores-status"], queryFn: getCoresStatus, staleTime: 60_000 });
   const cores = previa ?? coresQ.data ?? CORES_PADRAO;
 
-  const paginas = useMemo(() => (tal.data && dias.data && geo.data ? montarRelatorioPlantio({ cultura, safra, talhoes: tal.data, dias: dias.data, geo: geo.data, cores }) : []), [tal.data, dias.data, geo.data, cultura, safra, cores]);
+  const paginas = useMemo(() => {
+    if (!tal.data || !dias.data || !geo.data) return [];
+    const base = posicao ? posicionarEm(tal.data, dias.data, posicao) : { talhoes: tal.data, dias: dias.data };
+    return montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, posicao: posicao || undefined });
+  }, [tal.data, dias.data, geo.data, cultura, safra, cores, posicao]);
   const visiveis = paginas.filter((p) => !pagina || p.id === pagina);
   const html = visiveis.map((p) => p.html).join("");
   const nomeCultura = CULTURAS_PLANTIO[cultura] ?? cultura;
@@ -52,6 +57,10 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
             <option value="">Todas</option>
             {paginas.map((p) => <option key={p.id} value={p.id}>{p.titulo}</option>)}
           </select>
+        </label>
+        <label>Posição em{" "}
+          <input type="date" value={posicao} onChange={(e) => setPosicao(e.target.value)} className="ml-1 rounded border px-2 py-1" />
+          {posicao && <button onClick={() => setPosicao("")} className="ml-1 text-xs underline">hoje</button>}
         </label>
         <button onClick={() => setPainel(painel === "cores" ? "" : "cores")} className="rounded border px-3 py-1" style={painel === "cores" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores por situação</button>
         <button onClick={() => setPainel(painel === "variedades" ? "" : "variedades")} className="rounded border px-3 py-1" style={painel === "variedades" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores das variedades</button>
