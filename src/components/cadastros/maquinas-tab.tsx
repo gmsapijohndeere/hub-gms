@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { definirMaquinaFazenda, listMaquinas } from "@/lib/maquina";
 import { listFazendas } from "@/lib/api";
+import { QK_CLASSES, definirClasseMaquina, useClassesMaquina } from "@/lib/maquina-classe";
 
 export function MaquinasTab() {
   const qc = useQueryClient();
@@ -20,14 +21,19 @@ export function MaquinasTab() {
     },
   });
 
-  const lista = maq.data ?? [];
-  const tipos = useMemo(() => [...new Set(lista.map((m) => m.tipo))].sort(), [lista]);
+  const { classes, manual, faltaSql, tipoDe, tipoAutoDe } = useClassesMaquina();
+  const salvarTipo = useMutation({
+    mutationFn: (v: { serial: string; classe: string }) => definirClasseMaquina(v.serial, v.classe),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: QK_CLASSES }),
+  });
+  const lista = useMemo(() => (maq.data ?? []).map((m) => ({ ...m, tipoPt: tipoDe({ serial: m.serial, nome: m.nome, modelo: m.modelo }) })), [maq.data, tipoDe]);
+  const tipos = useMemo(() => classes.filter((c) => lista.some((m) => m.tipoPt === c.nome)).map((c) => c.nome), [lista, classes]);
   const filtrada = lista
     .filter((m) => arquivadas || !m.arquivada)
-    .filter((m) => !tipo || m.tipo === tipo)
+    .filter((m) => !tipo || m.tipoPt === tipo)
     .filter((m) => !semFazenda || !m.fazenda)
     .filter((m) => !busca || (m.nome + m.serial + m.modelo).toLowerCase().includes(busca.toLowerCase()))
-    .sort((a, b) => a.tipo.localeCompare(b.tipo) || a.nome.localeCompare(b.nome));
+    .sort((a, b) => a.tipoPt.localeCompare(b.tipoPt, "pt-BR") || a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
   const pendentes = lista.filter((m) => !m.arquivada && !m.fazenda).length;
 
   return (
@@ -47,7 +53,7 @@ export function MaquinasTab() {
       </div>
       {maq.isLoading && <p>Carregando…</p>}
       {maq.error && <p className="text-red-600">Erro: {(maq.error as Error).message}</p>}
-      {salvar.error && <p className="text-red-600">Erro ao salvar: {(salvar.error as Error).message}</p>}
+      {(salvar.error ?? salvarTipo.error) && <p className="text-red-600">Erro ao salvar: {((salvar.error ?? salvarTipo.error) as Error).message}</p>}
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-sm">
           <thead style={{ background: "#3E5923", color: "#F1F0E7" }}>
@@ -57,7 +63,18 @@ export function MaquinasTab() {
             {filtrada.map((m) => (
               <tr key={m.serial} className="border-t">
                 <td className="px-2 py-1">{m.nome}{m.arquivada ? " (arquivada)" : ""}</td>
-                <td className="px-2 py-1">{m.tipo}</td>
+                <td className="px-2 py-1">
+                  <select
+                    value={manual[m.serial] ?? ""}
+                    disabled={faltaSql || salvarTipo.isPending}
+                    onChange={(e) => salvarTipo.mutate({ serial: m.serial, classe: e.target.value })}
+                    className="max-w-[13rem] rounded border px-2 py-1"
+                    title={manual[m.serial] ? "Tipo definido manualmente" : "Tipo automático, pelas regras de Tipos de máquina"}
+                  >
+                    <option value="">{tipoAutoDe({ serial: m.serial, nome: m.nome, modelo: m.modelo })} · automático</option>
+                    {classes.map((c) => <option key={c.codigo} value={c.codigo}>{c.nome}</option>)}
+                  </select>
+                </td>
                 <td className="px-2 py-1">{m.modelo}</td>
                 <td className="px-2 py-1 text-xs">{m.serial}</td>
                 <td className="px-2 py-1">

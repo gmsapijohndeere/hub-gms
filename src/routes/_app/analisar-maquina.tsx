@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useClassesMaquina } from "@/lib/maquina-classe";
 
 type Aba = "analise" | "utilizacao" | "relatorio";
 export const Route = createFileRoute("/_app/analisar-maquina")({
@@ -186,14 +187,16 @@ function AnalisarMaquina() {
   const q = useQuery({ queryKey: ["maquina-dia", f.ini, f.fim], queryFn: () => listMaquinaDia(f.ini, f.fim), enabled: aba === "analise" || aba === "utilizacao" });
   const u = useQuery({ queryKey: ["utilizacao", f.ini, f.fim], queryFn: () => listUtilizacao(f.ini, f.fim), enabled: aba === "utilizacao", retry: false });
 
-  const dados = useMemo(() => (q.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [q.data, f.fazenda]);
-  const tipos = useMemo(() => [...new Set(dados.map((d) => d.tipo))].sort(), [dados]);
+  const { classes, tipoDe } = useClassesMaquina();
+  const ordemTipos = (xs: string[]) => { const o = new Map(classes.map((c, i) => [c.nome, i])); return [...new Set(xs.filter(Boolean))].sort((a, b) => (o.get(a) ?? 99) - (o.get(b) ?? 99)); };
+  const dados = useMemo(() => (q.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda).map((d) => ({ ...d, tipo: d.maquina ? tipoDe({ serial: d.serial, nome: d.maquina }) : "" })), [q.data, f.fazenda, tipoDe]);
+  const tipos = useMemo(() => ordemTipos(dados.map((d) => d.tipo)), [dados, classes]); // eslint-disable-line react-hooks/exhaustive-deps
   const maquinas = useMemo(() => [...new Set(dados.map((d) => d.maquina).filter(Boolean))].sort(), [dados]);
   const lista = useMemo(() => dados.filter((d) => (!tipo || d.tipo === tipo) && (!maquina || d.maquina === maquina)), [dados, tipo, maquina]);
 
 
-  const dU = useMemo(() => (u.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [u.data, f.fazenda]);
-  const tiposU = useMemo(() => [...new Set(dU.map((d) => d.tipo).filter(Boolean))].sort(), [dU]);
+  const dU = useMemo(() => (u.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda).map((d) => ({ ...d, tipo: tipoDe({ serial: d.serial, nome: d.maquina, modelo: d.modelo }) })), [u.data, f.fazenda, tipoDe]);
+  const tiposU = useMemo(() => ordemTipos(dU.map((d) => d.tipo)), [dU, classes]); // eslint-disable-line react-hooks/exhaustive-deps
   const maquinasU = useMemo(() => [...new Set(dU.map((d) => d.maquina).filter(Boolean))].sort(), [dU]);
   const listaU = useMemo(() => dU.filter((d) => (!tipo || d.tipo === tipo) && (!maquina || d.maquina === maquina)), [dU, tipo, maquina]);
 
@@ -237,7 +240,7 @@ function AnalisarMaquina() {
 
   const aplicarEscopo = (e: string) => {
     const ant = { fazenda: f.fazenda, tipo, maquina };
-    f.set({ fazenda: e.startsWith("f:") ? e.slice(2) : "" }); setTipo(""); setMaquina(e.startsWith("m:") ? e.slice(2) : "");
+    f.set({ fazenda: e.startsWith("f:") ? e.slice(2) : "" }); setTipo(e.startsWith("t:") ? e.slice(2) : ""); setMaquina(e.startsWith("m:") ? e.slice(2) : "");
     return () => { f.set({ fazenda: ant.fazenda }); setTipo(ant.tipo); setMaquina(ant.maquina); };
   };
   const nomeFaz = FAZENDAS.find((x) => x.codigo === f.fazenda)?.nome;
@@ -285,7 +288,7 @@ function AnalisarMaquina() {
     <div ref={areaRef}>
       <PageHeader grupo="Analisar" title="Máquinas" description={`Dados John Deere · ${f.rotuloPeriodo}`}>
         <ExportarPdf titulo="Analisar Máquinas" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual} gerar={aba === "utilizacao" ? gerarPdfUtilizacao : undefined}
-          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
+          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...ordemTipos(aba === "utilizacao" ? tiposU : tipos).map((x) => ({ value: `t:${x}`, label: `Tipo ${x}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
       </PageHeader>
       <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "analise" ? {} : { aba: v }, replace: true })}
         abas={[{ id: "analise", titulo: "Horas, área e combustível" }, { id: "utilizacao", titulo: "Utilização" }, { id: "relatorio", titulo: "Relatório semanal" }]} />
