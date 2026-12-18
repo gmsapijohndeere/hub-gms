@@ -28,9 +28,30 @@ const C = { trabalho: "#4FB233", transporte: "#7A7A7A", ocioso: "#EE8A2E" };
 const hm = (seg: number) => { const m = Math.round(seg / 60), h = Math.floor(m / 60); return h > 0 ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
 
 /** Resumo da utilização no padrão do Operations Center: barra empilhada com % + tabela de horas e combustível por estado. */
-function ResumoUtilizacao({ r, escopo, periodo, md, maq, dias }: { r: { t: number; tr: number; o: number; lt: number; ltr: number; lo: number; l: number; ate: string; prov: boolean }; escopo: string; periodo: string; /** máquina·dia com dados */ md: number; maq: number; dias: number }) {
+type Ops = { ha: number; h: number; l: number };
+
+/** Quatro números de operação (área, horas, combustível em operação, L/ha), do mesmo jeito no resumo e no cartão de cada máquina. */
+function FaixaOperacao({ o, compacto = false }: { o: Ops | undefined; compacto?: boolean }) {
+  if (!o || (o.ha <= 0 && o.h <= 0)) return null;
+  const itens = [
+    { t: "Área", v: `${fmt(o.ha, 0)} ha` }, { t: compacto ? "Horas oper." : "Horas em operação", v: `${fmt(o.h)} h` },
+    { t: compacto ? "Litros" : "Combustível em operação", v: `${fmt(o.l, 0)} L` }, { t: "L/ha", v: o.ha > 0 ? fmt(o.l / o.ha) : "—" },
+  ];
+  return (
+    <div className={`mb-3 grid gap-2 ${compacto ? "grid-cols-4" : "grid-cols-2 sm:grid-cols-4"}`}>
+      {itens.map((x) => (
+        <div key={x.t} className={`min-w-0 rounded-lg bg-muted/50 ${compacto ? "px-2 py-1.5" : "px-3 py-2"}`}>
+          <div className="truncate text-[10px] leading-tight text-muted-foreground sm:text-[11px]">{x.t}</div>
+          <div className={`${compacto ? "text-sm sm:text-base" : "text-xl"} truncate font-bold tabular-nums text-secondary`}>{x.v}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ResumoUtilizacao({ r, escopo, periodo, md, maq, dias, ops }: { r: { t: number; tr: number; o: number; lt: number; ltr: number; lo: number; l: number; ate: string; prov: boolean }; escopo: string; periodo: string; /** máquina·dia com dados */ md: number; maq: number; dias: number; ops: Ops | undefined }) {
   const tot = r.t + r.tr + r.o;
-  const grade = md > 1 ? "grid-cols-[1fr_auto_auto_auto]" : "grid-cols-[1fr_auto_auto]";
+  const grade = md > 1 ? "grid-cols-[1fr_auto_auto] sm:grid-cols-[1fr_auto_auto_auto]" : "grid-cols-[1fr_auto_auto]";
   const linhas = [
     { nome: "Trabalhando", cor: C.trabalho, seg: r.t, l: r.lt },
     { nome: "Transporte", cor: C.transporte, seg: r.tr, l: r.ltr },
@@ -41,6 +62,7 @@ function ResumoUtilizacao({ r, escopo, periodo, md, maq, dias }: { r: { t: numbe
   return (
     <Painel titulo={`Utilização${escopo ? ` · ${escopo}` : ""}`}>
       <p className="mb-3 text-xs text-muted-foreground">{periodo}{md > 0 ? ` · ${maq} ${maq === 1 ? "máquina" : "máquinas"} · ${dias} ${dias === 1 ? "dia" : "dias"} com dados` : ""}</p>
+      <FaixaOperacao o={ops} />
       {tot > 0 ? (
         <div className="flex h-9 w-full gap-0.5 overflow-hidden rounded-md" role="img" aria-label={linhas.map((x) => `${x.nome} ${Math.round((100 * x.seg) / tot)}%`).join(", ")}>
           {linhas.filter((x) => x.seg > 0).map((x) => {
@@ -50,14 +72,14 @@ function ResumoUtilizacao({ r, escopo, periodo, md, maq, dias }: { r: { t: numbe
         </div>
       ) : <p className="text-sm text-muted-foreground">Sem dados de utilização neste período.</p>}
       <div className="mt-4 overflow-hidden rounded-md border text-sm">
-        <div className={`grid ${grade} gap-x-6 border-b bg-muted/40 px-3 py-2 font-semibold`}><span>Estado de trabalho</span><span className="text-right">Horário</span>{md > 1 && <span className="w-28 text-right" title="Média por máquina em cada dia com dados">Média/máq. · dia</span>}<span className="w-20 text-right">Combustível</span></div>
+        <div className={`grid ${grade} gap-x-3 border-b bg-muted/40 px-3 py-2 font-semibold sm:gap-x-6`}><span>Estado</span><span className="text-right">Horário</span>{md > 1 && <span className="hidden w-28 text-right sm:block" title="Média por máquina em cada dia com dados">Média/máq. · dia</span>}<span className="text-right sm:w-20">Combustível</span></div>
         {linhas.map((x) => (
-          <div key={x.nome} className={`grid ${grade} items-center gap-x-6 border-b px-3 py-2`}>
+          <div key={x.nome} className={`grid ${grade} items-center gap-x-3 border-b px-3 py-2 sm:gap-x-6`}>
             <span className="flex items-center gap-2"><i className="inline-block size-3 rounded-full" style={{ background: x.cor }} />{x.nome}</span>
-            <span className="text-right tabular-nums">{hm(x.seg)}</span>{md > 1 && <span className="w-28 text-right tabular-nums text-muted-foreground">{hm(x.seg / md)}</span>}<span className="w-20 text-right tabular-nums">{fmt(x.l, 1)} L</span>
+            <span className="whitespace-nowrap text-right tabular-nums">{hm(x.seg)}</span>{md > 1 && <span className="hidden w-28 text-right tabular-nums text-muted-foreground sm:block">{hm(x.seg / md)}</span>}<span className="whitespace-nowrap text-right tabular-nums sm:w-20">{fmt(x.l, 1)} L</span>
           </div>
         ))}
-        <div className={`grid ${grade} gap-x-6 px-3 py-2 font-semibold`}><span>Total</span><span className="text-right tabular-nums">{hm(tot)}</span>{md > 1 && <span className="w-28 text-right tabular-nums">{hm(tot / md)}</span>}<span className="w-20 text-right tabular-nums">{fmt(r.l, 1)} L</span></div>
+        <div className={`grid ${grade} gap-x-3 px-3 py-2 font-semibold sm:gap-x-6`}><span>Total</span><span className="whitespace-nowrap text-right tabular-nums">{hm(tot)}</span>{md > 1 && <span className="hidden w-28 text-right tabular-nums sm:block">{hm(tot / md)}</span>}<span className="whitespace-nowrap text-right tabular-nums sm:w-20">{fmt(r.l, 1)} L</span></div>
       </div>
       {r.prov && ateTxt && <p className="mt-2 text-xs text-[#B35F14]">Dados da John Deere recebidos até {ateTxt}. A API pode atrasar algumas horas em relação ao aplicativo da John Deere; o Hub completa sozinho quando os dados chegam.</p>}
     </Painel>
@@ -91,10 +113,10 @@ function BarraEstados({ d, dias = 1, children }: { d: UtilizacaoDia; /** dias so
           <div key={x.nome} className="flex items-center gap-2 py-0.5">
             <i className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: x.cor }} />
             <span className="flex-1">{x.nome}</span>
-            <span className="tabular-nums">{hm(x.seg)}</span>{dias > 1 && <span className="w-24 text-right tabular-nums text-muted-foreground" title="Média por dia com dados">{hm(x.seg / dias)}/dia</span>}<span className="w-16 text-right tabular-nums text-muted-foreground">{fmt(x.l, 1)} L</span>
+            <span className="whitespace-nowrap tabular-nums">{hm(x.seg)}</span>{dias > 1 && <span className="hidden w-24 text-right tabular-nums text-muted-foreground sm:block" title="Média por dia com dados">{hm(x.seg / dias)}/dia</span>}<span className="w-16 whitespace-nowrap text-right tabular-nums text-muted-foreground">{fmt(x.l, 1)} L</span>
           </div>
         ))}
-        <div className="mt-1 flex items-center gap-2 border-t pt-1 font-semibold"><span className="flex-1">Total</span><span className="tabular-nums">{hm(tot)}</span>{dias > 1 && <span className="w-24 text-right tabular-nums">{hm(tot / dias)}/dia</span>}<span className="w-16 text-right tabular-nums">{fmt(totL, 1)} L</span></div>
+        <div className="mt-1 flex items-center gap-2 border-t pt-1 font-semibold"><span className="flex-1">Total</span><span className="whitespace-nowrap tabular-nums">{hm(tot)}</span>{dias > 1 && <span className="hidden w-24 text-right tabular-nums sm:block">{hm(tot / dias)}/dia</span>}<span className="w-16 whitespace-nowrap text-right tabular-nums">{fmt(totL, 1)} L</span></div>
         <div className="mt-1 flex gap-4 text-xs text-muted-foreground"><span>Motor ligado {hm(d.motorS)}</span>{d.velTrabalhandoKmh != null && <span>{fmt(d.velTrabalhandoKmh)} km/h trab.</span>}</div>
       </div>
       {children && <div className="mt-3 border-t pt-2"><p className="mb-1 text-xs font-semibold">Horas de operação</p>{children}</div>}
@@ -102,10 +124,10 @@ function BarraEstados({ d, dias = 1, children }: { d: UtilizacaoDia; /** dias so
   );
 }
 
-type GrupoMaq = { principalId: string; maquina: string; modelo: string; tipo: string; fazenda: string; dias: UtilizacaoDia[] };
+type GrupoMaq = { principalId: string; serial: string; maquina: string; modelo: string; tipo: string; fazenda: string; dias: UtilizacaoDia[] };
 
 /** Cartão de uma máquina: utilização do período (barra, horas e média por dia) e, logo abaixo, a linha do tempo de horas de operação do dia escolhido. */
-function CartaoMaquina({ g }: { g: GrupoMaq }) {
+function CartaoMaquina({ g, ops }: { g: GrupoMaq; ops: Ops | undefined }) {
   const diasOrd = useMemo(() => g.dias.map((d) => d.dia).sort(), [g.dias]);
   const ultimo = diasOrd[diasOrd.length - 1] ?? "";
   const [dia, setDia] = useState(ultimo);
@@ -128,11 +150,12 @@ function CartaoMaquina({ g }: { g: GrupoMaq }) {
   }, [g.dias]);
   return (
     <div className="rounded-xl border bg-card p-4 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-2">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <b className="text-base">{g.maquina}</b>
         <span className="text-xs text-muted-foreground">{[g.modelo, g.tipo, g.fazenda].filter(Boolean).join(" · ")}</span>
         <span className="ml-auto text-xs text-muted-foreground">{g.dias.length === 1 ? dm(g.dias[0]!.dia) : `${g.dias.length} dias com dados`}</span>
       </div>
+      <FaixaOperacao o={ops} compacto />
       <BarraEstados d={soma} dias={g.dias.length} />
       <div className="mt-3 border-t pt-2">
         <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -160,7 +183,7 @@ function AnalisarMaquina() {
   const [maquina, setMaquina] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
 
-  const q = useQuery({ queryKey: ["maquina-dia", f.ini, f.fim], queryFn: () => listMaquinaDia(f.ini, f.fim), enabled: aba === "analise" });
+  const q = useQuery({ queryKey: ["maquina-dia", f.ini, f.fim], queryFn: () => listMaquinaDia(f.ini, f.fim), enabled: aba === "analise" || aba === "utilizacao" });
   const u = useQuery({ queryKey: ["utilizacao", f.ini, f.fim], queryFn: () => listUtilizacao(f.ini, f.fim), enabled: aba === "utilizacao", retry: false });
 
   const dados = useMemo(() => (q.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [q.data, f.fazenda]);
@@ -194,9 +217,21 @@ function AnalisarMaquina() {
 
   const grupos = useMemo(() => {
     const m = new Map<string, GrupoMaq>();
-    for (const d of listaU) { const g = m.get(d.principalId) ?? { principalId: d.principalId, maquina: d.maquina, modelo: d.modelo, tipo: d.tipo, fazenda: d.fazenda, dias: [] }; g.dias.push(d); m.set(d.principalId, g); }
+    for (const d of listaU) { const g = m.get(d.principalId) ?? { principalId: d.principalId, serial: d.serial, maquina: d.maquina, modelo: d.modelo, tipo: d.tipo, fazenda: d.fazenda, dias: [] }; g.dias.push(d); m.set(d.principalId, g); }
     return [...m.values()].sort((a, b) => a.maquina.localeCompare(b.maquina, "pt-BR", { numeric: true }));
   }, [listaU]);
+  /** área, horas e combustível em operação por máquina (mesmo período), para juntar ao cartão de utilização */
+  const opsPorSerial = useMemo(() => {
+    const m = new Map<string, Ops>();
+    for (const d of dados) { if (!d.serial) continue; const o = m.get(d.serial) ?? { ha: 0, h: 0, l: 0 }; o.ha += d.haDentro; o.h += d.horasDentro; o.l += d.litrosDentro; m.set(d.serial, o); }
+    return m;
+  }, [dados]);
+  const opsResumo = useMemo((): Ops | undefined => {
+    const seriais = new Set(listaU.map((d) => d.serial));
+    const o: Ops = { ha: 0, h: 0, l: 0 }; let achou = false;
+    for (const [sr, v] of opsPorSerial) if (seriais.has(sr)) { o.ha += v.ha; o.h += v.h; o.l += v.l; achou = true; }
+    return achou ? o : undefined;
+  }, [opsPorSerial, listaU]);
   const nDias = useMemo(() => new Set(listaU.map((d) => d.dia)).size, [listaU]);
   const [verTodas, setVerTodas] = useState(false);
 
@@ -253,7 +288,7 @@ function AnalisarMaquina() {
           opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
       </PageHeader>
       <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "analise" ? {} : { aba: v }, replace: true })}
-        abas={[{ id: "analise", titulo: "Horas, área e combustível" }, { id: "utilizacao", titulo: "Utilização por estado" }, { id: "relatorio", titulo: "Relatório semanal" }]} />
+        abas={[{ id: "analise", titulo: "Horas, área e combustível" }, { id: "utilizacao", titulo: "Utilização" }, { id: "relatorio", titulo: "Relatório semanal" }]} />
 
       {aba === "analise" && (
         <div className="space-y-4">
@@ -275,11 +310,11 @@ function AnalisarMaquina() {
         <div className="space-y-4">
           {u.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {u.error && <p className="text-sm text-destructive">Erro: {(u.error as Error).message}</p>}
-          {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} md={listaU.length} maq={resU.n.size} dias={nDias} />}
+          {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} md={listaU.length} maq={resU.n.size} dias={nDias} ops={opsResumo} />}
           {filtros(tiposU, maquinasU)}
           {grupos.length > 0 && (
             <div className="grid gap-3 lg:grid-cols-2">
-              {(verTodas ? grupos : grupos.slice(0, 24)).map((g) => <CartaoMaquina key={g.principalId} g={g} />)}
+              {(verTodas ? grupos : grupos.slice(0, 24)).map((g) => <CartaoMaquina key={g.principalId} g={g} ops={opsPorSerial.get(g.serial)} />)}
             </div>
           )}
           {!verTodas && grupos.length > 24 && <button className="rounded-md border bg-card px-3 py-2 text-sm hover:bg-muted" onClick={() => setVerTodas(true)}>Mostrar as {grupos.length - 24} máquinas restantes</button>}

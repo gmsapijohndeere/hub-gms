@@ -1,4 +1,5 @@
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
+import { PreviaPaginas } from "@/components/previa-paginas";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listGeoTalhoes } from "@/lib/adubacao";
@@ -104,10 +105,7 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
       )}
       {erro && !faltaSql && <p className="text-sm text-red-600">Erro: {erro.message}</p>}
       {html && (
-        <div className="overflow-auto rounded-lg border p-3" style={{ background: "#E7E5DA" }}>
-          <style>{CSS.replace(/@page[^}]*}/, "")}</style>
-          <div className="adb" dangerouslySetInnerHTML={{ __html: html }} />
-        </div>
+        <PreviaPaginas css={CSS} html={html} />
       )}
     </div>
   );

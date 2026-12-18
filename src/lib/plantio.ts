@@ -759,6 +759,4 @@ export const CSS_PLANTIO = `${CSS_ADUBACAO}
 .adb .tln b { display:block; font-size:14px; color:#3E5923; } .adb .tln small { color:#6b6b60; font-size:8px; }
 .adb .tli { font-size:8px; line-height:1.45; color:#444; } .adb .tli b { font-size:10px; color:#222; } .adb .tli small { color:#888; } .adb .tlp { font-weight:700; font-size:12px; color:#3E5923; display:flex; gap:6px; align-items:center; }
 .adb .obs { margin-top:5px; font-size:7.5px; color:#6b6b60; font-style:italic; }
-@media screen and (max-width: 900px) { .adb .pgA { zoom:.36; margin-bottom:0; } }
-@media screen and (min-width: 901px) and (max-width: 1300px) { .adb .pgA { zoom:.8; } }
 `;

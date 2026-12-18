@@ -75,13 +75,13 @@ export function ExportarPdf({ titulo, areaRef, opcoes, aplicar, descricaoAtual, 
   }
 
   return (
-    <div className="no-print flex items-center gap-2 text-sm">
-      <select value={escopo} onChange={(e) => setEscopo(e.target.value)} className="rounded border px-2 py-1" aria-label="Escopo do PDF">
+    <div className="no-print flex w-full min-w-0 items-center gap-2 text-sm sm:w-auto">
+      <select value={escopo} onChange={(e) => setEscopo(e.target.value)} className="min-w-0 flex-1 rounded border px-2 py-1 sm:flex-none" aria-label="Escopo do PDF">
         <option value="atual">PDF: seleção atual</option>
         <option value="todos">PDF: completo</option>
         {opcoes.map((o) => <option key={o.value} value={o.value}>PDF: {o.label}</option>)}
       </select>
-      <button onClick={exportar} disabled={busy} className="rounded px-3 py-1" style={{ background: "#3E5923", color: "#F1F0E7" }}>
+      <button onClick={exportar} disabled={busy} className="shrink-0 whitespace-nowrap rounded px-3 py-1" style={{ background: "#3E5923", color: "#F1F0E7" }}>
         {busy ? "Gerando…" : "Exportar PDF"}
       </button>
     </div>

@@ -1,4 +1,5 @@
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
+import { PreviaPaginas } from "@/components/previa-paginas";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CSS_ADUBACAO, htmlAdubacao, listAdubacao, listGeoTalhoes, listProdutosJd, salvarDepara } from "@/lib/adubacao";
@@ -106,10 +107,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
         </div>
       )}
       {html && planejados > 0 && (
-        <div className="overflow-auto rounded-lg border p-3" style={{ background: "#E7E5DA" }}>
-          <style>{CSS_ADUBACAO.replace(/@page[^}]*}/, "")}</style>
-          <div className="adb" dangerouslySetInnerHTML={{ __html: html }} />
-        </div>
+        <PreviaPaginas css={CSS_ADUBACAO} html={html} />
       )}
 
       {planejados > 0 && (
