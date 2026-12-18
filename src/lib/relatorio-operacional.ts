@@ -64,9 +64,13 @@ const fecha = (a: Acc, diesel: number): Tot => {
   return { ha: a.ha, horas: a.h, ef: a.h > 0 ? a.ha / a.h : null, vel: a.hV > 0 ? a.velH / a.hV : null, lha, rs: lha != null ? lha * diesel : null };
 };
 
-/** Só entram linhas com máquina identificada (serial) e, na colheita, só colheitadeiras. */
+/** Velocidade e eficiência fisicamente impossíveis indicam leitura corrompida da exportação (ex.: GPS com valor absurdo); a linha é descartada. */
+const VEL_MAX_KMH = 40, EF_MAX_HA_H = 80;
+export const linhaPlausivel = (r: LinhaOp) => (r.vel == null || r.vel <= VEL_MAX_KMH) && (r.horas <= 0 || r.ha / r.horas <= EF_MAX_HA_H);
+
+/** Só entram linhas com máquina identificada (serial) e leitura plausível; na colheita, só colheitadeiras. */
 export function filtrarLinhas(rows: LinhaOp[], atividade: Atividade): LinhaOp[] {
-  return rows.filter((r) => r.serial !== "" && r.fazenda !== "" && r.ha > 0 && (atividade === "PLANTIO" || r.tipo === "COLHEDORA" || r.tipo === "COLHEDORA_ALGODAO"));
+  return rows.filter((r) => r.serial !== "" && r.fazenda !== "" && r.ha > 0 && linhaPlausivel(r) && (atividade === "PLANTIO" || r.tipo === "COLHEDORA" || r.tipo === "COLHEDORA_ALGODAO"));
 }
 
 function rotuloGrupo(atividade: Atividade, r: LinhaOp): { rotulo: string; linhas: number | null } {
