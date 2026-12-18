@@ -196,7 +196,15 @@ export function imprimirHtml(corpo: string, titulo: string, cssExtra = "") {
   const imgs = [...doc.images];
   const prontas = Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise<void>((ok) => { im.onload = im.onerror = () => ok(); }))));
   void Promise.race([prontas, new Promise((ok) => setTimeout(ok, 8000))]).then(() => Promise.all(imgs.map((im) => im.decode().catch(() => undefined)))).then(() => {
-    setTimeout(() => { win.focus(); win.print(); setTimeout(() => iframe.remove(), 3000); }, 300);
+    setTimeout(() => {
+      // o Chrome sugere o título da página principal como nome do PDF
+      const tituloAntes = document.title;
+      document.title = titulo;
+      const volta = () => { document.title = tituloAntes; };
+      win.addEventListener("afterprint", volta, { once: true });
+      win.focus(); win.print();
+      setTimeout(() => { volta(); iframe.remove(); }, 3000);
+    }, 300);
   });
 }
 
