@@ -1,5 +1,6 @@
 import { getSupabase } from "./supabase";
 import { COR_JD, FAZ, ORDEM, PADRAO, br, esc, f } from "./relatorio-semanal";
+import { LEGENDA, legendaHtml } from "./relatorio-legenda";
 import type { UtilizacaoDia } from "./utilizacao";
 import type { TalhaoPlantio } from "./plantio";
 
@@ -158,9 +159,9 @@ function cabecalho(p: ParamsRel, sub: string): string {
 <div class="st"><div class="stt">${esc(tituloRel(p))}</div><div class="sss">${esc(sub)}</div></div>
 <div class="sm"><span>${acum ? "Início da operação" : "Início do período"}</span><b>${br(acum ? p.inicioOperacao : p.ini)}</b></div><div class="sm"><span>${acum ? "Atualizado em" : "Fim do período"}</span><b>${br(p.fim)}</b></div><div class="sm"><span>Diesel</span><b>R$ ${f(p.diesel)}</b></div></header>`;
 }
-const pagina = (p: ParamsRel, sub: string, corpo: string) =>
+const pagina = (p: ParamsRel, sub: string, corpo: string, legenda = "") =>
   `<section class="sp"><svg class="deco" viewBox="0 0 400 400" aria-hidden="true"><circle cx="300" cy="100" r="190" fill="none" stroke="#E3E2D2" stroke-width="1.2"/><circle cx="330" cy="70" r="140" fill="none" stroke="#E7E6D8" stroke-width="1"/></svg>
-${cabecalho(p, sub)}${corpo}<div class="sf"><span></span><span>Mecanização Agrícola GMS</span></div></section>`;
+${cabecalho(p, sub)}${corpo}${legenda}<div class="sf"><span></span><span>Mecanização Agrícola GMS</span></div></section>`;
 
 type LinhaTab = { html: string };
 const cab = (rotulo: string, comProd: boolean) => `<div class="ssec"><b>${esc(rotulo)}</b></div>
@@ -214,7 +215,8 @@ function destaques(p: ParamsRel, g: GrupoOp, rows: LinhaOp[], diesel: number): s
   return `<div class="ssec dh"><b>DESTAQUES ${esc(g.rotulo)}</b></div><div class="dgrid">${cards}</div>`;
 }
 
-const LIN_P1 = 42, LIN_PX = 36;
+// a primeira página reserva espaço para a legenda discreta no rodapé
+const LIN_P1 = 34, LIN_PX = 36;
 
 function paginasTabelas(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], lateral: string): string {
   const comProd = p.atividade === "COLHEITA";
@@ -245,7 +247,7 @@ function paginasTabelas(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], latera
   const sub = p.atividade === "PLANTIO" ? "Andamento e eficiência operacional por fazenda e trator" : "Andamento e eficiência operacional por fazenda e colheitadeira";
   return paginas.map((conteudo, i) => pagina(p, sub, i === 0
     ? `<div class="op1"><div>${conteudo.join("")}</div><div class="opl">${lateral}</div></div>`
-    : `<div>${conteudo.join("")}</div>`)).join("");
+    : `<div>${conteudo.join("")}</div>`, i === 0 ? legendaHtml(LEGENDA.tabelaOperacao) : "")).join("");
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -280,7 +282,8 @@ function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], uti
   const fatias: (typeof maqs)[] = [];
   for (let i = 0; i < maqs.length; i += POR) fatias.push(maqs.slice(i, i + POR));
   const sub = "Desempenho das máquinas";
-  return fatias.map((fa) => {
+  const legenda = legendaHtml(p.atividade === "COLHEITA" ? LEGENDA.desempenhoColheita : LEGENDA.desempenhoPlantio);
+  return fatias.map((fa, idx) => {
     const esq = fa.map((m) => `<div class="sub"><span class="sul2">${esc(m.nome)}</span><div class="subar${m.u ? "" : " vz"}">${m.u ? seg(m.u.pT, COR_JD.trabalho) + seg(m.u.pTr, "#6D4B16") + seg(m.u.pO, "#E1B75A") : ""}</div></div>`).join("");
     const dir = fa.map((m) => `<div class="sub"><span class="sul2">${esc(m.nome)}</span><div class="ebar"><div style="width:${m.ef != null ? (100 * m.ef) / efMax : 0}%"></div></div><b class="ev">${m.ef != null ? f(m.ef) : "-"}</b></div>`).join("");
     const linha = efMed != null ? `<i class="slin" style="left:calc(${(100 * efMed) / efMax}% * .84 + 0px)"></i>` : "";
@@ -289,7 +292,7 @@ function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], uti
 <div class="sleg"><span><i style="background:${COR_JD.trabalho}"></i>Trabalhando</span><span><i style="background:#6D4B16"></i>Transporte</span><span><i style="background:#E1B75A"></i>Ocioso</span></div></div>
 <div><div class="ssec"><b>Eficiência operacional</b> <span>ha por hora trabalhada${efMed != null ? `, linha tracejada na média (${f(efMed)} ha/h)` : ""}</span></div>
 <div class="sgraf g2 ge">${dir}${linha}</div></div></div>`;
-    return pagina(p, sub, corpo);
+    return pagina(p, sub, corpo, idx === 0 ? legenda : "");
   }).join("");
 }
 
