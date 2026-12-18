@@ -79,7 +79,7 @@ function pagina(corpo: string, sub: string, ini: string, fim: string, diesel: nu
 <div class="st"><div class="stt">PULVERIZAÇÃO E ADUBAÇÃO ${a}/${a + 1}</div><div class="sss">${esc(sub)}</div></div>
 <div class="sm"><span>Início do período</span><b>${br(ini)}</b></div><div class="sm"><span>Fim do período</span><b>${br(fim)}</b></div><div class="sm"><span>Diesel</span><b>R$ ${f(diesel)}</b></div></header>
 ${corpo}
-<footer class="sf"><span>Lembrando: os dados vêm do Operations Center e podem apresentar pequenas divergências em relação aos apontamentos de campo. Área e eficiência estimadas pela velocidade de trabalho e largura de ${f(LARGURA_M, 1)} m.${nota ? `<br>${esc(nota)}` : ""}</span><span>Mecanização Agrícola GMS</span></footer>
+${nota ? `<footer class="sf"><span>${esc(nota)}</span></footer>` : ""}
 </section>`;
 }
 
