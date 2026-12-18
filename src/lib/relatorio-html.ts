@@ -107,7 +107,6 @@ export function htmlRelatorio(r: Resumo, m: MapaOperacao, img: Imagem, camada: n
     ["Vento (média)", s.ventoMedia != null ? `${fmt(s.ventoMedia)} km/h${s.ventoDir ? ` ${s.ventoDir}` : ""}` : "—"], ["Vento no início / fim", `${venVel(s.ventoIni)} / ${venVel(s.ventoFim)}`],
     ["Céu predominante", ptCeu(s.ceu)],
   ];
-  const notaCond = s.condPct == null || s.temp == null ? "Sensor climático sem leitura nesta operação." : s.condPct < 90 ? `Leituras do sensor em ${fmt(s.condPct, 0)} % da operação (o restante não foi registrado).` : "";
   const equip = m.maquinas.length
     ? m.maquinas.map((q) => `<div class="li"><span>${esc(q.nome)}${q.serie ? ` · série ${esc(q.serie)}` : ""}</span><b>${esc(q.operador || "—")}</b></div>`).join("")
     : r.maquinas.map((q) => `<div class="li"><span>${esc(q)}</span><b></b></div>`).join("");
@@ -122,7 +121,7 @@ ${cab(1)}
 <div class="info">${info.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
 <div class="kpis">${kpis.map(([k, v]) => `<div class="kpi"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
 <div class="hero">
-  <div class="card mapa"><div class="ct">${esc(cam.rotulo)}${esc(un)}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa de aplicação"></div><div class="nota">Resolução do mapa: ${fmt(m.cellM, m.cellM < 10 ? 1 : 0)} m · ${fmt(s.validos, 0)} pontos de máquina${s.descartados ? ` (${fmt(s.descartados, 0)} descartados por leitura inválida)` : ""}</div></div>
+  <div class="card mapa"><div class="ct">${esc(cam.rotulo)}${esc(un)}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa de aplicação"></div><div class="nota">Resolução do mapa: ${fmt(m.cellM, m.cellM < 10 ? 1 : 0)} m · ${fmt(s.validos, 0)} pontos de máquina</div></div>
   <div class="card leg"><div class="ct">Legenda${esc(un)}</div>${legenda}<div class="nota">Quebras naturais · % da área mapeada</div></div>
 </div>
 ${rodape}
@@ -132,7 +131,7 @@ ${cab(2)}
 <div class="grid2">
   <div class="card"><div class="ct">Totais do trabalho</div>${li(totais)}</div>
   <div class="card"><div class="ct">Desempenho</div>${li(desemp)}</div>
-  <div class="card"><div class="ct">Condições climáticas</div>${li(cond)}${notaCond ? `<div class="nota">${esc(notaCond)}</div>` : ""}</div>
+  <div class="card"><div class="ct">Condições climáticas</div>${li(cond)}</div>
   <div class="card"><div class="ct">Equipamentos e operadores</div>${equip}${prod ? `<div class="ct" style="margin-top:8px">Produto</div><div class="li"><span>${esc(prod)}</span><b></b></div>` : ""}</div>
 </div>
 ${tabela}

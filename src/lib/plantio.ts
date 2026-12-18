@@ -527,7 +527,7 @@ function paginaTimeline(e: EntradaRelatorio, res: Map<string, ResumoFaz>, base: 
   const linhas = lista.map((f) => linhaTl(f, res.get(f)!, es)).join("");
   const html = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Linha do tempo — Plantio ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Posição em ${dmy(base)} · cada marca é um dia em que a fazenda plantou pelo menos 1 ha</div>
 <div class="cartao" style="padding:8px 12px 8px"><div class="tl"><div class="tln"></div><div class="tls">${eixoTl(es)}</div><div class="tli"></div></div>${linhas}${legendaTl()}</div>
-<div class="obs">OBS: datas previstas vêm do Planejamento e podem mudar com chuva, máquinas e logística. A projeção usa o ritmo dos últimos dias de plantio.</div></div>${rodape}</div>`;
+</div>${rodape}</div>`;
   return { id: "timeline", titulo: "Linha do tempo", html };
 }
 
@@ -640,7 +640,7 @@ function painelAndamentoGeral(talhoes: TalhaoPlantio[], lista: string[], res: Ma
   return `<div class="dir"><div class="big"><small>% DE PLANTIO — GMS</small><b>${pct1(pct)}</b>${barra(pct, "#A0C64B")}<div class="bigi"><span>${fmt(plantado, 0)} de ${fmt(area, 0)} ha plantados · ${fmt(restante, 0)} ha restantes</span></div></div>
 <div class="term"><small>TÉRMINO ESTIMADO DO PLANTIO (GMS)</small><b>${termGms}</b><em>${esc(detGms)}</em>${iniciaGms ? `<em>Início do plantio: ${dmy(iniciaGms)}</em>` : ""}</div>
 <div class="cartao"><div class="ct">Estimativa de término por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>ha/dia (média)</th><th>ha/dia (últ. 7)</th><th>Restante (ha)</th><th>Dias</th><th>Término</th></tr></thead><tbody>${linhas}</tbody></table>
-<div class="obs" style="padding:0 10px">Estimativa = área restante ÷ ritmo dos últimos 7 dias de plantio, ajustado pela frequência de dias trabalhados nas últimas 2 semanas (chuva, manutenção).</div></div>
+</div>
 <div class="cartao" style="flex:1"><div class="ct">Talhões por situação</div><table class="tb"><thead><tr><th>Fazenda</th><th>Finalizados</th><th>Plantando</th><th>A plantar</th><th>Sem cultura</th></tr></thead><tbody>${situ}</tbody></table></div></div>`;
 }
 
@@ -692,7 +692,7 @@ export function montarRelatorioPlantio(e: EntradaRelatorio): Pagina[] {
   const nomeCultura = CULTURAS_PLANTIO[e.cultura] ?? e.cultura;
   const titulo = `Relatório de Plantio ${nomeCultura} · Safra ${e.safra}`;
   const gerado = e.gerado ?? new Date();
-  const rodape = `<div class="rod">Fonte: John Deere Operations Center (área trabalhada registrada pelas máquinas) e Planejamento do Hub · ${e.posicao ? `Posição em ${dmy(e.posicao)} (relatório parcial) · ` : ""}Gerado pelo Hub GMS em ${gerado.toLocaleString("pt-BR", { timeZone: "America/Cuiaba" })}</div>`;
+  const rodape = `<div class="rod">Fonte: John Deere Operations Center (área trabalhada registrada pelas máquinas) e Planejamento do Hub · ${e.posicao ? `Posição em ${dmy(e.posicao)} ` : ""}Gerado pelo Hub GMS em ${gerado.toLocaleString("pt-BR", { timeZone: "America/Cuiaba" })}</div>`;
   const base = e.posicao ?? e.dias.map((d) => d.dia).sort().pop() ?? iso(Date.now());
   const res = resumirFazendas(e.talhoes, e.dias, base);
   const lista = Object.keys(NOME_FAZENDA).filter((f) => res.has(f));

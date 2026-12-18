@@ -70,7 +70,7 @@ export function agregar(g: MaqSem[], diesel: number): Agg {
 const fazendasDe = (g: MaqSem[]) => ORDEM.filter((z) => g.some((m) => m.fazenda === z));
 const nomeFaz = (z: string) => (z ? FAZ[z] : "Sem fazenda");
 
-function pagina(corpo: string, sub: string, ini: string, fim: string, diesel: number, nota: string): string {
+function pagina(corpo: string, sub: string, ini: string, fim: string, diesel: number): string {
   const d = new Date(fim + "T12:00:00");
   const a = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1;
   return `<section class="sp">
@@ -79,7 +79,6 @@ function pagina(corpo: string, sub: string, ini: string, fim: string, diesel: nu
 <div class="st"><div class="stt">PULVERIZAÇÃO E ADUBAÇÃO ${a}/${a + 1}</div><div class="sss">${esc(sub)}</div></div>
 <div class="sm"><span>Início do período</span><b>${br(ini)}</b></div><div class="sm"><span>Fim do período</span><b>${br(fim)}</b></div><div class="sm"><span>Diesel</span><b>R$ ${f(diesel)}</b></div></header>
 ${corpo}
-${nota ? `<footer class="sf"><span>${esc(nota)}</span></footer>` : ""}
 </section>`;
 }
 
@@ -151,9 +150,8 @@ export function htmlSemanal(maq: MaqSem[], ini: string, fim: string, diesel: num
 <tr><th>Área (ha)</th><th>R$/ha</th><th>Máq. trab.</th><th>Área (ha)</th><th>R$/ha</th><th>Máq. trab.</th></tr></thead>
 <tbody>${linhas}<tr class="stot"><td class="l">Total</td><td>${f(cPv.ha, 0)}</td><td>${f(cPv.rs)}</td><td>${cPv.trab}/${pv.length}</td><td>${f(cTr.ha, 0)}</td><td>${f(cTr.rs)}</td><td>${cTr.trab}/${tr.length}</td></tr></tbody></table>`;
   const p2 = `<div class="s2 s2b"><div>${tabelaResumo(pv, diesel)}</div><div>${graficoUtil(pv)}</div></div>`;
-  const temFora = tr.some((m) => m.foraUtil);
   const p3 = `<div class="s2 s2b"><div>${tabelaResumo(tr, diesel)}</div><div>${graficoUtil(tr)}</div></div>`;
-  return `<div class="sem">${pagina(p1, "Resumo operacional da semana", ini, fim, diesel, "")}${pagina(p2, "Pulverizadores — Pulverização", ini, fim, diesel, "")}${pagina(p3, "Distribuidores — Adubação", ini, fim, diesel, temFora ? "Distribuidores 400R DN fora do gráfico e da média de utilização: dados de utilização do motor inconsistentes no Operations Center." : "")}</div>`;
+  return `<div class="sem">${pagina(p1, "Resumo operacional da semana", ini, fim, diesel)}${pagina(p2, "Pulverizadores — Pulverização", ini, fim, diesel)}${pagina(p3, "Distribuidores — Adubação", ini, fim, diesel)}</div>`;
 }
 
 /** Nome sugerido ao salvar: "Relatorio Operacional GMS - Pulverizacao e Adubacao - 07-12-2026 a 13-12-2026". */
