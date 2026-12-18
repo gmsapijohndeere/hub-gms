@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listMaquinaDia, type MaquinaDia } from "@/lib/maquina";
 import { listUtilizacao, hhmm, type UtilizacaoDia } from "@/lib/utilizacao";
 import { listHorasOperacao } from "@/lib/horas-operacao";
@@ -26,8 +26,9 @@ const C = { trabalho: "#4FB233", transporte: "#7A7A7A", ocioso: "#EE8A2E" };
 const hm = (seg: number) => { const m = Math.round(seg / 60), h = Math.floor(m / 60); return h > 0 ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
 
 /** Resumo da utilização no padrão do Operations Center: barra empilhada com % + tabela de horas e combustível por estado. */
-function ResumoUtilizacao({ r, escopo, periodo, children }: { children?: ReactNode; r: { t: number; tr: number; o: number; lt: number; ltr: number; lo: number; l: number; ate: string; prov: boolean }; escopo: string; periodo: string }) {
+function ResumoUtilizacao({ r, escopo, periodo, md, maq, dias }: { r: { t: number; tr: number; o: number; lt: number; ltr: number; lo: number; l: number; ate: string; prov: boolean }; escopo: string; periodo: string; /** máquina·dia com dados */ md: number; maq: number; dias: number }) {
   const tot = r.t + r.tr + r.o;
+  const grade = md > 1 ? "grid-cols-[1fr_auto_auto_auto]" : "grid-cols-[1fr_auto_auto]";
   const linhas = [
     { nome: "Trabalhando", cor: C.trabalho, seg: r.t, l: r.lt },
     { nome: "Transporte", cor: C.transporte, seg: r.tr, l: r.ltr },
@@ -37,7 +38,7 @@ function ResumoUtilizacao({ r, escopo, periodo, children }: { children?: ReactNo
   const ateTxt = ate ? `${ate.toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba", hour: "2-digit", minute: "2-digit" })} de ${ate.toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", day: "2-digit", month: "2-digit" })}` : "";
   return (
     <Painel titulo={`Utilização${escopo ? ` · ${escopo}` : ""}`}>
-      <p className="mb-3 text-xs text-muted-foreground">{periodo}</p>
+      <p className="mb-3 text-xs text-muted-foreground">{periodo}{md > 0 ? ` · ${maq} ${maq === 1 ? "máquina" : "máquinas"} · ${dias} ${dias === 1 ? "dia" : "dias"} com dados` : ""}</p>
       {tot > 0 ? (
         <div className="flex h-9 w-full gap-0.5 overflow-hidden rounded-md" role="img" aria-label={linhas.map((x) => `${x.nome} ${Math.round((100 * x.seg) / tot)}%`).join(", ")}>
           {linhas.filter((x) => x.seg > 0).map((x) => {
@@ -47,17 +48,16 @@ function ResumoUtilizacao({ r, escopo, periodo, children }: { children?: ReactNo
         </div>
       ) : <p className="text-sm text-muted-foreground">Sem dados de utilização neste período.</p>}
       <div className="mt-4 overflow-hidden rounded-md border text-sm">
-        <div className="grid grid-cols-[1fr_auto_auto] gap-x-6 border-b bg-muted/40 px-3 py-2 font-semibold"><span>Estado de trabalho</span><span className="text-right">Horário</span><span className="w-20 text-right">Combustível</span></div>
+        <div className={`grid ${grade} gap-x-6 border-b bg-muted/40 px-3 py-2 font-semibold`}><span>Estado de trabalho</span><span className="text-right">Horário</span>{md > 1 && <span className="w-28 text-right" title="Média por máquina em cada dia com dados">Média/máq. · dia</span>}<span className="w-20 text-right">Combustível</span></div>
         {linhas.map((x) => (
-          <div key={x.nome} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-6 border-b px-3 py-2">
+          <div key={x.nome} className={`grid ${grade} items-center gap-x-6 border-b px-3 py-2`}>
             <span className="flex items-center gap-2"><i className="inline-block size-3 rounded-full" style={{ background: x.cor }} />{x.nome}</span>
-            <span className="text-right tabular-nums">{hm(x.seg)}</span><span className="w-20 text-right tabular-nums">{fmt(x.l, 1)} L</span>
+            <span className="text-right tabular-nums">{hm(x.seg)}</span>{md > 1 && <span className="w-28 text-right tabular-nums text-muted-foreground">{hm(x.seg / md)}</span>}<span className="w-20 text-right tabular-nums">{fmt(x.l, 1)} L</span>
           </div>
         ))}
-        <div className="grid grid-cols-[1fr_auto_auto] gap-x-6 px-3 py-2 font-semibold"><span>Total</span><span className="text-right tabular-nums">{hm(tot)}</span><span className="w-20 text-right tabular-nums">{fmt(r.l, 1)} L</span></div>
+        <div className={`grid ${grade} gap-x-6 px-3 py-2 font-semibold`}><span>Total</span><span className="text-right tabular-nums">{hm(tot)}</span>{md > 1 && <span className="w-28 text-right tabular-nums">{hm(tot / md)}</span>}<span className="w-20 text-right tabular-nums">{fmt(r.l, 1)} L</span></div>
       </div>
       {r.prov && ateTxt && <p className="mt-2 text-xs text-[#B35F14]">Dados da John Deere recebidos até {ateTxt}. A API pode atrasar algumas horas em relação ao aplicativo da John Deere; o Hub completa sozinho quando os dados chegam.</p>}
-      {children && <div className="mt-4 border-t pt-3"><p className="mb-2 text-sm font-semibold">Horas de operação</p>{children}</div>}
     </Painel>
   );
 }
@@ -70,7 +70,7 @@ function LinhaBloco({ h, dados, dias, diaFixo }: { h: { error: unknown; isLoadin
 }
 
 /** Versão compacta (para o cartão de cada máquina/dia): barra de utilização com %, horas e combustível por estado. */
-function BarraEstados({ d, children }: { d: UtilizacaoDia; children?: ReactNode }) {
+function BarraEstados({ d, dias = 1, children }: { d: UtilizacaoDia; /** dias somados em d (cartão da máquina no período) */ dias?: number; children?: ReactNode }) {
   const linhas = [
     { nome: "Trabalhando", cor: C.trabalho, seg: d.trabalhandoS, l: d.combTrabalhandoL ?? 0 },
     { nome: "Transporte", cor: C.transporte, seg: d.transporteS, l: d.combTransporteL ?? 0 },
@@ -89,13 +89,62 @@ function BarraEstados({ d, children }: { d: UtilizacaoDia; children?: ReactNode 
           <div key={x.nome} className="flex items-center gap-2 py-0.5">
             <i className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: x.cor }} />
             <span className="flex-1">{x.nome}</span>
-            <span className="tabular-nums">{hm(x.seg)}</span><span className="w-16 text-right tabular-nums text-muted-foreground">{fmt(x.l, 1)} L</span>
+            <span className="tabular-nums">{hm(x.seg)}</span>{dias > 1 && <span className="w-24 text-right tabular-nums text-muted-foreground" title="Média por dia com dados">{hm(x.seg / dias)}/dia</span>}<span className="w-16 text-right tabular-nums text-muted-foreground">{fmt(x.l, 1)} L</span>
           </div>
         ))}
-        <div className="mt-1 flex items-center gap-2 border-t pt-1 font-semibold"><span className="flex-1">Total</span><span className="tabular-nums">{hm(tot)}</span><span className="w-16 text-right tabular-nums">{fmt(totL, 1)} L</span></div>
+        <div className="mt-1 flex items-center gap-2 border-t pt-1 font-semibold"><span className="flex-1">Total</span><span className="tabular-nums">{hm(tot)}</span>{dias > 1 && <span className="w-24 text-right tabular-nums">{hm(tot / dias)}/dia</span>}<span className="w-16 text-right tabular-nums">{fmt(totL, 1)} L</span></div>
         <div className="mt-1 flex gap-4 text-xs text-muted-foreground"><span>Motor ligado {hm(d.motorS)}</span>{d.velTrabalhandoKmh != null && <span>{fmt(d.velTrabalhandoKmh)} km/h trab.</span>}</div>
       </div>
       {children && <div className="mt-3 border-t pt-2"><p className="mb-1 text-xs font-semibold">Horas de operação</p>{children}</div>}
+    </div>
+  );
+}
+
+type GrupoMaq = { principalId: string; maquina: string; modelo: string; tipo: string; fazenda: string; dias: UtilizacaoDia[] };
+
+/** Cartão de uma máquina: utilização do período (barra, horas e média por dia) e, logo abaixo, a linha do tempo de horas de operação do dia escolhido. */
+function CartaoMaquina({ g }: { g: GrupoMaq }) {
+  const diasOrd = useMemo(() => g.dias.map((d) => d.dia).sort(), [g.dias]);
+  const ultimo = diasOrd[diasOrd.length - 1] ?? "";
+  const [dia, setDia] = useState(ultimo);
+  useEffect(() => { if (!diasOrd.includes(dia)) setDia(ultimo); }, [diasOrd, dia, ultimo]);
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" });
+  const h = useQuery({ queryKey: ["horas-operacao", dia, dia], queryFn: () => listHorasOperacao(dia, dia), enabled: !!dia, retry: false, staleTime: 120_000, refetchInterval: dia === hoje ? 5 * 60_000 : false });
+  const dados = useMemo(() => (h.data ?? []).filter((x) => x.principalId === g.principalId), [h.data, g.principalId]);
+  const soma = useMemo((): UtilizacaoDia => {
+    const base = g.dias[0]!;
+    const acc = { ...base, trabalhandoS: 0, transporteS: 0, ociosoS: 0, motorS: 0, combTrabalhandoL: null as number | null, combTransporteL: null as number | null, combOciosoL: null as number | null, provisorio: false };
+    let vel = 0;
+    const mais = (a: number | null, b: number | null) => (b == null ? a : (a ?? 0) + b);
+    for (const d of g.dias) {
+      acc.trabalhandoS += d.trabalhandoS; acc.transporteS += d.transporteS; acc.ociosoS += d.ociosoS; acc.motorS += d.motorS;
+      acc.combTrabalhandoL = mais(acc.combTrabalhandoL, d.combTrabalhandoL); acc.combTransporteL = mais(acc.combTransporteL, d.combTransporteL); acc.combOciosoL = mais(acc.combOciosoL, d.combOciosoL);
+      if (d.velTrabalhandoKmh != null) vel += d.velTrabalhandoKmh * d.trabalhandoS;
+      if (d.provisorio) acc.provisorio = true;
+    }
+    return { ...acc, velTrabalhandoKmh: acc.trabalhandoS > 0 && vel > 0 ? vel / acc.trabalhandoS : null };
+  }, [g.dias]);
+  return (
+    <div className="rounded-xl border bg-card p-4 shadow-sm">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2">
+        <b className="text-base">{g.maquina}</b>
+        <span className="text-xs text-muted-foreground">{[g.modelo, g.tipo, g.fazenda].filter(Boolean).join(" · ")}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{g.dias.length === 1 ? dm(g.dias[0]!.dia) : `${g.dias.length} dias com dados`}</span>
+      </div>
+      <BarraEstados d={soma} dias={g.dias.length} />
+      <div className="mt-3 border-t pt-2">
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <p className="text-xs font-semibold">Horas de operação</p>
+          {diasOrd.length > 1 && (
+            <label className="ml-auto text-xs">Dia{" "}
+              <select value={dia} onChange={(e) => setDia(e.target.value)} className="ml-1 rounded border px-1.5 py-0.5">
+                {[...diasOrd].reverse().map((x) => <option key={x} value={x}>{dm(x)}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <LinhaBloco h={h} dados={dados} dias={[dia]} diaFixo={dia} />
+      </div>
     </div>
   );
 }
@@ -117,7 +166,6 @@ function AnalisarMaquina() {
   const maquinas = useMemo(() => [...new Set(dados.map((d) => d.maquina).filter(Boolean))].sort(), [dados]);
   const lista = useMemo(() => dados.filter((d) => (!tipo || d.tipo === tipo) && (!maquina || d.maquina === maquina)), [dados, tipo, maquina]);
 
-  const h = useQuery({ queryKey: ["horas-operacao", f.ini, f.fim], queryFn: () => listHorasOperacao(f.ini, f.fim), enabled: aba === "utilizacao", retry: false, refetchInterval: 5 * 60_000 });
 
   const dU = useMemo(() => (u.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [u.data, f.fazenda]);
   const tiposU = useMemo(() => [...new Set(dU.map((d) => d.tipo).filter(Boolean))].sort(), [dU]);
@@ -130,14 +178,6 @@ function AnalisarMaquina() {
     return s;
   }, [lista]);
 
-  const horasOp = useMemo(() => (h.data ?? []).filter((x) => (!f.fazenda || x.fazenda === f.fazenda) && (!tipo || x.tipo === tipo) && (!maquina || x.maquina === maquina)), [h.data, f.fazenda, tipo, maquina]);
-  const diasHoras = useMemo(() => {
-    const out: string[] = [];
-    for (let t = Date.parse(`${f.ini}T12:00:00Z`); t <= Date.parse(`${f.fim}T12:00:00Z`) && out.length < 62; t += 86400000) out.push(new Date(t).toISOString().slice(0, 10));
-    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" });
-    return out.filter((d) => d <= hoje);
-  }, [f.ini, f.fim]);
-
   const resU = useMemo(() => {
     const s = { t: 0, tr: 0, o: 0, l: 0, lt: 0, ltr: 0, lo: 0, ate: "", prov: false, n: new Set<string>() };
     listaU.forEach((d) => {
@@ -149,6 +189,14 @@ function AnalisarMaquina() {
     s.l = s.lt + s.ltr + s.lo;
     return s;
   }, [listaU]);
+
+  const grupos = useMemo(() => {
+    const m = new Map<string, GrupoMaq>();
+    for (const d of listaU) { const g = m.get(d.principalId) ?? { principalId: d.principalId, maquina: d.maquina, modelo: d.modelo, tipo: d.tipo, fazenda: d.fazenda, dias: [] }; g.dias.push(d); m.set(d.principalId, g); }
+    return [...m.values()].sort((a, b) => a.maquina.localeCompare(b.maquina, "pt-BR", { numeric: true }));
+  }, [listaU]);
+  const nDias = useMemo(() => new Set(listaU.map((d) => d.dia)).size, [listaU]);
+  const [verTodas, setVerTodas] = useState(false);
 
   const aplicarEscopo = (e: string) => {
     const ant = { fazenda: f.fazenda, tipo, maquina };
@@ -221,12 +269,21 @@ function AnalisarMaquina() {
         <div className="space-y-4">
           {u.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {u.error && <p className="text-sm text-destructive">Erro: {(u.error as Error).message}</p>}
-          {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo}>
-            <LinhaBloco h={h} dados={horasOp} dias={diasHoras} />
-          </ResumoUtilizacao>}
+          {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} md={listaU.length} maq={resU.n.size} dias={nDias} />}
           {filtros(tiposU, maquinasU)}
-          <Tabela colunas={colUtil} linhas={listaU} chave={(d) => `${d.dia}|${d.principalId}`} exportar="utilizacao-maquinas" altura={560} ordemInicial={{ id: "dia", dir: "desc" }}
-            cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["trab", "transp", "ocioso", "motor", "ltr", "vel"], corpo: (d) => <BarraEstados d={d}><LinhaBloco h={h} dados={horasOp.filter((x) => x.principalId === d.principalId)} dias={[d.dia]} diaFixo={d.dia} /></BarraEstados> }} vazio="Sem dados de utilização neste período. A coleta começou em 15/12 e preenche os últimos 3 dias a cada rodada." />
+          {grupos.length > 0 && (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {(verTodas ? grupos : grupos.slice(0, 24)).map((g) => <CartaoMaquina key={g.principalId} g={g} />)}
+            </div>
+          )}
+          {!verTodas && grupos.length > 24 && <button className="rounded-md border bg-card px-3 py-2 text-sm hover:bg-muted" onClick={() => setVerTodas(true)}>Mostrar as {grupos.length - 24} máquinas restantes</button>}
+          <details open={!celular && grupos.length === 0} className="rounded-xl border bg-card p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Detalhe por dia (tabela)</summary>
+            <div className="mt-3">
+              <Tabela colunas={colUtil} linhas={listaU} chave={(d) => `${d.dia}|${d.principalId}`} exportar="utilizacao-maquinas" altura={560} ordemInicial={{ id: "dia", dir: "desc" }}
+                cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["trab", "transp", "ocioso", "motor", "ltr", "vel"], corpo: (d) => <BarraEstados d={d} /> }} vazio="Sem dados de utilização neste período." />
+            </div>
+          </details>
           <p className="text-xs text-muted-foreground">
             Dia de Cuiabá (UTC−4). “Trabalhando” bate com o Operations Center. A divisão entre Transporte e Ocioso segue a API da John Deere, que não reclassifica o transporte lento como o Operations Center faz; a soma dos dois confere. * dia em fechamento: a John Deere ainda pode enviar dados atrasados.
           </p>
