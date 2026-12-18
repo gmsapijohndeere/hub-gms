@@ -277,19 +277,19 @@ function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], uti
   const efs = maqs.map((m) => m.ef).filter((v): v is number => v != null);
   const efMax = Math.max(...efs, 1);
   const efMed = rows.reduce((s, r) => s + r.horas, 0) > 0 ? rows.reduce((s, r) => s + r.ha, 0) / rows.reduce((s, r) => s + r.horas, 0) : null;
-  const seg = (v: number, cor: string) => (v > 0 ? `<div style="width:${v}%;background:${cor};color:#222">${v >= 6 ? `${f(v, 1)}%` : ""}</div>` : "");
+  const seg = (v: number, cor: string) => (v > 0 ? `<div style="width:${v}%;background:${cor};color:#fff">${v >= 6 ? `${f(v, 1)}%` : ""}</div>` : "");
   const POR = 22;
   const fatias: (typeof maqs)[] = [];
   for (let i = 0; i < maqs.length; i += POR) fatias.push(maqs.slice(i, i + POR));
   const sub = "Desempenho das máquinas";
   const legenda = legendaHtml(p.atividade === "COLHEITA" ? LEGENDA.desempenhoColheita : LEGENDA.desempenhoPlantio);
   return fatias.map((fa, idx) => {
-    const esq = fa.map((m) => `<div class="sub"><span class="sul2">${esc(m.nome)}</span><div class="subar${m.u ? "" : " vz"}">${m.u ? seg(m.u.pT, COR_JD.trabalho) + seg(m.u.pTr, "#6D4B16") + seg(m.u.pO, "#E1B75A") : ""}</div></div>`).join("");
+    const esq = fa.map((m) => `<div class="sub"><span class="sul2">${esc(m.nome)}</span><div class="subar${m.u ? "" : " vz"}">${m.u ? seg(m.u.pT, COR_JD.trabalho) + seg(m.u.pTr, COR_JD.transporte) + seg(m.u.pO, COR_JD.ocioso) : ""}</div></div>`).join("");
     const dir = fa.map((m) => `<div class="sub"><span class="sul2">${esc(m.nome)}</span><div class="ebar"><div style="width:${m.ef != null ? (100 * m.ef) / efMax : 0}%"></div></div><b class="ev">${m.ef != null ? f(m.ef) : "-"}</b></div>`).join("");
     const linha = efMed != null ? `<i class="slin" style="left:calc(${(100 * efMed) / efMax}% * .84 + 0px)"></i>` : "";
     const corpo = `<div class="s2 s2b"><div><div class="ssec"><b>Utilização do motor</b> <span>tempo trabalhando, em transporte e ocioso no período</span></div>
 <div class="sgraf g2">${esq}</div>
-<div class="sleg"><span><i style="background:${COR_JD.trabalho}"></i>Trabalhando</span><span><i style="background:#6D4B16"></i>Transporte</span><span><i style="background:#E1B75A"></i>Ocioso</span></div></div>
+<div class="sleg"><span><i style="background:${COR_JD.trabalho}"></i>Trabalhando</span><span><i style="background:${COR_JD.transporte}"></i>Transporte</span><span><i style="background:${COR_JD.ocioso}"></i>Ocioso</span></div></div>
 <div><div class="ssec"><b>Eficiência operacional</b> <span>ha por hora trabalhada${efMed != null ? `, linha tracejada na média (${f(efMed)} ha/h)` : ""}</span></div>
 <div class="sgraf g2 ge">${dir}${linha}</div></div></div>`;
     return pagina(p, sub, corpo, idx === 0 ? legenda : "");
