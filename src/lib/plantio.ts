@@ -293,18 +293,10 @@ const FECHA_M = 8; // faixas sem registro mais finas que isto, entre passadas, s
 
 let contadorMapa = 0;
 export function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazenda: string, cores: CoresStatus, pol: PoligonoPlantio[] = [], modo: "status" | "variedade" | "misto" = "status"): string {
-  let g = geo.filter((x) => x.fazenda === fazenda && x.aneis.length);
+  const g = geo.filter((x) => x.fazenda === fazenda && x.aneis.length);
   if (!g.length) return `<div class="vazio">Contornos não disponíveis para esta fazenda.</div>`;
   const porTal = new Map(talhoes.filter((t) => t.fazenda === fazenda).map((t) => [t.talhao, t] as const));
-  // talhões sem a cultura e longe da área plantada (outra gleba da fazenda) não entram no enquadramento: o mapa fica maior onde importa
-  const caixaDe = (t: GeoTalhao) => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const r of t.aneis) for (const [x, y] of r) { if (x! < a) a = x!; if (x! > b) b = x!; if (y! < c) c = y!; if (y! > d) d = y!; } return { a, b, c, d, cx: (a + b) / 2, cy: (c + d) / 2 }; };
-  const comCultura = g.filter((t) => (porTal.get(t.talhao)?.meta ?? 0) > 0);
-  if (comCultura.length && comCultura.length < g.length) {
-    const cx = comCultura.map(caixaDe);
-    const x0 = Math.min(...cx.map((c) => c.a)), x1 = Math.max(...cx.map((c) => c.b)), y0 = Math.min(...cx.map((c) => c.c)), y1 = Math.max(...cx.map((c) => c.d));
-    const mx = (x1 - x0) * 0.2, my = (y1 - y0) * 0.2;
-    g = g.filter((t) => { if ((porTal.get(t.talhao)?.meta ?? 0) > 0) return true; const c = caixaDe(t); return c.cx >= x0 - mx && c.cx <= x1 + mx && c.cy >= y0 - my && c.cy <= y1 + my; });
-  }
+  // a fazenda inteira aparece: talhões sem a cultura (sem plantio, colheita ou operação) ficam na cor "Sem plantio" com contorno tracejado
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const t of g) for (const a of t.aneis) for (const [x, y] of a) { if (x! < minX) minX = x!; if (x! > maxX) maxX = x!; if (y! < minY) minY = y!; if (y! > maxY) maxY = y!; }
   const k = Math.cos((((minY + maxY) / 2) * Math.PI) / 180);
@@ -452,7 +444,7 @@ function ajustarLista(itens: ItemVar[], larg: number, alt: number, colunas: numb
 }
 function htmlVariedades(itens: ItemVar[], f: number, cols: number): string {
   if (!itens.length) return `<div class="ovt">Cultivares plantadas</div><div class="vt">Sem plantio registrado.</div>`;
-  const lin = itens.map((v) => `<div class="vl"><div class="vh"><em><i style="background:${v.cor}"></i><b>${esc(v.nome)}</b></em><span>${fmt(v.ha, 0)} ha · ${fmt(v.pct, 0)}%</span></div>${v.tals.length ? `<div class="vt">${v.tals.map((t) => { const n = esc(t.nome).replace(/ /g, "&nbsp;"); return t.principal ? `<b>${n}</b>` : n; }).join(" · ")}</div>` : ""}</div>`).join("");
+  const lin = itens.map((v) => `<div class="vl"><div class="vh"><em><i style="background:${v.cor}"></i><b>${esc(v.nome)}</b></em><span>${v.ha < 0.5 ? "< 1" : fmt(v.ha, 0)} ha · ${v.pct < 0.5 ? "< 1" : fmt(v.pct, 0)}%</span></div>${v.tals.length ? `<div class="vt">${v.tals.map((t) => { const n = esc(t.nome).replace(/ /g, "&nbsp;"); return t.principal ? `<b>${n}</b>` : n; }).join(" · ")}</div>` : ""}</div>`).join("");
   return `<div class="ovt">Cultivares plantadas · ${itens.length} <span>negrito = variedade principal do talhão</span></div><div class="ovg" style="font-size:${f.toFixed(2)}px;column-count:${cols}">${lin}</div>`;
 }
 /** Caixa do mapa da fazenda (700 × 466 px úteis no A4 paisagem): escolhe lado ou embaixo para a lista de variedades. */
@@ -482,8 +474,9 @@ function mapaComVariedades(svg: string, ts: TalhaoPlantio[]): string {
 
 function legendaStatus(cores: CoresStatus, nomeCultura: string, porVariedade = false): string {
   const it = (c: string, t: string) => `<span><i style="background:${c}"></i>${esc(t)}</span>`;
-  if (porVariedade) return `<div class="legmapa">${it("linear-gradient(90deg,#7B2FBE,#F28C28)", "Área plantada (cor da variedade)")}${it(cores.falta, `${nomeCultura} restante`)}${it(cores.sem, `Sem ${nomeCultura.toLowerCase()}`)}</div>`;
-  return `<div class="legmapa">${it(cores.plantando, "Plantando")}${it(cores.falta, `${nomeCultura} restante`)}${it(cores.finalizadoPorVariedade ? "linear-gradient(90deg,#7B2FBE,#F28C28)" : cores.finalizado, "Finalizado")}${it(cores.sem, `Sem ${nomeCultura.toLowerCase()}`)}</div>`;
+  const sem = it(cores.sem, `Sem plantio (talhão sem ${nomeCultura.toLowerCase()})`);
+  if (porVariedade) return `<div class="legmapa">${it("linear-gradient(90deg,#7B2FBE,#F28C28)", "Área plantada (cor da variedade)")}${it(cores.falta, `${nomeCultura} restante`)}${sem}</div>`;
+  return `<div class="legmapa">${it(cores.plantando, "Plantando")}${it(cores.falta, `${nomeCultura} restante`)}${it(cores.finalizadoPorVariedade ? "linear-gradient(90deg,#7B2FBE,#F28C28)" : cores.finalizado, "Finalizado")}${sem}</div>`;
 }
 
 // ---- linha do tempo ---------------------------------------------------------------------------
