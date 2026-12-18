@@ -1,0 +1,85 @@
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { addDays, format, startOfWeek, subWeeks } from "date-fns";
+import { listDiesel, precoNaData } from "@/lib/diesel";
+import { listUtilizacao } from "@/lib/utilizacao";
+import { listTalhoesPlantio, CULTURAS_PLANTIO } from "@/lib/plantio";
+import { imprimirHtml } from "@/lib/relatorio-html";
+import { CSS_SEMANAL } from "@/lib/relatorio-semanal";
+import { CSS_OPERACIONAL, htmlOperacional, listOperacaoMaquina, montarAndamento, nomeArquivoOperacional, type Atividade } from "@/lib/relatorio-operacional";
+import { useFiltros } from "@/lib/filtros";
+
+const f2 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+type Modo = "acumulado" | "semana" | "personalizado";
+
+/** Relatório operacional de plantio ou colheita: acumulado da operação (padrão), semana passada ou período livre. */
+export function RelatorioOperacional({ atividade }: { atividade: Atividade }) {
+  const { safra } = useFiltros();
+  const aa = Number(safra.slice(0, 2));
+  const inicioSafra = `20${aa}-09-01`;
+  const hoje = format(new Date(), "yyyy-MM-dd");
+  const [cultura, setCultura] = useState("SOYBEANS");
+  const [modo, setModo] = useState<Modo>("acumulado");
+  const seg = startOfWeek(subWeeks(new Date(), 1), { weekStartsOn: 1 });
+  const [de, setDe] = useState(format(seg, "yyyy-MM-dd"));
+  const [ate, setAte] = useState(format(addDays(seg, 6), "yyyy-MM-dd"));
+  const [manual, setManual] = useState<number | null>(null);
+
+  const [ini, fim] = modo === "acumulado" ? [inicioSafra, hoje] : modo === "semana" ? [format(seg, "yyyy-MM-dd"), format(addDays(seg, 6), "yyyy-MM-dd")] : [de, ate];
+
+  const dz = useQuery({ queryKey: ["diesel"], queryFn: listDiesel });
+  const precoCad = precoNaData(dz.data ?? [], fim);
+  const diesel = manual ?? precoCad ?? 0;
+  const linhas = useQuery({ queryKey: ["op-maq", atividade, cultura, ini, fim], queryFn: () => listOperacaoMaquina(atividade, cultura, ini, fim) });
+  const util = useQuery({ queryKey: ["util-op", ini, fim], queryFn: () => listUtilizacao(ini, fim) });
+  const tal = useQuery({ queryKey: ["plantio-talhoes", safra, cultura], queryFn: () => listTalhoesPlantio(safra, cultura) });
+
+  const html = useMemo(() => {
+    if (!linhas.data || !util.data || !tal.data) return "";
+    const primeiro = linhas.data.filter((r) => r.serial && r.ha > 0).map((r) => r.dia).sort()[0] ?? ini;
+    // acumulado e andamento só fazem sentido dentro da safra selecionada
+    const dentroDaSafra = ini >= inicioSafra;
+    const and = dentroDaSafra ? montarAndamento(atividade, tal.data, linhas.data.filter((r) => r.serial)) : null;
+    return htmlOperacional({ atividade, cultura, ini: modo === "acumulado" ? primeiro : ini, fim, inicioOperacao: primeiro, diesel, andamento: and }, linhas.data, util.data);
+  }, [linhas.data, util.data, tal.data, atividade, cultura, ini, fim, modo, diesel, inicioSafra]);
+
+  const [escala, setEscala] = useState(1);
+  useEffect(() => {
+    const ajusta = () => setEscala(Math.min(1, (window.innerWidth - 48) / 1123));
+    ajusta();
+    window.addEventListener("resize", ajusta);
+    return () => window.removeEventListener("resize", ajusta);
+  }, []);
+
+  const carregando = linhas.isLoading || util.isLoading || tal.isLoading;
+  const erro = (linhas.error ?? util.error ?? tal.error) as Error | null;
+  const vazio = !carregando && !erro && !html;
+  const nome = nomeArquivoOperacional({ atividade, cultura, ini, fim });
+
+  return (
+    <div>
+      <style>{CSS_SEMANAL.replace(/@page[^}]*}/, "").replace(/html, body \{[^}]*\}/, "") + CSS_OPERACIONAL + ".sem .sp{margin-bottom:12px}"}</style>
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        <label>Cultura <select className="rounded border px-1.5 py-0.5" value={cultura} onChange={(e) => setCultura(e.target.value)}>
+          {Object.entries(CULTURAS_PLANTIO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Período <select className="rounded border px-1.5 py-0.5" value={modo} onChange={(e) => setModo(e.target.value as Modo)}>
+          <option value="acumulado">Acumulado da operação</option><option value="semana">Semana passada</option><option value="personalizado">Personalizado</option></select></label>
+        {modo === "personalizado" && <>
+          <label>De <input className="rounded border px-1.5 py-0.5" type="date" value={de} onChange={(e) => setDe(e.target.value)} /></label>
+          <label>Até <input className="rounded border px-1.5 py-0.5" type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></label></>}
+        <label>Diesel R$/l (cadastro: {f2(precoCad ?? 0)}) <input className="w-20 rounded border px-1.5 py-0.5" type="number" step="0.01" value={diesel} onChange={(e) => setManual(Number(e.target.value))} /></label>
+        {manual != null && <button className="text-xs underline" onClick={() => setManual(null)}>Usar preço do cadastro</button>}
+        <button disabled={!html} className="rounded-md bg-[#3E5923] px-3 py-1.5 text-[#F1F0E7] disabled:opacity-50"
+          onClick={() => imprimirHtml(html, nome, "@page{size:A4 landscape;margin:0}")}>Imprimir / salvar PDF</button>
+      </div>
+      {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
+      {erro && <p className="text-sm text-destructive">Erro: {erro.message}</p>}
+      {vazio && <p className="text-sm text-muted-foreground">Sem operações de {atividade === "PLANTIO" ? "plantio" : "colheita"} neste período.</p>}
+      {html && (
+        <div className="overflow-auto rounded-md bg-[#d9d8cf] p-3">
+          <div style={{ zoom: escala }} dangerouslySetInnerHTML={{ __html: html }} />
+        </div>
+      )}
+    </div>
+  );
+}

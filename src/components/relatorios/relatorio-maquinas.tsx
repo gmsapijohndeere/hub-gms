@@ -6,11 +6,12 @@ import { listUtilizacao } from "@/lib/utilizacao";
 import { listDiesel, precoNaData } from "@/lib/diesel";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { CSS_SEMANAL, htmlSemanal, montarMaquinas, nomeArquivoSemanal } from "@/lib/relatorio-semanal";
+import { RelatorioOperacional } from "./relatorio-operacional";
 
 const f2 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Relatório semanal: mesma fonte da aba "Utilização por estado" (API Machine Measurements da John Deere), layout do modelo aprovado, impressão sempre em paisagem. */
-export function RelatorioMaquinas() {
+function RelatorioAplicacao() {
   const seg = startOfWeek(subWeeks(new Date(), 1), { weekStartsOn: 1 });
   const [ini, setIni] = useState(format(seg, "yyyy-MM-dd"));
   const [fim, setFim] = useState(format(addDays(seg, 6), "yyyy-MM-dd"));
@@ -55,6 +56,28 @@ export function RelatorioMaquinas() {
           <div style={{ zoom: escala }} dangerouslySetInnerHTML={{ __html: html }} />
         </div>
       )}
+    </div>
+  );
+}
+
+const OPERACOES = [
+  { id: "APLICACAO", nome: "Pulverização e adubação" },
+  { id: "PLANTIO", nome: "Plantio" },
+  { id: "COLHEITA", nome: "Colheita" },
+] as const;
+
+/** Relatórios operacionais de máquinas: aplicação (semanal), plantio e colheita (por operação). */
+export function RelatorioMaquinas() {
+  const [op, setOp] = useState<(typeof OPERACOES)[number]["id"]>("APLICACAO");
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        {OPERACOES.map((o) => (
+          <button key={o.id} onClick={() => setOp(o.id)}
+            className={`rounded-full border px-3 py-1 text-sm ${op === o.id ? "border-[#3E5923] bg-[#3E5923] text-[#F1F0E7]" : "bg-card hover:bg-muted"}`}>{o.nome}</button>
+        ))}
+      </div>
+      {op === "APLICACAO" ? <RelatorioAplicacao /> : <RelatorioOperacional key={op} atividade={op} />}
     </div>
   );
 }

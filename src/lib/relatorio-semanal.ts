@@ -10,8 +10,8 @@ const LARGURA_M = 30.6;
 /** Cores dos estados da John Deere (as mesmas da aba Utilização por estado). */
 export const COR_JD = { trabalho: "#4FB233", transporte: "#7A7A7A", ocioso: "#EE8A2E" };
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const f = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "-" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+export const f = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "-" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
 export const br = (iso: string) => iso.split("-").reverse().join("/");
 
 export type MaqSem = {
