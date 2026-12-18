@@ -20,7 +20,7 @@ export function LinhaTempoOperacao({ dados, dias, diaFixo }: { dados: HoraOp[]; 
   const dia = diaFixo ?? diaSel;
   const [vis, setVis] = useState<[number, number]>([0, DIA_MIN]);
   const [dica, setDica] = useState<{ x: number; y: number; txt: string } | null>(null);
-  const [largura, setLargura] = useState(700);
+  const [largura, setLargura] = useState(300);
   const areaRef = useRef<HTMLDivElement>(null);
   const ponteiros = useRef(new Map<number, { x: number; y: number }>());
   const gesto = useRef<{ v: [number, number]; x0: number; dist0: number } | null>(null);
@@ -29,7 +29,7 @@ export function LinhaTempoOperacao({ dados, dias, diaFixo }: { dados: HoraOp[]; 
   useEffect(() => { setVis([0, DIA_MIN]); }, [dia]);
   useEffect(() => {
     const el = areaRef.current; if (!el) return;
-    const ro = new ResizeObserver(() => setLargura(el.clientWidth || 700)); ro.observe(el); setLargura(el.clientWidth || 700);
+    const ro = new ResizeObserver(() => setLargura(el.clientWidth || 300)); ro.observe(el); setLargura(el.clientWidth || 300);
     return () => ro.disconnect();
   }, []);
 
@@ -112,7 +112,7 @@ export function LinhaTempoOperacao({ dados, dias, diaFixo }: { dados: HoraOp[]; 
   const dm = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {!diaFixo && <label>Dia{" "}
           <select value={dia} onChange={(e) => setDia(e.target.value)} className="ml-1 rounded border px-2 py-1">
@@ -128,7 +128,7 @@ export function LinhaTempoOperacao({ dados, dias, diaFixo }: { dados: HoraOp[]; 
       </div>
 
       {linhas.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Sem horas de operação neste dia.</p> : (
-        <div className="flex select-none">
+        <div className="flex min-w-0 select-none">
           <div className="shrink-0" style={{ width: LABEL, paddingRight: LABEL ? 8 : 0 }}>
             <div style={{ height: 22 }} />
             {linhas.map((l) => (
@@ -139,7 +139,7 @@ export function LinhaTempoOperacao({ dados, dias, diaFixo }: { dados: HoraOp[]; 
           </div>
           <div ref={areaRef} className="relative min-w-0 flex-1 cursor-grab active:cursor-grabbing" style={{ touchAction: "pan-y" }}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setDica(null)}>
-            <svg width={largura} height={22 + linhas.length * ALT} className="block">
+            <svg width={largura} height={22 + linhas.length * ALT} className="block max-w-full">
               <defs><pattern id="hachura" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#B8B8B8" strokeWidth="2.5" /></pattern></defs>
               {marcas.map((m) => (
                 <g key={m}>

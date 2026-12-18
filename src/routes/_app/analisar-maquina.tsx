@@ -10,14 +10,14 @@ import { LinhaTempoOperacao } from "@/components/gms/linha-tempo-operacao";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioMaquinas } from "@/components/relatorios/relatorio-maquinas";
 import { PageHeader } from "@/components/layout/page-header";
-import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
+import { AbasNav, BarraFiltros, FiltroSelect, Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useClassesMaquina } from "@/lib/maquina-classe";
 
-type Aba = "analise" | "utilizacao" | "relatorio";
+type Aba = "utilizacao" | "relatorio";
 export const Route = createFileRoute("/_app/analisar-maquina")({
-  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "utilizacao" || s["aba"] === "relatorio" ? { aba: s["aba"] } : {}),
+  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "relatorio" ? { aba: "relatorio" } : {}),
   head: () => ({ meta: [{ title: "Analisar Máquinas — HUB GMS" }, { name: "description", content: "Horas, área, combustível e utilização por máquina." }] }),
   component: AnalisarMaquina,
 });
@@ -150,7 +150,7 @@ function CartaoMaquina({ g, ops }: { g: GrupoMaq; ops: Ops | undefined }) {
     return { ...acc, velTrabalhandoKmh: acc.trabalhandoS > 0 && vel > 0 ? vel / acc.trabalhandoS : null };
   }, [g.dias]);
   return (
-    <div className="rounded-xl border bg-card p-4 shadow-sm">
+    <div className="min-w-0 rounded-xl border bg-card p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <b className="text-base">{g.maquina}</b>
         <span className="text-xs text-muted-foreground">{[g.modelo, g.tipo, g.fazenda].filter(Boolean).join(" · ")}</span>
@@ -178,33 +178,24 @@ function CartaoMaquina({ g, ops }: { g: GrupoMaq; ops: Ops | undefined }) {
 function AnalisarMaquina() {
   const f = useFiltros();
   const celular = useIsMobile();
-  const { aba = "analise" } = Route.useSearch();
+  const { aba = "utilizacao" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [tipo, setTipo] = useState("");
   const [maquina, setMaquina] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
 
-  const q = useQuery({ queryKey: ["maquina-dia", f.ini, f.fim], queryFn: () => listMaquinaDia(f.ini, f.fim), enabled: aba === "analise" || aba === "utilizacao" });
+  const q = useQuery({ queryKey: ["maquina-dia", f.ini, f.fim], queryFn: () => listMaquinaDia(f.ini, f.fim), enabled: aba === "utilizacao" });
   const u = useQuery({ queryKey: ["utilizacao", f.ini, f.fim], queryFn: () => listUtilizacao(f.ini, f.fim), enabled: aba === "utilizacao", retry: false });
 
   const { classes, tipoDe } = useClassesMaquina();
   const ordemTipos = (xs: string[]) => { const o = new Map(classes.map((c, i) => [c.nome, i])); return [...new Set(xs.filter(Boolean))].sort((a, b) => (o.get(a) ?? 99) - (o.get(b) ?? 99)); };
   const dados = useMemo(() => (q.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda).map((d) => ({ ...d, tipo: d.maquina ? tipoDe({ serial: d.serial, nome: d.maquina }) : "" })), [q.data, f.fazenda, tipoDe]);
-  const tipos = useMemo(() => ordemTipos(dados.map((d) => d.tipo)), [dados, classes]); // eslint-disable-line react-hooks/exhaustive-deps
-  const maquinas = useMemo(() => [...new Set(dados.map((d) => d.maquina).filter(Boolean))].sort(), [dados]);
-  const lista = useMemo(() => dados.filter((d) => (!tipo || d.tipo === tipo) && (!maquina || d.maquina === maquina)), [dados, tipo, maquina]);
 
 
   const dU = useMemo(() => (u.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda).map((d) => ({ ...d, tipo: tipoDe({ serial: d.serial, nome: d.maquina, modelo: d.modelo }) })), [u.data, f.fazenda, tipoDe]);
   const tiposU = useMemo(() => ordemTipos(dU.map((d) => d.tipo)), [dU, classes]); // eslint-disable-line react-hooks/exhaustive-deps
   const maquinasU = useMemo(() => [...new Set(dU.map((d) => d.maquina).filter(Boolean))].sort(), [dU]);
   const listaU = useMemo(() => dU.filter((d) => (!tipo || d.tipo === tipo) && (!maquina || d.maquina === maquina)), [dU, tipo, maquina]);
-
-  const resumo = useMemo(() => {
-    const s = { ha: 0, hDentro: 0, litros: 0 };
-    lista.forEach((d) => { s.ha += d.haDentro; s.hDentro += d.horasDentro; s.litros += d.litrosDentro; });
-    return s;
-  }, [lista]);
 
   const resU = useMemo(() => {
     const s = { t: 0, tr: 0, o: 0, l: 0, lt: 0, ltr: 0, lo: 0, ate: "", prov: false, n: new Set<string>() };
@@ -250,19 +241,13 @@ function AnalisarMaquina() {
   });
   const descAtual = [nomeFaz && `Fazenda ${nomeFaz}`, maquina && `Máquina ${maquina}`, tipo, f.rotuloPeriodo].filter(Boolean).join(" · ");
 
-  const colAnalise: Coluna<MaquinaDia>[] = [
-    { id: "dia", titulo: "Dia", valor: (d) => d.dia, celula: (d) => dm(d.dia) },
-    { id: "maquina", titulo: "Máquina", valor: (d) => d.maquina, celula: (d) => <b>{d.maquina}</b> },
-    { id: "tipo", titulo: "Tipo", valor: (d) => d.tipo },
-    { id: "fazenda", titulo: "Faz.", valor: (d) => d.fazenda, celula: (d) => d.fazenda || "—" },
-    { id: "ha", titulo: "ha", alinhar: "right", valor: (d) => d.haDentro, celula: (d) => fmt(d.haDentro) },
-    { id: "hop", titulo: "h oper.", alinhar: "right", valor: (d) => d.horasDentro, celula: (d) => fmt(d.horasDentro) },
-    { id: "htot", titulo: "h total", alinhar: "right", valor: (d) => d.horasTotal, celula: (d) => `${fmt(d.horasTotal)}${d.parcial ? "*" : ""}` },
-    { id: "lop", titulo: "L oper.", alinhar: "right", valor: (d) => d.litrosDentro, celula: (d) => fmt(d.litrosDentro, 0) },
-    { id: "ltot", titulo: "L total", alinhar: "right", valor: (d) => d.litrosTotal, celula: (d) => fmt(d.litrosTotal, 0) },
-    { id: "lha", titulo: "L/ha", alinhar: "right", valor: (d) => d.lPorHa, celula: (d) => fmt(d.lPorHa) },
-    { id: "lh", titulo: "L/h", alinhar: "right", valor: (d) => d.lPorHora, celula: (d) => fmt(d.lPorHora) },
-  ];
+  /** área, horas e combustível em operação por máquina e dia (juntados à tabela de utilização) */
+  const opsDia = useMemo(() => {
+    const m = new Map<string, MaquinaDia>();
+    for (const d of dados) if (d.serial) m.set(`${d.dia}|${d.serial}`, d);
+    return m;
+  }, [dados]);
+  const op = (d: UtilizacaoDia) => opsDia.get(`${d.dia}|${d.serial}`);
   const colUtil: Coluna<UtilizacaoDia>[] = [
     { id: "dia", titulo: "Dia", valor: (d) => d.dia, celula: (d) => <span>{dm(d.dia)}{d.provisorio && <span title="Dia ainda pode receber dados atrasados da John Deere" className="ml-1 text-[#EA7F31]">*</span>}</span> },
     { id: "maquina", titulo: "Máquina", valor: (d) => d.maquina, celula: (d) => <b>{d.maquina}</b> },
@@ -272,6 +257,10 @@ function AnalisarMaquina() {
     { id: "transp", titulo: "Transporte", alinhar: "right", valor: (d) => d.transporteS / 3600, celula: (d) => hhmm(d.transporteS) },
     { id: "ocioso", titulo: "Ocioso", alinhar: "right", valor: (d) => d.ociosoS / 3600, celula: (d) => hhmm(d.ociosoS) },
     { id: "motor", titulo: "Motor ligado", alinhar: "right", valor: (d) => d.motorS / 3600, celula: (d) => hhmm(d.motorS) },
+    { id: "ha", titulo: "ha", alinhar: "right", valor: (d) => op(d)?.haDentro ?? null, celula: (d) => fmt(op(d)?.haDentro, 0) },
+    { id: "hop", titulo: "h oper.", alinhar: "right", valor: (d) => op(d)?.horasDentro ?? null, celula: (d) => fmt(op(d)?.horasDentro) },
+    { id: "lop", titulo: "L oper.", alinhar: "right", valor: (d) => op(d)?.litrosDentro ?? null, celula: (d) => fmt(op(d)?.litrosDentro, 0) },
+    { id: "lha", titulo: "L/ha", alinhar: "right", valor: (d) => op(d)?.lPorHa ?? null, celula: (d) => fmt(op(d)?.lPorHa) },
     { id: "ltr", titulo: "L trabalhando", alinhar: "right", valor: (d) => d.combTrabalhandoL, celula: (d) => fmt(d.combTrabalhandoL, 0) },
     { id: "vel", titulo: "km/h trabalhando", alinhar: "right", valor: (d) => d.velTrabalhandoKmh, celula: (d) => fmt(d.velTrabalhandoKmh) },
   ];
@@ -288,26 +277,10 @@ function AnalisarMaquina() {
     <div ref={areaRef}>
       <PageHeader grupo="Analisar" title="Máquinas" description={`Dados John Deere · ${f.rotuloPeriodo}`}>
         <ExportarPdf titulo="Analisar Máquinas" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual} gerar={aba === "utilizacao" ? gerarPdfUtilizacao : undefined}
-          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...ordemTipos(aba === "utilizacao" ? tiposU : tipos).map((x) => ({ value: `t:${x}`, label: `Tipo ${x}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
+          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...tiposU.map((x) => ({ value: `t:${x}`, label: `Tipo ${x}` })), ...maquinasU.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
       </PageHeader>
-      <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "analise" ? {} : { aba: v }, replace: true })}
-        abas={[{ id: "analise", titulo: "Horas, área e combustível" }, { id: "utilizacao", titulo: "Utilização" }, { id: "relatorio", titulo: "Relatório semanal" }]} />
-
-      {aba === "analise" && (
-        <div className="space-y-4">
-          {q.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
-          {q.error && <p className="text-sm text-destructive">Erro: {(q.error as Error).message}</p>}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <KpiCard titulo="Área trabalhada" valor={`${fmt(resumo.ha, 0)} ha`} />
-            <KpiCard titulo="Horas em operação" valor={`${fmt(resumo.hDentro)} h`} />
-            <KpiCard titulo="Combustível em operação" valor={`${fmt(resumo.litros, 0)} L`} />
-          </div>
-          {filtros(tipos, maquinas)}
-          <Tabela colunas={colAnalise} linhas={lista} chave={(d, i) => `${d.dia}|${d.serial}|${i}`} exportar="maquinas-dia" altura={600} ordemInicial={{ id: "dia", dir: "desc" }}
-            cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["tipo", "fazenda", "ha", "hop", "lop", "lha"] }} />
-          <p className="text-xs text-muted-foreground">* total parcial do dia (AEMP ainda acumulando). “—” = sem dado AEMP.</p>
-        </div>
-      )}
+      <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "utilizacao" ? {} : { aba: v }, replace: true })}
+        abas={[{ id: "utilizacao", titulo: "Utilização e operação" }, { id: "relatorio", titulo: "Relatório semanal" }]} />
 
       {aba === "utilizacao" && (
         <div className="space-y-4">
@@ -316,7 +289,7 @@ function AnalisarMaquina() {
           {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} md={listaU.length} maq={resU.n.size} dias={nDias} ops={opsResumo} />}
           {filtros(tiposU, maquinasU)}
           {grupos.length > 0 && (
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
               {(verTodas ? grupos : grupos.slice(0, 24)).map((g) => <CartaoMaquina key={g.principalId} g={g} ops={opsPorSerial.get(g.serial)} />)}
             </div>
           )}
@@ -325,7 +298,7 @@ function AnalisarMaquina() {
             <summary className="cursor-pointer text-sm font-semibold">Detalhe por dia (tabela)</summary>
             <div className="mt-3">
               <Tabela colunas={colUtil} linhas={listaU} chave={(d) => `${d.dia}|${d.principalId}`} exportar="utilizacao-maquinas" altura={560} ordemInicial={{ id: "dia", dir: "desc" }}
-                cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["trab", "transp", "ocioso", "motor", "ltr", "vel"], corpo: (d) => <BarraEstados d={d} /> }} vazio="Sem dados de utilização neste período." />
+                cartao={{ titulo: (d) => <>{d.maquina}</>, destaque: (d) => <span className="text-sm font-medium">{dm(d.dia)}</span>, campos: ["ha", "hop", "trab", "transp", "ocioso", "ltr", "vel"], corpo: (d) => <BarraEstados d={d} /> }} vazio="Sem dados de utilização neste período." />
             </div>
           </details>
           <p className="text-xs text-muted-foreground">
