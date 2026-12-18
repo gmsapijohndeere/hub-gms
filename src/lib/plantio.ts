@@ -405,20 +405,79 @@ export function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazen
   return `<svg viewBox="0 0 ${(pw + 2 * m).toFixed(0)} ${(ph + 2 * m).toFixed(0)}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
 }
 
-/** Cultivares da fazenda com a área e os talhões em que foram plantadas (para ficar dentro da caixa do mapa). */
-function legendaVariedadesMapa(ts: TalhaoPlantio[]): string {
-  const base = haPorVariedade(ts.filter((t) => t.meta > 0)).filter((v) => v.ha >= 0.5);
-  if (!base.length) return `<div class="vt">Sem plantio registrado.</div>`;
-  const porK = new Map(base.map((v) => [`${v.id ?? "x"}|${v.nome}`, { ...v, tals: new Set<string>() }] as const));
+/**
+ * Quadro "Cultivares plantadas" do mapa da fazenda: TODAS as variedades, com área, % e todos os talhões em que foram plantadas
+ * (em negrito o talhão em que ela é a principal). O quadro vai ao lado do mapa (mapa alto) ou embaixo (mapa largo), o que deixar
+ * o mapa maior, e a letra é ajustada para tudo caber sem cortar.
+ */
+interface ItemVar { nome: string; cor: string; ha: number; pct: number; tals: { nome: string; principal: boolean }[] }
+function itensVariedades(ts: TalhaoPlantio[]): ItemVar[] {
+  const base = haPorVariedade(ts.filter((t) => t.meta > 0)).filter((v) => v.ha > 0);
+  const total = soma(base.map((v) => v.ha));
+  const porK = new Map(base.map((v) => [`${v.id ?? "x"}|${v.nome}`, { ...v, tals: new Map<string, boolean>() }] as const));
   for (const t of ts) {
     if (t.meta <= 0 || t.realizado <= 0) continue;
-    for (const v of t.variedades) if (v.ha > 0) porK.get(`${v.id ?? "x"}|${v.nome}`)?.tals.add(t.talhao);
+    const vs = t.variedades.filter((v) => v.ha > 0);
+    const top = [...vs].sort((a, b) => b.ha - a.ha)[0];
+    for (const v of vs) porK.get(`${v.id ?? "x"}|${v.nome}`)?.tals.set(t.talhao, v === top);
   }
-  const total = soma(base.map((v) => v.ha));
-  return [...porK.values()].map((v) => {
-    const tals = [...v.tals].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true })).join(" · ");
-    return `<div class="vl"><div class="vh"><i style="background:${v.cor}"></i><b>${esc(v.nome)}</b><span>${fmt(v.ha, 0)} ha · ${total > 0 ? fmt((100 * v.ha) / total, 0) : "—"}%</span></div>${tals ? `<div class="vt">${esc(tals)}</div>` : ""}</div>`;
-  }).join("");
+  return [...porK.values()].map((v) => ({
+    nome: v.nome, cor: v.cor, ha: v.ha, pct: total > 0 ? (100 * v.ha) / total : 0,
+    tals: [...v.tals.entries()].sort((a, b) => a[0].localeCompare(b[0], "pt-BR", { numeric: true })).map(([nome, principal]) => ({ nome, principal })),
+  }));
+}
+/** Maior letra (px) e nº de colunas em que a lista cabe na caixa larg × alt (px). */
+function ajustarLista(itens: ItemVar[], larg: number, alt: number, colunas: number[]): { f: number; cols: number; alt: number } {
+  // menos colunas primeiro (lista mais legível); só divide em mais colunas se a letra ficaria abaixo de 7,5 px
+  for (const [k, cols] of colunas.entries()) {
+    for (let f = 10.5; f >= (k === colunas.length - 1 ? 5 : 7.5); f -= 0.25) {
+      const w = (larg - (cols - 1) * 12) / cols - 14;
+      const ft = f * 0.86;
+      const alturas = itens.map((it) => {
+        const chars = it.tals.reduce((a, t) => a + t.nome.length + 3, 0);
+        const linhas = it.tals.length ? Math.ceil((chars * 0.56 * ft) / w) : 0;
+        const cab = Math.ceil(((it.nome.length + 15) * 0.6 * f + 16) / w);
+        return cab * f * 1.3 + linhas * ft * 1.28 + 4;
+      });
+      // colunas preenchidas em ordem (como o CSS column-count), equilibradas
+      const tot = soma(alturas);
+      let col = 0, acc = 0, maxCol = 0;
+      for (const h of alturas) { if (acc + h > tot / cols + 1 && col < cols - 1 && acc > 0) { maxCol = Math.max(maxCol, acc); acc = 0; col++; } acc += h; }
+      maxCol = Math.max(maxCol, acc);
+      const h = maxCol + f * 1.4 + 6;
+      if (h <= alt) return { f, cols, alt: h };
+    }
+  }
+  return { f: 5, cols: colunas[colunas.length - 1]!, alt };
+}
+function htmlVariedades(itens: ItemVar[], f: number, cols: number): string {
+  if (!itens.length) return `<div class="ovt">Cultivares plantadas</div><div class="vt">Sem plantio registrado.</div>`;
+  const lin = itens.map((v) => `<div class="vl"><div class="vh"><em><i style="background:${v.cor}"></i><b>${esc(v.nome)}</b></em><span>${fmt(v.ha, 0)} ha · ${fmt(v.pct, 0)}%</span></div>${v.tals.length ? `<div class="vt">${v.tals.map((t) => { const n = esc(t.nome).replace(/ /g, "&nbsp;"); return t.principal ? `<b>${n}</b>` : n; }).join(" · ")}</div>` : ""}</div>`).join("");
+  return `<div class="ovt">Cultivares plantadas · ${itens.length} <span>negrito = variedade principal do talhão</span></div><div class="ovg" style="font-size:${f.toFixed(2)}px;column-count:${cols}">${lin}</div>`;
+}
+/** Caixa do mapa da fazenda (700 × 466 px úteis no A4 paisagem): escolhe lado ou embaixo para a lista de variedades. */
+function mapaComVariedades(svg: string, ts: TalhaoPlantio[]): string {
+  const itens = itensVariedades(ts);
+  const W = 700, H = 466; // área útil dentro do cartão do mapa (px, A4 paisagem)
+  const vb = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+  const mw = vb ? Number(vb[1]) : 1, mh = vb ? Number(vb[2]) : 1;
+  // lado: a lista ocupa só a largura de que precisa (entre 30% e 46%)
+  let lado = { esc: 0, larg: 0, f: 0, cols: 1 };
+  for (const fr of [0.3, 0.34, 0.38, 0.42, 0.46]) {
+    const a = ajustarLista(itens, W * fr - 16, H - 16, [1, 2]);
+    const esc1 = Math.min((W * (1 - fr)) / mw, H / mh);
+    const nota = esc1 * Math.sqrt(Math.min(a.f, 9.5) / 9.5); // mapa maior, sem deixar a letra pequena demais
+    if (nota > lado.esc) lado = { esc: nota, larg: fr, f: a.f, cols: a.cols };
+  }
+  let baixo = { esc: 0, alt: 0, f: 0, cols: 3 };
+  for (const fr of [0.22, 0.28, 0.34, 0.4, 0.46]) {
+    const a = ajustarLista(itens, W - 16, H * fr - 8, [2, 3, 4]);
+    const esc1 = Math.min(W / mw, (H - a.alt) / mh);
+    const nota = esc1 * Math.sqrt(Math.min(a.f, 9.5) / 9.5);
+    if (nota > baixo.esc) baixo = { esc: nota, alt: a.alt, f: a.f, cols: a.cols };
+  }
+  if (lado.esc >= baixo.esc) return `<div class="mapa mapaov lado"><div class="mapasvg">${svg}</div><div class="ovvar" style="width:${(lado.larg * 100).toFixed(0)}%">${htmlVariedades(itens, lado.f, lado.cols)}</div></div>`;
+  return `<div class="mapa mapaov baixo"><div class="mapasvg">${svg}</div><div class="ovvar">${htmlVariedades(itens, baixo.f, baixo.cols)}</div></div>`;
 }
 
 function legendaStatus(cores: CoresStatus, nomeCultura: string, porVariedade = false): string {
@@ -669,7 +728,7 @@ ${painelAndamentoGeral(e.talhoes, lista, res, area, plantado, restante, pctGms, 
 <div class="big"><small>% DE PLANTIO</small><b>${pct1(r.pct)}</b>${barra(r.pct, "#A0C64B")}<div class="bigi">${chipStatus(r.status)}</div></div>
 <div class="term"><small>${r.status === "CONCLUIDO" ? "PLANTIO CONCLUÍDO EM" : "TÉRMINO ESTIMADO"}</small><b>${tm.data}</b><em>${esc(tm.detalhe)}</em></div>
 ${cartaoEficienciaFazenda(e.dias, f, r)}</div>
-<div class="cartao mapacard"><div class="ct">Mapa — ${esc(nome)}</div><div class="mapa mapaov"><div class="mapasvg">${svgMapaPlantio(e.geo, e.talhoes, f, e.cores, polsF, polsF.length ? "misto" : "status")}</div><div class="ovvar"><div class="ovt">Cultivares plantadas</div><div class="ovg">${legendaVariedadesMapa(ts)}</div></div></div>${legendaStatus(e.cores, nomeCultura, polsF.length > 0)}</div></div>
+<div class="cartao mapacard"><div class="ct">Mapa — ${esc(nome)}</div>${mapaComVariedades(svgMapaPlantio(e.geo, e.talhoes, f, e.cores, polsF, polsF.length ? "misto" : "status"), ts)}${legendaStatus(e.cores, nomeCultura, polsF.length > 0)}</div></div>
 ${blocoTimelineFazenda(e, f, r, base)}</div>${rodape}</div>`;
     return { id: `faz:${f}`, titulo: `Fazenda ${nome}`, html };
   });
@@ -695,11 +754,13 @@ export const CSS_PLANTIO = `${CSS_ADUBACAO}
 .adb .cvs { padding:0 10px; overflow:hidden; } .adb .cv { display:grid; grid-template-columns:12px 1fr auto; gap:6px; align-items:center; padding:2.5px 0; font-size:8.5px; border-bottom:.5px solid #EEEDE3; } .adb .cv i { width:10px; height:10px; border-radius:2px; display:block; }
 .adb .mapaov { display:flex; flex-direction:column; }
 .adb .mapasvg { flex:1; min-height:0; }
-.adb .ovvar { flex:none; max-height:34%; overflow:hidden; background:rgba(255,255,255,.92); border-top:.5px solid #cfcab8; padding:4px 8px 3px; }
-.adb .ovg { display:grid; grid-template-columns:repeat(2,1fr); gap:0 14px; }
-.adb .ovt { font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:.3px; color:#3E5923; margin-bottom:2px; }
-.adb .vl { margin-bottom:2.5px; } .adb .vh { display:grid; grid-template-columns:9px 1fr auto; gap:4px; align-items:center; font-size:7.5px; } .adb .vh i { width:8px; height:8px; border-radius:2px; display:block; } .adb .vh span { color:#555; }
-.adb .vt { font-size:6.5px; color:#6b6b60; line-height:1.25; padding-left:13px; }
+.adb .ovvar { flex:none; overflow:hidden; background:#fff; padding:4px 8px 3px; }
+.adb .mapaov.lado { flex-direction:row; } .adb .mapaov.lado .ovvar { border-left:.5px solid #cfcab8; }
+.adb .mapaov.baixo .ovvar { border-top:.5px solid #cfcab8; }
+.adb .ovg { column-gap:12px; column-fill:balance; }
+.adb .ovt { font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:.3px; color:#3E5923; margin-bottom:3px; } .adb .ovt span { font-weight:400; text-transform:none; color:#6b6b60; margin-left:6px; letter-spacing:0; }
+.adb .vl { break-inside:avoid; padding:1.5px 0 2px; border-bottom:.5px solid #EEEDE3; } .adb .vh { display:flex; flex-wrap:wrap; gap:0 .4em; align-items:center; } .adb .vh em { display:flex; gap:.4em; align-items:center; font-style:normal; } .adb .vh i { width:.85em; height:.85em; border-radius:2px; display:block; flex:none; } .adb .vh b { color:#222; } .adb .vh span { color:#555; white-space:nowrap; margin-left:auto; }
+.adb .vt { font-size:.86em; color:#6b6b60; line-height:1.28; padding-left:1.3em; } .adb .vt b { color:#222; font-weight:700; }
 .adb .efi { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; padding:0 8px 4px; } .adb .ef { background:#F6F5EE; border-radius:4px; padding:3px 6px; } .adb .ef small { display:block; font-size:6.5px; text-transform:uppercase; color:#6b6b60; letter-spacing:.2px; } .adb .ef b { font-size:11px; color:#3E5923; } .adb .ef em { display:block; font-size:6.5px; color:#888; font-style:normal; }
 .adb .tlcard { flex:none; } .adb .tlcard .tl { padding:0; } .adb .tlcard .legmapa { padding-top:1px; } .adb .tlcard .tli { display:flex; flex-wrap:wrap; gap:2px 8px; align-items:center; }
 .adb .tl { display:grid; grid-template-columns:72px 1fr 150px; gap:8px; align-items:center; border-bottom:.5px solid #EEEDE3; padding:2px 0; }
