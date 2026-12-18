@@ -33,7 +33,7 @@ export async function listOperacaoMaquina(atividade: Atividade, cultura: string,
   }
   return out.map((r) => ({
     dia: str(r["dia"]), fazenda: str(r["fazenda"]), cultura: str(r["cultura"]), talhao: str(r["talhao"]), maquina: str(r["maquina"]), modelo: str(r["modelo"]),
-    tipo: str(r["tipo_maquina"]), serial: str(r["serial"]), implSerial: str(r["implemento_serial"]), largura: num(r["largura_m"]),
+    tipo: str(r["tipo_maquina"]), serial: str(r["serial"]) || (str(r["maquina"]) ? `${PREFIXO_NOME}${str(r["maquina"])}` : ""), implSerial: str(r["implemento_serial"]), largura: num(r["largura_m"]),
     ha: num(r["ha_trabalhada"]) ?? 0, horas: num(r["horas"]) ?? 0, litros: num(r["combustivel_l"]), vel: num(r["velocidade_kmh"]), operationId: str(r["operation_id"]),
   }));
 }
@@ -64,13 +64,19 @@ const fecha = (a: Acc, diesel: number): Tot => {
   return { ha: a.ha, horas: a.h, ef: a.h > 0 ? a.ha / a.h : null, vel: a.hV > 0 ? a.velH / a.hV : null, lha, rs: lha != null ? lha * diesel : null };
 };
 
+/** Máquinas sem número de série na exportação (operações lançadas só com o nome) são identificadas pelo nome, com este prefixo no lugar do serial. */
+export const PREFIXO_NOME = "NOME:";
+/** Colheitadeiras reconhecidas só pelo nome (S550, S650 a S690, S750 a S790 e 9570 a 9970 STS), com ou sem prefixo de frota (ex.: "TC 420 - S670", "670", "s680"). */
+export const colheitadeiraPorNome = (nome: string) => /(?:^|[^A-Z0-9])(?:S?(?:5[05]0|6[5-9]0|7[5-9]0)|9[5-9]70(?: STS)?)(?:[^0-9]|$)/i.test(nome);
+const ehColheitadeira = (r: LinhaOp) => r.tipo === "COLHEDORA" || r.tipo === "COLHEDORA_ALGODAO" || (r.serial.startsWith(PREFIXO_NOME) && colheitadeiraPorNome(r.maquina));
+
 /** Velocidade e eficiência fisicamente impossíveis indicam leitura corrompida da exportação (ex.: GPS com valor absurdo); a linha é descartada. */
 const VEL_MAX_KMH = 40, EF_MAX_HA_H = 80;
 export const linhaPlausivel = (r: LinhaOp) => (r.vel == null || r.vel <= VEL_MAX_KMH) && (r.horas <= 0 || r.ha / r.horas <= EF_MAX_HA_H);
 
 /** Só entram linhas com máquina identificada (serial) e leitura plausível; na colheita, só colheitadeiras. */
 export function filtrarLinhas(rows: LinhaOp[], atividade: Atividade): LinhaOp[] {
-  return rows.filter((r) => r.serial !== "" && r.fazenda !== "" && r.ha > 0 && linhaPlausivel(r) && (atividade === "PLANTIO" || r.tipo === "COLHEDORA" || r.tipo === "COLHEDORA_ALGODAO"));
+  return rows.filter((r) => r.serial !== "" && (atividade === "COLHEITA" || !r.serial.startsWith(PREFIXO_NOME)) && r.fazenda !== "" && r.ha > 0 && linhaPlausivel(r) && (atividade === "PLANTIO" || ehColheitadeira(r)));
 }
 
 function rotuloGrupo(atividade: Atividade, r: LinhaOp): { rotulo: string; linhas: number | null } {
