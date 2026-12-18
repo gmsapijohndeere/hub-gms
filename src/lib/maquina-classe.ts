@@ -26,6 +26,8 @@ export const REGRAS_PADRAO: RegraClasse[] = [
   r(3, "TRATORES", "nome", "comeca", "TR", 20),
   r(4, "PULVERIZADORES", "modelo", "igual", "400R", 30), r(5, "PULVERIZADORES", "modelo", "igual", "440R", 30), r(6, "PULVERIZADORES", "modelo", "igual", "M4040", 30), r(7, "PULVERIZADORES", "nome", "contem", "4040M", 30),
   r(8, "COLH_GRAOS", "modelo", "igual", "S690", 40), r(9, "COLH_GRAOS", "modelo", "igual", "S780", 40),
+  // colheitadeiras da parceira AGRO JK COLHEITAS (colhem a Cristalina)
+  r(11, "COLH_GRAOS", "modelo", "igual", "S770", 40), r(12, "COLH_GRAOS", "modelo", "igual", "S680", 40), r(13, "COLH_GRAOS", "modelo", "igual", "9770 STS", 40),
   r(10, "COLH_ALGODAO", "modelo", "igual", "CP770", 50),
 ];
 

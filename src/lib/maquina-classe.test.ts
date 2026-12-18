@@ -15,6 +15,9 @@ describe("classificar máquinas", () => {
     expect(c("CL 037 - S690", "S690")).toBe("COLH_GRAOS");
     expect(c("CL 054 - S780", "S780")).toBe("COLH_GRAOS");
     expect(c("CL 053 - CP770", "CP770")).toBe("COLH_ALGODAO");
+    expect(c("S770 N25", "S770")).toBe("COLH_GRAOS");
+    expect(c("S680 N58", "S680")).toBe("COLH_GRAOS");
+    expect(c("9770 N06", "9770 STS")).toBe("COLH_GRAOS");
     expect(c("VC 082 - AXOR 3131", "CAMINHÃO")).toBe("OUTROS");
   });
   it("tipo forçado manualmente vale mais que as regras", () => {
