@@ -19,8 +19,6 @@ export type MaqSem = {
   hTrab: number; hTot: number; vel: number | null; litrosTrab: number; litrosTot: number;
   ha: number; temDados: boolean; ef: number | null; lha: number | null; rs: number | null;
   ut: number | null; pT: number; pTr: number; pO: number;
-  /** Distribuidores 400R DN: a John Deere entrega a utilização do motor inconsistente, então ficam fora do gráfico e da média de utilização. */
-  foraUtil: boolean;
 };
 
 export type Agg = { ha: number; horas: number; ef: number | null; vel: number | null; lha: number | null; rs: number | null; dieselSem: number; ut: number | null; trab: number; sem: number };
@@ -49,7 +47,6 @@ export function montarMaquinas(roster: MaqRel[], util: UtilizacaoDia[], diesel: 
       hTrab, hTot, vel, litrosTrab: a?.lt ?? 0, litrosTot: a?.ltot ?? 0, ha, temDados,
       ef: temDados ? ha / hTrab : null, lha, rs: lha != null ? lha * diesel : null,
       ut: hTot > 0 && temDados ? (100 * hTrab) / hTot : null, pT: pc(a?.t ?? 0), pTr: pc(a?.tr ?? 0), pO: pc(a?.o ?? 0),
-      foraUtil: /400R/.test(m.maquina),
     };
   });
 }
@@ -61,7 +58,7 @@ export function agregar(g: MaqSem[], diesel: number): Agg {
   const lt = com.reduce((s, m) => s + m.litrosTrab, 0);
   const ltot = com.reduce((s, m) => s + m.litrosTot, 0);
   const vel = horas > 0 ? com.reduce((s, m) => s + (m.vel ?? 0) * m.hTrab, 0) / horas : null;
-  const u = com.filter((m) => !m.foraUtil && m.hTot > 0);
+  const u = com.filter((m) => m.hTot > 0);
   const hT = u.reduce((s, m) => s + m.hTot, 0), hW = u.reduce((s, m) => s + m.hTrab, 0);
   const lha = ha > 0 ? lt / ha : null;
   return { ha, horas, ef: horas > 0 ? ha / horas : null, vel, lha, rs: lha != null ? lha * diesel : null, dieselSem: ltot * diesel, ut: hT > 0 ? (100 * hW) / hT : null, trab: com.length, sem: g.length - com.length };
@@ -84,7 +81,7 @@ ${corpo}
 
 function cartao(g: MaqSem[], c: Agg, rotulo: string, sub: string): string {
   const com = g.filter((m) => m.temDados);
-  const melhorUt = com.filter((m) => m.ut != null && !m.foraUtil).sort((a, b) => (b.ut ?? 0) - (a.ut ?? 0))[0];
+  const melhorUt = com.filter((m) => m.ut != null).sort((a, b) => (b.ut ?? 0) - (a.ut ?? 0))[0];
   const melhorEf = com.filter((m) => m.ef != null).sort((a, b) => (b.ef ?? 0) - (a.ef ?? 0))[0];
   const melhorRs = com.filter((m) => m.rs != null).sort((a, b) => (a.rs ?? 0) - (b.rs ?? 0))[0];
   const kpis: [string, string][] = [["Horas trabalhadas", `${f(c.horas, 0)}<small> h</small>`], ["Ef. operacional média", `${f(c.ef)}<small> ha/h</small>`], ["Custo por hectare", `R$ ${f(c.rs)}`],
@@ -123,7 +120,7 @@ function tabelaResumo(g: MaqSem[], diesel: number): string {
 }
 
 function graficoUtil(g: MaqSem[]): string {
-  const l = g.filter((m) => m.temDados && m.ut != null && !m.foraUtil && m.hTot > 0).sort((a, b) => (b.ut ?? 0) - (a.ut ?? 0));
+  const l = g.filter((m) => m.temDados && m.ut != null && m.hTot > 0).sort((a, b) => (b.ut ?? 0) - (a.ut ?? 0));
   const seg = (v: number, cor: string, txt: string) => (v > 0 ? `<div style="width:${v}%;background:${cor};color:${txt}">${v >= 6 ? `${f(v, 1)}%` : ""}</div>` : "");
   const barras = l.map((m) => {
     const abaixo = (m.ut ?? 0) < PADRAO;
