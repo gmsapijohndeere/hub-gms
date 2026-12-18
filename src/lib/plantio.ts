@@ -1,3 +1,4 @@
+import { cabecalhoGms } from "./brand";
 import { getSupabase } from "./supabase";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
 import { CSS_ADUBACAO, type GeoTalhao } from "./adubacao";
@@ -177,7 +178,7 @@ export function haPorVariedade(ts: TalhaoPlantio[]): { id: number | null; nome: 
 // ------------------------------------------------------------------------------------------------
 
 const COR_FAZ: Record<string, string> = { AL: "#A0C64B", CR: "#3E5923", MJ: "#E1B75A", SM: "#6D4B16", UI: "#4A90A4", VS: "#C0504D" };
-export const topo = (titulo: string, destaque = "") => `<div class="top"><img src="/gms-logo-branca.png" alt="GMS"><span>${esc(titulo)}</span>${destaque ? `<span class="fzn">${esc(destaque)}</span>` : ""}</div>`;
+export const topo = (titulo: string, destaque = "") => cabecalhoGms({ titulo, destaque });
 /** Texto curto da estimativa de término de uma fazenda. */
 function textoTermino(r: ResumoFaz): { data: string; detalhe: string } {
   if (r.status === "CONCLUIDO") return { data: dmy(r.ultimo), detalhe: "plantio concluído" };
@@ -737,8 +738,6 @@ export const CSS_PLANTIO = `${CSS_ADUBACAO}
 .adb .lat { display:flex; flex-direction:column; gap:6px; min-height:0; }
 .adb .kpi3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .adb .kpi3 .kpi b { font-size:13px; }
-.adb .top .fzn { background:#A0C64B; color:#1d2b0e; border-radius:4px; padding:2px 10px; font-weight:800; font-size:12px; letter-spacing:.4px; }
-.adb .top img { height:30px; padding-right:12px; }
 .adb .term { background:#fff; border-left:4px solid #E1B75A; border-radius:5px; padding:5px 10px; } .adb .term small { display:block; font-size:7.5px; letter-spacing:.4px; color:#6b6b60; } .adb .term b { display:block; font-size:19px; color:#6D4B16; line-height:1.15; } .adb .term em { display:block; font-size:7.5px; color:#555; font-style:normal; }
 .adb .dir { display:flex; flex-direction:column; gap:8px; min-height:0; }
 .adb .big { background:#3E5923; color:#F1F0E7; border-radius:5px; padding:7px 10px 8px; } .adb .big small { display:block; font-size:7.5px; letter-spacing:.4px; opacity:.85; } .adb .big b { display:block; font-size:30px; line-height:1.1; margin-bottom:4px; }

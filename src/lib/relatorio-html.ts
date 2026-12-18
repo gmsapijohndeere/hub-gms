@@ -1,5 +1,6 @@
 import type { TrabalhoDia } from "./trabalho";
 import type { Imagem, MapaOperacao } from "./mapa-operacao";
+import { CSS_CABECALHO_GMS, cabecalhoGms, imprimirComNome } from "./brand";
 
 export const NOME_ATIV: Record<string, string> = {
   PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita",
@@ -112,17 +113,19 @@ export function htmlRelatorio(r: Resumo, m: MapaOperacao, img: Imagem, camada: n
     : r.maquinas.map((q) => `<div class="li"><span>${esc(q)}</span><b></b></div>`).join("");
   const prod = r.produto || m.produto;
   const tabela = r.linhas.length
-    ? `<div class="card" style="margin-top:8px"><div class="ct">Passadas por máquina e dia</div><table class="tb"><thead><tr><th>Dia</th><th>Máquina</th><th>Operador</th><th>Área (ha)</th><th>Horas</th><th>ha/h</th><th>km/h</th><th>Combust. (l)</th><th>Taxa aplic./alvo</th></tr></thead><tbody>${r.linhas.map((l) => `<tr><td>${esc(dmy(l.dia).slice(0, 5))}</td><td>${esc(l.maquina)}</td><td>${esc(l.operador || "—")}</td><td>${fmt(l.ha)}</td><td>${fmt(l.horas)}</td><td>${fmt(l.haPorHora)}</td><td>${fmt(l.velocidade)}</td><td>${fmt(l.litros, 1)}</td><td>${l.taxaAplicada != null ? `${fmt(l.taxaAplicada, 1)} / ${fmt(l.taxaAlvo, 1)} ${esc(fmtUnid(l.taxaUnid))}` : "—"}</td></tr>`).join("")}</tbody></table></div>`
+    ? `<div class="card" style="margin-top:10px"><div class="ct">Passadas por máquina e dia</div><table class="tb"><thead><tr><th>Dia</th><th>Máquina</th><th>Operador</th><th>Área (ha)</th><th>Horas</th><th>ha/h</th><th>km/h</th><th>Combust. (l)</th><th>Taxa aplic./alvo</th></tr></thead><tbody>${r.linhas.map((l) => `<tr><td>${esc(dmy(l.dia).slice(0, 5))}</td><td>${esc(l.maquina)}</td><td>${esc(l.operador || "—")}</td><td>${fmt(l.ha)}</td><td>${fmt(l.horas)}</td><td>${fmt(l.haPorHora)}</td><td>${fmt(l.velocidade)}</td><td>${fmt(l.litros, 1)}</td><td>${l.taxaAplicada != null ? `${fmt(l.taxaAplicada, 1)} / ${fmt(l.taxaAlvo, 1)} ${esc(fmtUnid(l.taxaUnid))}` : "—"}</td></tr>`).join("")}</tbody></table></div>`
     : "";
-  const cab = (n: number) => `<div class="head"><img src="/gms-logo.png" alt="GMS Agronegócios"><div class="t"><b>Relatório de operação</b><br>${esc(ativ)} · ${esc(fazenda)} · ${esc(r.talhao)}<br>${esc(periodo)} · pág. ${n}/2</div></div>`;
+  const cab = (n: number) => cabecalhoGms({ titulo: "Relatório de operação", sub: `${ativ} · ${fazenda} · ${r.talhao} · ${periodo} · pág. ${n}/2`, meta: [["Início", inicio], ["Fim", fim]] });
   const rodape = `<div class="foot">Fonte: John Deere Operations Center (dados registrados pela máquina) · Gerado pelo Hub GMS em ${new Date().toLocaleString("pt-BR", { timeZone: TZ })}</div>`;
-  return `<div class="pg p1">
+  return `<div class="op"><div class="pg p1">
 ${cab(1)}
-<div class="info">${info.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
-<div class="kpis">${kpis.map(([k, v]) => `<div class="kpi"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
 <div class="hero">
+  <div class="lado">
+    <div class="info">${info.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
+    <div class="kpis">${kpis.map(([k, v]) => `<div class="kpi"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
+    <div class="card leg"><div class="ct">Legenda${esc(un)}</div>${legenda}<div class="nota">Quebras naturais · % da área mapeada</div></div>
+  </div>
   <div class="card mapa"><div class="ct">${esc(cam.rotulo)}${esc(un)}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa de aplicação"></div><div class="nota">Resolução do mapa: ${fmt(m.cellM, m.cellM < 10 ? 1 : 0)} m · ${fmt(s.validos, 0)} pontos de máquina</div></div>
-  <div class="card leg"><div class="ct">Legenda${esc(un)}</div>${legenda}<div class="nota">Quebras naturais · % da área mapeada</div></div>
 </div>
 ${rodape}
 </div>
@@ -136,32 +139,34 @@ ${cab(2)}
 </div>
 ${tabela}
 ${rodape}
-</div>`;
+</div></div>`;
 }
 
 const CSS = `
-@page { size: A4 portrait; margin: 8mm; }
+@page { size: A4 landscape; margin: 0; }
 html, body { font-family: Gilroy, Montserrat, Poppins, 'Helvetica Neue', Arial, sans-serif; background: #F1F0E7 !important; color: #222222; -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; }
-.pg { padding: 0; font-size: 10px; }
-.p1 { page-break-after: always; break-after: page; }
-.head { display:flex; align-items:center; justify-content:space-between; background:#fff; color:#3E5923; padding:8px 12px; border-radius:6px; border-bottom:3px solid #A0C64B; }
-.head img { height:38px; width:auto; } .head .t { text-align:right; font-size:10px; line-height:1.45; } .head .t b { font-size:13px; }
-.info { display:grid; grid-template-columns:repeat(4,1fr); gap:4px 10px; background:#fff; border-radius:6px; padding:7px 11px; margin-top:8px; }
-.info small { display:block; color:#6b6b60; font-size:7.5px; } .info b { font-size:9.5px; font-weight:600; }
-.kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:8px 0; }
-.kpi { background:#fff; border-radius:6px; padding:8px 10px; } .kpi small { color:#6b6b60; display:block; font-size:8.5px; } .kpi b { font-size:15px; color:#3E5923; }
-.hero { display:grid; grid-template-columns: 1fr 112px; gap:8px; align-items:start; }
-.card { background:#fff; border-radius:6px; padding:9px 11px; break-inside:avoid; }
-.ct { font-weight:700; color:#3E5923; font-size:10.5px; margin-bottom:6px; }
-.mapa .mimg { display:flex; align-items:center; justify-content:center; height:196mm; background:#F1F0E7; border-radius:3px; }
-.mapa img { max-width:100%; max-height:196mm; width:auto; height:auto; display:block; image-rendering:auto; }
-.nota { color:#6b6b60; font-style:italic; font-size:7.5px; margin-top:5px; }
-.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; align-items:start; }
-.li { display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:0.5px solid #EEEDE3; font-size:9px; } .li span { color:#6b6b60; } .li b { font-weight:600; text-align:right; }
-.lg { display:flex; align-items:center; gap:4px; margin:3px 0; font-size:8.5px; } .lg i { width:12px; height:10px; display:inline-block; flex:none; }
-.lg .v { width:28px; flex:none; } .lg .bar { flex:1; height:6px; background:#E3E2D6; } .lg .bar div { height:6px; background:#3E5923; } .lg .p { width:26px; text-align:right; flex:none; }
-.tb { width:100%; border-collapse:collapse; font-size:8.5px; } .tb th { text-align:left; color:#6b6b60; font-weight:600; border-bottom:1px solid #D9D8CB; padding:3px 4px; } .tb td { padding:3px 4px; border-bottom:0.5px solid #EEEDE3; }
-.foot { margin-top:8px; color:#6b6b60; font-size:8px; text-align:center; }
+${CSS_CABECALHO_GMS}
+.op .pg { width:297mm; height:210mm; box-sizing:border-box; padding:9mm 11mm 8mm; background:#F1F0E7; position:relative; overflow:hidden; font-size:10px; display:flex; flex-direction:column; }
+.op .p1 { page-break-after: always; break-after: page; }
+.op .gh { margin-bottom:9px; }
+.op .info { display:grid; grid-template-columns:repeat(2,1fr); gap:5px 10px; background:#FAF9F4; border:1px solid #E3E0D3; border-radius:10px; padding:9px 12px; }
+.op .info small { display:block; color:#6b6b60; font-size:8px; } .op .info b { font-size:10px; font-weight:600; }
+.op .kpis { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin:8px 0; }
+.op .kpi { background:#FAF9F4; border:1px solid #E3E0D3; border-radius:10px; padding:8px 11px; } .op .kpi small { color:#6b6b60; display:block; font-size:8.5px; } .op .kpi b { font-size:16px; color:#3E5923; }
+.op .hero { flex:1; min-height:0; display:grid; grid-template-columns: 88mm 1fr; gap:10px; align-items:stretch; }
+.op .lado { display:flex; flex-direction:column; min-height:0; }
+.op .card { background:#FAF9F4; border:1px solid #E3E0D3; border-radius:10px; padding:9px 12px; break-inside:avoid; }
+.op .ct { font-weight:800; color:#3E5923; font-size:10.5px; margin-bottom:6px; }
+.op .mapa { display:flex; flex-direction:column; min-height:0; }
+.op .mapa .mimg { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:#F1F0E7; border-radius:6px; overflow:hidden; }
+.op .mapa img { max-width:100%; max-height:150mm; width:auto; height:auto; display:block; image-rendering:auto; }
+.op .nota { color:#6b6b60; font-style:italic; font-size:7.5px; margin-top:5px; }
+.op .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:start; }
+.op .li { display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:0.5px solid #E3E0D3; font-size:9px; } .op .li span { color:#6b6b60; } .op .li b { font-weight:600; text-align:right; }
+.op .lg { display:flex; align-items:center; gap:4px; margin:3px 0; font-size:8.5px; } .op .lg i { width:12px; height:10px; display:inline-block; flex:none; }
+.op .lg .v { width:30px; flex:none; } .op .lg .bar { flex:1; height:6px; background:#E3E2D6; } .op .lg .bar div { height:6px; background:#3E5923; } .op .lg .p { width:28px; text-align:right; flex:none; }
+.op .tb { width:100%; border-collapse:collapse; font-size:8.5px; } .op .tb th { text-align:left; color:#fff; background:#3E5923; font-weight:600; padding:4px 6px; } .op .tb td { padding:3px 6px; border-bottom:0.5px solid #E3E0D3; }
+.op .foot { position:absolute; left:11mm; right:11mm; bottom:5mm; color:#777; font-size:7.5px; text-align:left; }
 `;
 
 /** Celular/tablet: o iframe oculto não imprime no iOS/Android; abre o relatório numa aba própria com botão "Imprimir / salvar PDF". */
@@ -182,9 +187,9 @@ export function escreverJanelaImpressao(w: Window, html: string) {
   w.document.open(); w.document.write(doc); w.document.close();
 }
 
-export function imprimirHtml(corpo: string, titulo: string, cssExtra = "") {
+export function imprimirHtml(corpo: string, titulo: string, cssExtra = "", janelaAberta: Window | null = null) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(titulo)}</title><style>${CSS}${cssExtra}</style></head><body>${corpo}</body></html>`;
-  const janela = abrirJanelaImpressao();
+  const janela = janelaAberta ?? abrirJanelaImpressao();
   if (janela) { escreverJanelaImpressao(janela, html); return; }
   const iframe = document.createElement("iframe");
   iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
@@ -196,13 +201,7 @@ export function imprimirHtml(corpo: string, titulo: string, cssExtra = "") {
   const prontas = Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise<void>((ok) => { im.onload = im.onerror = () => ok(); }))));
   void Promise.race([prontas, new Promise((ok) => setTimeout(ok, 8000))]).then(() => Promise.all(imgs.map((im) => im.decode().catch(() => undefined)))).then(() => {
     setTimeout(() => {
-      // o Chrome sugere o título da página principal como nome do PDF
-      const tituloAntes = document.title;
-      document.title = titulo;
-      const volta = () => { document.title = tituloAntes; };
-      win.addEventListener("afterprint", volta, { once: true });
-      win.focus(); win.print();
-      setTimeout(() => { volta(); iframe.remove(); }, 3000);
+      imprimirComNome(win, titulo, () => iframe.remove());
     }, 300);
   });
 }

@@ -23,7 +23,7 @@ export async function listUtilizacao(ini: string, fim: string): Promise<Utilizac
     if (rows.length < 1000) break;
   }
   return out.map((r) => ({
-    dia: s(r["dia"]), principalId: s(r["principal_id"]), maquina: s(r["maquina"]) || s(r["serial"]), serial: s(r["serial"]), modelo: s(r["modelo"]), tipo: s(r["tipo_jd"]), fazenda: s(r["fazenda_codigo"]),
+    dia: s(r["dia"]), principalId: s(r["principal_id"]), maquina: s(r["maquina"]) || s(r["serial"]), serial: s(r["serial"]), modelo: s(r["modelo"]), tipo: s(r["tipo_jd"]), fazenda: s(r["fazenda"]) || s(r["fazenda_codigo"]),
     trabalhandoS: n(r["trabalhando_s"]) ?? 0, transporteS: n(r["transporte_s"]) ?? 0, ociosoS: n(r["ocioso_s"]) ?? 0, motorS: n(r["motor_s"]) ?? 0,
     combTrabalhandoL: n(r["comb_trabalhando_l"]), combTransporteL: n(r["comb_transporte_l"]), combOciosoL: n(r["comb_ocioso_l"]),
     velTrabalhandoKmh: n(r["vel_trabalhando_kmh"]), velTransporteKmh: n(r["vel_transporte_kmh"]),

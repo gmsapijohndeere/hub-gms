@@ -1,3 +1,5 @@
+import { nomeArquivoPdf } from "@/lib/brand";
+import { CSS_UTILIZACAO, htmlUtilizacaoMaquinas } from "@/lib/relatorio-utilizacao";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -204,6 +206,10 @@ function AnalisarMaquina() {
     return () => { f.set({ fazenda: ant.fazenda }); setTipo(ant.tipo); setMaquina(ant.maquina); };
   };
   const nomeFaz = FAZENDAS.find((x) => x.codigo === f.fazenda)?.nome;
+  const gerarPdfUtilizacao = (escopo: string) => (listaU.length === 0 ? null : {
+    html: htmlUtilizacaoMaquinas(listaU, { ini: f.ini, fim: f.fim, escopo }), css: CSS_UTILIZACAO,
+    nome: nomeArquivoPdf("Utilização das Máquinas", escopo, `${f.ini.split("-").reverse().join("-")} a ${f.fim.split("-").reverse().join("-")}`),
+  });
   const descAtual = [nomeFaz && `Fazenda ${nomeFaz}`, maquina && `Máquina ${maquina}`, tipo, f.rotuloPeriodo].filter(Boolean).join(" · ");
 
   const colAnalise: Coluna<MaquinaDia>[] = [
@@ -243,7 +249,7 @@ function AnalisarMaquina() {
   return (
     <div ref={areaRef}>
       <PageHeader grupo="Analisar" title="Máquinas" description={`Dados John Deere · ${f.rotuloPeriodo}`}>
-        <ExportarPdf titulo="Analisar Máquinas" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
+        <ExportarPdf titulo="Analisar Máquinas" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual} gerar={aba === "utilizacao" ? gerarPdfUtilizacao : undefined}
           opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
       </PageHeader>
       <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "analise" ? {} : { aba: v }, replace: true })}

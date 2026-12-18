@@ -1,3 +1,4 @@
+import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -175,7 +176,7 @@ function Mapa() {
     if (!talQ.data || !geo.data || !polQ.data) return;
     void getCoresStatus().then((cores) => {
       const pags = paginasMapaVariedade({ cultura, safra: f.safra, talhoes: talQ.data!, geo: geo.data!, poligonos: polQ.data!, cores, fazenda: f.fazenda || undefined });
-      imprimirHtml(`<div class="adb">${pags.map((x) => x.html).join("")}</div>`, `Mapa de Variedades ${CULTURAS_PLANTIO[cultura] ?? cultura} ${f.safra}`, CSS_PLANTIO + CSS_MAPA_VARIEDADE);
+      imprimirHtml(`<div class="adb">${pags.map((x) => x.html).join("")}</div>`, nomeArquivoPdf("Mapa de Variedades", CULTURAS_PLANTIO[cultura] ?? cultura, `Safra ${f.safra}`, f.fazenda ? `Fazenda ${f.fazenda}` : "", dataHoje()), CSS_PLANTIO + CSS_MAPA_VARIEDADE);
     });
   };
   useEffect(() => { setSelKey(null); }, [f.fazenda]);

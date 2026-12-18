@@ -1,3 +1,4 @@
+import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, format, parseISO, subDays } from "date-fns";
@@ -47,7 +48,7 @@ export function RelatorioOperacao({ op, dia, titulo, onFechar }: Props) {
 
   function gerar() {
     if (!mapa || !img || !resumo) return;
-    imprimirHtml(htmlRelatorio(resumo, mapa, img, camada), `Relatório de operação — ${titulo}`);
+    imprimirHtml(htmlRelatorio(resumo, mapa, img, camada), nomeArquivoPdf("Relatório de Operação", titulo, dataHoje()));
   }
 
   return (

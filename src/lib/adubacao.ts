@@ -1,3 +1,4 @@
+import { CSS_CABECALHO_GMS, cabecalhoGms } from "./brand";
 import { getSupabase } from "./supabase";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
 
@@ -117,7 +118,7 @@ const kpis = (t: Total, rotuloMeta: string) =>
   `<div class="kpis">${[[rotuloMeta, `${fmt(t.meta)} ha`, "#A0C64B"], ["Área aplicada", `${fmt(t.aplicada)} ha`, "#A0C64B"], ["Área faltante", `${fmt(t.faltante)} ha`, "#E1B75A"], ["% concluído", t.pct != null ? `${fmt(t.pct)} %` : "—", "#9a968a"]]
     .map(([k, v, c]) => `<div class="kpi" style="border-top-color:${c}"><small>${esc(k!)}</small><b>${esc(v!)}</b></div>`).join("")}</div>`;
 
-const topo = (titulo: string) => `<div class="top"><img src="/gms-logo-branca.png" alt="GMS"><span>${esc(titulo)}</span></div>`;
+const topo = (titulo: string) => cabecalhoGms({ titulo });
 
 function donut(pct: number): string {
   const r = 70, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, pct)) / 100;
@@ -161,12 +162,12 @@ export function htmlAdubacao(produto: string, safra: string, rows: TalhaoAdub[],
 }
 
 export const CSS_ADUBACAO = `
+${CSS_CABECALHO_GMS}
 @page { size: A4 landscape; margin: 6mm; }
 .adb { font-family: Gilroy, Montserrat, Poppins, 'Helvetica Neue', Arial, sans-serif; color:#222; font-size:10px; }
 .adb .pgA { background:#F1F0E7; width:285mm; height:197mm; box-sizing:border-box; position:relative; overflow:hidden; page-break-after:always; break-after:page; margin:0 auto 10px; display:flex; flex-direction:column; }
 .adb .pgA:last-child { page-break-after:auto; break-after:auto; }
-.adb .top { background:#3E5923; color:#F1F0E7; display:flex; align-items:center; gap:12px; padding:7px 14px; font-weight:600; font-size:11px; }
-.adb .top img { height:26px; width:auto; background:transparent; padding-right:12px; border-right:1px solid rgba(241,240,231,.4); }
+.adb .gh { padding:8px 14px 0; }
 .adb .corpo { padding:10px 14px 4px; flex:1; min-height:0; display:flex; flex-direction:column; }
 .adb h2 { margin:0; font-size:14px; color:#222; } .adb .sub { color:#6b6b60; font-size:8.5px; margin:1px 0 7px; }
 .adb .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:8px; }
