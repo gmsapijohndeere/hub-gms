@@ -29,7 +29,7 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
     const doc = quadro.contentDocument;
     if (!doc) { quadro.remove(); throw new Error("sem iframe"); }
     doc.open();
-    doc.write(`<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><style>html,body{margin:0;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222}${cssParaTela(css)}</style></head><body>${corpo}</body></html>`);
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=${LARGURA_PX}"><base href="${location.origin}/"><style>html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{margin:0;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222}${cssParaTela(css)}</style></head><body>${corpo}</body></html>`);
     doc.close();
     const raiz = doc.body;
     try {
@@ -72,7 +72,11 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
         let ultimoErro: unknown;
         for (const escala of [1.6, 1.2, 1]) {
           try {
-            canvas = await html2canvas(el, { scale: escala, backgroundColor: FUNDO, useCORS: true, logging: false, windowWidth: LARGURA_PX });
+            // o canvas nasce no iframe: assim as fontes usadas para desenhar são as mesmas usadas para medir o texto
+            const base = doc.createElement("canvas");
+            const caixa = el.getBoundingClientRect();
+            base.width = Math.floor(caixa.width * escala); base.height = Math.floor(caixa.height * escala);
+            canvas = await html2canvas(el, { canvas: base, scale: escala, backgroundColor: FUNDO, useCORS: true, logging: false, windowWidth: LARGURA_PX });
             if (canvas.width > 0 && canvas.height > 0) break;
             canvas = null;
           } catch (e) { ultimoErro = e; canvas = null; }
