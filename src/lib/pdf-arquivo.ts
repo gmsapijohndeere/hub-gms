@@ -7,6 +7,7 @@
 const PAGINAS = ".sp, .up, .pg, .pgA";
 const FUNDO = "#F1F0E7";
 const LARGURA_PX = 1123; // 297 mm a 96 dpi
+const FONTES = /fonts\.(googleapis|gstatic)\.com/;
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
@@ -32,6 +33,19 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
     doc.close();
     const raiz = doc.body;
     try {
+      // mesmas fontes da página (Google Fonts): se o iframe medir o texto com outra fonte, o desenho sai com palavras coladas
+      etapa = "carregar fontes";
+      const fontes = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map((l) => l.href).filter((h) => FONTES.test(h));
+      await Promise.all(fontes.map((href) => new Promise<void>((ok) => {
+        const l = doc.createElement("link");
+        l.rel = "stylesheet"; l.href = href;
+        l.onload = l.onerror = () => ok();
+        doc.head.appendChild(l);
+        setTimeout(ok, 6000);
+      })));
+      if (fontes.length) {
+        await Promise.race([Promise.all(["400", "500", "600", "700", "800"].map((w) => doc.fonts.load(`${w} 12px Montserrat`).catch(() => []))), sleep(4000)]);
+      }
       etapa = "carregar imagens";
       const imgs = [...doc.images];
       await Promise.race([
@@ -39,7 +53,8 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
         sleep(8000),
       ]);
       await Promise.all(imgs.map((im) => im.decode().catch(() => undefined)));
-      if (doc.fonts?.ready) await Promise.race([doc.fonts.ready, sleep(3000)]);
+      void doc.body.offsetHeight; // força o layout para as fontes usadas começarem a carregar
+      if (doc.fonts?.ready) await Promise.race([doc.fonts.ready, sleep(6000)]);
       await sleep(150);
 
       let paginas = [...doc.querySelectorAll<HTMLElement>(PAGINAS)].filter((p) => !p.parentElement?.closest(PAGINAS));
