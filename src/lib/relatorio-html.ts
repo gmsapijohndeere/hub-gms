@@ -143,7 +143,7 @@ ${rodape}
 </div></div>`;
 }
 
-const CSS = `
+export const CSS = `
 @page { size: A4 landscape; margin: 0; }
 html, body { font-family: Gilroy, Montserrat, Poppins, 'Helvetica Neue', Arial, sans-serif; background: #F1F0E7 !important; color: #222222; -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; }
 ${CSS_CABECALHO_GMS}

@@ -20,12 +20,15 @@ export type LinhaOp = {
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
 const str = (v: unknown) => (v == null ? "" : String(v));
 
+/** A John Deere nomeia a cultura de forma mais específica que o Hub (milho = CORN_WET, arroz = RICE_LONG); sem esta tradução o relatório de milho e de arroz voltava vazio. */
+export const CULTURA_JD: Record<string, string> = { CORN: "CORN_WET", RICE: "RICE_LONG" };
+
 export async function listOperacaoMaquina(atividade: Atividade, cultura: string, ini: string, fim: string): Promise<LinhaOp[]> {
   const sb = getSupabase();
   if (!sb) throw new Error("não conectado");
   const out: Record<string, unknown>[] = [];
   for (let from = 0; from < 50000; from += 1000) {
-    const { data, error } = await sb.rpc("app_operacao_maquina_rpc", { p_atividade: atividade, p_cultura: cultura, p_ini: ini, p_fim: fim }).range(from, from + 999);
+    const { data, error } = await sb.rpc("app_operacao_maquina_rpc", { p_atividade: atividade, p_cultura: CULTURA_JD[cultura] ?? cultura, p_ini: ini, p_fim: fim }).range(from, from + 999);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Record<string, unknown>[];
     out.push(...rows);
@@ -338,7 +341,7 @@ export function htmlOperacional(p: ParamsRel, rowsBrutas: LinhaOp[], util: Utili
   const totHa = grupos.reduce((s, g) => s + g.maqs.reduce((a, m) => a + m.ha, 0), 0);
   const nMaq = new Set(rows.map((r) => r.serial)).size;
   const lateral = [
-    p.andamento && p.andamento.linhas.length > 0 ? painelAndamento(p, p.andamento, dias) : painelResumoSemAndamento(p, totHa, dias, nMaq),
+    p.andamento && p.andamento.linhas.length > 0 && p.andamento.total.plan > 0 ? painelAndamento(p, p.andamento, dias) : painelResumoSemAndamento(p, totHa, dias, nMaq),
     ...grupos.map((g) => destaques(p, g, rows, p.diesel)),
   ].join("");
   return `<div class="sem">${paginasTabelas(p, grupos, rows, lateral)}${paginasDesempenho(p, grupos, rows, util, utilColh)}</div>`;
