@@ -193,7 +193,7 @@ export function imprimirHtml(corpo: string, titulo: string, cssExtra = "", janel
   if (ehMovel()) {
     // celular/tablet e app instalado: gera o arquivo PDF no aparelho (o botão de imprimir não funciona no app da tela de início)
     janelaAberta?.close();
-    const painel = painelPdf(titulo, () => { const w = abrirJanelaImpressao(); if (w) escreverJanelaImpressao(w, html); });
+    const painel = painelPdf(titulo, () => { const w = abrirJanelaImpressao(); if (w) escreverJanelaImpressao(w, html); }, () => imprimirHtml(corpo, titulo, cssExtra));
     void gerarPdfArquivo(corpo, CSS + cssExtra, titulo, painel.progresso).then(painel.pronto).catch((e: unknown) => painel.erro(e instanceof Error ? e.message : "Erro desconhecido"));
     return;
   }

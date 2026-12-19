@@ -13,57 +13,84 @@ const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 /** O CSS de impressão traz regras de página e de html/body que não valem dentro do app. */
 const cssParaTela = (css: string) => css.replace(/@page[^{]*\{[^}]*\}/g, "").replace(/html, body \{[^}]*\}/g, "");
 
+const comRepeticao = async <T>(fn: () => Promise<T>) => { try { return await fn(); } catch { await sleep(600); return fn(); } };
+const msgErro = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+
 export async function gerarPdfArquivo(corpo: string, css: string, nome: string, aoProgredir?: (feito: number, total: number) => void): Promise<File> {
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
-  const raiz = document.createElement("div");
-  raiz.style.cssText = `position:fixed;left:-20000px;top:0;width:${LARGURA_PX}px;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222`;
-  raiz.innerHTML = `<style>${cssParaTela(css)}</style>${corpo}`;
-  document.body.appendChild(raiz);
+  let etapa = "carregar bibliotecas";
   try {
-    const imgs = [...raiz.querySelectorAll("img")];
-    await Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise<void>((ok) => { im.onload = im.onerror = () => ok(); }))));
-    await Promise.all(imgs.map((im) => im.decode().catch(() => undefined)));
-    if (document.fonts?.ready) await Promise.race([document.fonts.ready, sleep(3000)]);
-    await sleep(150);
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([comRepeticao(() => import("html2canvas")), comRepeticao(() => import("jspdf"))]);
+    const raiz = document.createElement("div");
+    raiz.style.cssText = `position:fixed;left:-20000px;top:0;width:${LARGURA_PX}px;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222`;
+    raiz.innerHTML = `<style>${cssParaTela(css)}</style>${corpo}`;
+    document.body.appendChild(raiz);
+    try {
+      etapa = "carregar imagens";
+      const imgs = [...raiz.querySelectorAll("img")];
+      await Promise.race([
+        Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise<void>((ok) => { im.onload = im.onerror = () => ok(); })))),
+        sleep(8000),
+      ]);
+      await Promise.all(imgs.map((im) => im.decode().catch(() => undefined)));
+      if (document.fonts?.ready) await Promise.race([document.fonts.ready, sleep(3000)]);
+      await sleep(150);
 
-    let paginas = [...raiz.querySelectorAll<HTMLElement>(PAGINAS)].filter((p) => !p.parentElement?.closest(PAGINAS));
-    if (!paginas.length) paginas = [raiz];
+      let paginas = [...raiz.querySelectorAll<HTMLElement>(PAGINAS)].filter((p) => !p.parentElement?.closest(PAGINAS));
+      if (!paginas.length) paginas = [raiz];
 
-    const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
-    const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
-    for (let i = 0; i < paginas.length; i++) {
-      aoProgredir?.(i, paginas.length);
-      const el = paginas[i]!;
-      const canvas = await html2canvas(el, { scale: 2, backgroundColor: FUNDO, useCORS: true, logging: false, windowWidth: LARGURA_PX });
-      // se o conteúdo for mais comprido que uma página, fatia na proporção da folha
-      const fatiaH = Math.round((canvas.width * H) / W);
-      const n = Math.max(1, Math.ceil(canvas.height / fatiaH - 0.02));
-      for (let k = 0; k < n; k++) {
-        const alt = Math.min(fatiaH, canvas.height - k * fatiaH);
-        const parte = document.createElement("canvas");
-        parte.width = canvas.width; parte.height = alt;
-        const ctx = parte.getContext("2d");
-        if (!ctx) throw new Error("Sem suporte a canvas");
-        ctx.fillStyle = FUNDO; ctx.fillRect(0, 0, parte.width, parte.height);
-        ctx.drawImage(canvas, 0, k * fatiaH, canvas.width, alt, 0, 0, canvas.width, alt);
-        if (i > 0 || k > 0) pdf.addPage("a4", "landscape");
-        pdf.setFillColor(241, 240, 231); pdf.rect(0, 0, W, H, "F");
-        const ratio = Math.min(W / canvas.width, H / alt);
-        const w = canvas.width * ratio, h = alt * ratio;
-        pdf.addImage(parte.toDataURL("image/jpeg", 0.92), "JPEG", (W - w) / 2, 0, w, h, undefined, "FAST");
-        parte.width = parte.height = 0;
+      etapa = "montar o PDF";
+      const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+      const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
+      for (let i = 0; i < paginas.length; i++) {
+        aoProgredir?.(i, paginas.length);
+        const el = paginas[i]!;
+        etapa = `desenhar a página ${i + 1}`;
+        // iPhone tem pouca memória para canvas: se falhar, tenta de novo em resolução menor
+        let canvas: HTMLCanvasElement | null = null;
+        let ultimoErro: unknown;
+        for (const escala of [1.6, 1.2, 1]) {
+          try {
+            canvas = await html2canvas(el, { scale: escala, backgroundColor: FUNDO, useCORS: true, logging: false, windowWidth: LARGURA_PX });
+            if (canvas.width > 0 && canvas.height > 0) break;
+            canvas = null;
+          } catch (e) { ultimoErro = e; canvas = null; }
+          await sleep(200);
+        }
+        if (!canvas) throw ultimoErro ?? new Error("página vazia");
+        etapa = `gravar a página ${i + 1}`;
+        // se o conteúdo for mais comprido que uma página, fatia na proporção da folha
+        const fatiaH = Math.round((canvas.width * H) / W);
+        const n = Math.max(1, Math.ceil(canvas.height / fatiaH - 0.02));
+        for (let k = 0; k < n; k++) {
+          const alt = Math.min(fatiaH, canvas.height - k * fatiaH);
+          const parte = document.createElement("canvas");
+          parte.width = canvas.width; parte.height = alt;
+          const ctx = parte.getContext("2d");
+          if (!ctx) throw new Error("sem suporte a canvas");
+          ctx.fillStyle = FUNDO; ctx.fillRect(0, 0, parte.width, parte.height);
+          ctx.drawImage(canvas, 0, k * fatiaH, canvas.width, alt, 0, 0, canvas.width, alt);
+          if (i > 0 || k > 0) pdf.addPage("a4", "landscape");
+          pdf.setFillColor(241, 240, 231); pdf.rect(0, 0, W, H, "F");
+          const ratio = Math.min(W / canvas.width, H / alt);
+          const w = canvas.width * ratio, h = alt * ratio;
+          pdf.addImage(parte.toDataURL("image/jpeg", 0.9), "JPEG", (W - w) / 2, 0, w, h, undefined, "FAST");
+          parte.width = parte.height = 0;
+        }
+        canvas.width = canvas.height = 0;
       }
-      canvas.width = canvas.height = 0;
+      aoProgredir?.(paginas.length, paginas.length);
+      etapa = "criar o arquivo";
+      return new File([pdf.output("blob")], `${nome}.pdf`, { type: "application/pdf" });
+    } finally {
+      raiz.remove();
     }
-    aoProgredir?.(paginas.length, paginas.length);
-    return new File([pdf.output("blob")], `${nome}.pdf`, { type: "application/pdf" });
-  } finally {
-    raiz.remove();
+  } catch (e) {
+    throw new Error(`Falhou ao ${etapa} (${msgErro(e)})`);
   }
 }
 
 /** Painel simples por cima do app: gerando → pronto (compartilhar/salvar) ou erro. */
-export function painelPdf(titulo: string, versaoImpressao: () => void) {
+export function painelPdf(titulo: string, versaoImpressao: () => void, tentarDeNovo: () => void = () => {}) {
   const fundo = document.createElement("div");
   fundo.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif";
   const caixa = document.createElement("div");
@@ -103,7 +130,8 @@ export function painelPdf(titulo: string, versaoImpressao: () => void) {
         botao("Fechar", false, fechar));
     },
     erro: (msg: string) => montar("Não consegui gerar o PDF", msg,
-      botao("Abrir versão para impressão", true, () => { fechar(); versaoImpressao(); }),
+      botao("Tentar de novo", true, () => { fechar(); tentarDeNovo(); }),
+      botao("Abrir pré-visualização", false, () => { fechar(); versaoImpressao(); }),
       botao("Fechar", false, fechar)),
   };
 }

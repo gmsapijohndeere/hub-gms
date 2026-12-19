@@ -117,7 +117,7 @@ function tabelaResumo(g: MaqSem[], diesel: number): string {
   }).join("");
   const t = agregar(g, diesel);
   return `<div class="ssec"><b>Resumo operacional</b> <span>médias só das máquinas que trabalharam, ponderadas pelas horas</span></div>
-<table class="stab"><thead><tr><th class="l">Fazenda / máquina</th><th>Área estimada (ha)</th><th>Vel. (km/h)</th><th>Ef. (ha/h)</th><th>Consumo (l/ha)</th><th>R$/ha</th></tr></thead>
+<table class="stab${lin.split("<tr").length > 26 ? " sdn" : ""}"><thead><tr><th class="l">Fazenda / máquina</th><th>Área estimada (ha)</th><th>Vel. (km/h)</th><th>Ef. (ha/h)</th><th>Consumo (l/ha)</th><th>R$/ha</th></tr></thead>
 <tbody>${lin}<tr class="stot"><td>Total</td><td>${f(t.ha)}</td><td>${f(t.vel)}</td><td>${f(t.ef)}</td><td>${f(t.lha)}</td><td>${f(t.rs)}</td></tr></tbody></table>`;
 }
 
@@ -193,6 +193,7 @@ html, body { background:#F1F0E7 !important; margin:0; }
 .sem .stab th.l, .sem .stab td.l { text-align:left; } .sem .stab th.gr { text-align:center; border-left:1px solid #F1F0E7; }
 .sem .stab td { padding:3px 7px; text-align:right; border-bottom:1px solid #E3E2D4; } .sem .stab td:first-child { text-align:left; }
 .sem .stab td.ind { padding-left:16px; }
+.sem .sdn td { padding:1.7px 7px; font-size:9px; } .sem .sdn th { padding:3px 7px; }
 .sem .sfz td { font-weight:700; background:#E7EBD3; }
 .sem .stot td { font-weight:800; border-top:2px solid #3E5923; border-bottom:0; }
 .sem .sem i { color:#888; font-size:9px; } .sem p.sem { font-size:10px; color:#777; }
