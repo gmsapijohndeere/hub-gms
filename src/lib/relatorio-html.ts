@@ -1,6 +1,7 @@
 import type { TrabalhoDia } from "./trabalho";
 import type { Imagem, MapaOperacao } from "./mapa-operacao";
 import { CSS_CABECALHO_GMS, cabecalhoGms, imprimirComNome } from "./brand";
+import { gerarPdfArquivo, painelPdf } from "./pdf-arquivo";
 
 export const NOME_ATIV: Record<string, string> = {
   PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita",
@@ -189,6 +190,13 @@ export function escreverJanelaImpressao(w: Window, html: string) {
 
 export function imprimirHtml(corpo: string, titulo: string, cssExtra = "", janelaAberta: Window | null = null) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(titulo)}</title><style>${CSS}${cssExtra}</style></head><body>${corpo}</body></html>`;
+  if (ehMovel()) {
+    // celular/tablet e app instalado: gera o arquivo PDF no aparelho (o botão de imprimir não funciona no app da tela de início)
+    janelaAberta?.close();
+    const painel = painelPdf(titulo, () => { const w = abrirJanelaImpressao(); if (w) escreverJanelaImpressao(w, html); });
+    void gerarPdfArquivo(corpo, CSS + cssExtra, titulo, painel.progresso).then(painel.pronto).catch((e: unknown) => painel.erro(e instanceof Error ? e.message : "Erro desconhecido"));
+    return;
+  }
   const janela = janelaAberta ?? abrirJanelaImpressao();
   if (janela) { escreverJanelaImpressao(janela, html); return; }
   const iframe = document.createElement("iframe");

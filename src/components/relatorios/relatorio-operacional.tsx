@@ -70,7 +70,7 @@ export function RelatorioOperacional({ atividade }: { atividade: Atividade }) {
         <label>Diesel R$/l (cadastro: {f2(precoCad ?? 0)}) <input className="w-20 rounded border px-1.5 py-0.5" type="number" step="0.01" value={diesel} onChange={(e) => setManual(Number(e.target.value))} /></label>
         {manual != null && <button className="text-xs underline" onClick={() => setManual(null)}>Usar preço do cadastro</button>}
         <button disabled={!html} className="rounded-md bg-[#3E5923] px-3 py-1.5 text-[#F1F0E7] disabled:opacity-50"
-          onClick={() => imprimirHtml(html, nome, "@page{size:A4 landscape;margin:0}")}>Imprimir / salvar PDF</button>
+          onClick={() => imprimirHtml(html, nome, CSS_SEMANAL + CSS_OPERACIONAL)}>Imprimir / salvar PDF</button>
       </div>
       {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
       {erro && <p className="text-sm text-destructive">Erro: {erro.message}</p>}
