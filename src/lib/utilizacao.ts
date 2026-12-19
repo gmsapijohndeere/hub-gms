@@ -31,5 +31,30 @@ export async function listUtilizacao(ini: string, fim: string): Promise<Utilizac
   }));
 }
 
+/** Estados detalhados da colheitadeira de grãos (Detailed Utilization by Machine State), por máquina e dia de Cuiabá. */
+export type UtilizacaoColheitaDia = {
+  dia: string; principalId: string; maquina: string; serial: string; modelo: string; fazenda: string;
+  colhendoS: number; manobraS: number; descargaParadoS: number; ociosoS: number; deslocamentoS: number;
+  ultimoDado: string | null; provisorio: boolean; grosso: boolean;
+};
+
+export async function listUtilizacaoColheita(ini: string, fim: string): Promise<UtilizacaoColheitaDia[]> {
+  const sb = getSupabase();
+  if (!sb) throw new Error("não conectado");
+  const out: Record<string, unknown>[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await sb.rpc("app_utilizacao_colheita_rpc", { p_ini: ini, p_fim: fim }).range(from, from + 999);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as Record<string, unknown>[];
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return out.map((r) => ({
+    dia: s(r["dia"]), principalId: s(r["principal_id"]), maquina: s(r["maquina"]) || s(r["serial"]), serial: s(r["serial"]), modelo: s(r["modelo"]), fazenda: s(r["fazenda"]),
+    colhendoS: n(r["colhendo_s"]) ?? 0, manobraS: n(r["manobra_s"]) ?? 0, descargaParadoS: n(r["descarga_parado_s"]) ?? 0, ociosoS: n(r["ocioso_s"]) ?? 0, deslocamentoS: n(r["deslocamento_s"]) ?? 0,
+    ultimoDado: r["ultimo_dado"] == null ? null : s(r["ultimo_dado"]), provisorio: Boolean(r["provisorio"]), grosso: Boolean(r["grosso"]),
+  }));
+}
+
 /** 12345 s -> "3h26" */
 export const hhmm = (s: number) => `${Math.floor(s / 3600)}h${String(Math.round((s % 3600) / 60)).padStart(2, "0")}`;

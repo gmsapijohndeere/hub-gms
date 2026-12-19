@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, format, startOfWeek, subWeeks } from "date-fns";
 import { listDiesel, precoNaData } from "@/lib/diesel";
-import { listUtilizacao } from "@/lib/utilizacao";
+import { listUtilizacao, listUtilizacaoColheita } from "@/lib/utilizacao";
 import { listTalhoesPlantio, CULTURAS_PLANTIO } from "@/lib/plantio";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { CSS_SEMANAL } from "@/lib/relatorio-semanal";
@@ -32,16 +32,17 @@ export function RelatorioOperacional({ atividade }: { atividade: Atividade }) {
   const diesel = manual ?? precoCad ?? 0;
   const linhas = useQuery({ queryKey: ["op-maq", atividade, cultura, ini, fim], queryFn: () => listOperacaoMaquina(atividade, cultura, ini, fim) });
   const util = useQuery({ queryKey: ["util-op", ini, fim], queryFn: () => listUtilizacao(ini, fim) });
+  const utilColh = useQuery({ queryKey: ["util-colh", ini, fim], queryFn: () => listUtilizacaoColheita(ini, fim), enabled: atividade === "COLHEITA" });
   const tal = useQuery({ queryKey: ["plantio-talhoes", safra, cultura], queryFn: () => listTalhoesPlantio(safra, cultura) });
 
   const html = useMemo(() => {
-    if (!linhas.data || !util.data || !tal.data) return "";
+    if (!linhas.data || !util.data || !tal.data || (atividade === "COLHEITA" && utilColh.isLoading)) return "";
     const primeiro = linhas.data.filter((r) => r.serial && r.ha > 0).map((r) => r.dia).sort()[0] ?? ini;
     // acumulado e andamento só fazem sentido dentro da safra selecionada
     const dentroDaSafra = ini >= inicioSafra;
     const and = dentroDaSafra ? montarAndamento(atividade, tal.data, linhas.data.filter((r) => r.serial)) : null;
-    return htmlOperacional({ atividade, cultura, ini: modo === "acumulado" ? primeiro : ini, fim, inicioOperacao: primeiro, diesel, andamento: and }, linhas.data, util.data);
-  }, [linhas.data, util.data, tal.data, atividade, cultura, ini, fim, modo, diesel, inicioSafra]);
+    return htmlOperacional({ atividade, cultura, ini: modo === "acumulado" ? primeiro : ini, fim, inicioOperacao: primeiro, diesel, andamento: and }, linhas.data, util.data, utilColh.data ?? []);
+  }, [linhas.data, util.data, utilColh.data, tal.data, atividade, cultura, ini, fim, modo, diesel, inicioSafra]);
 
   const [escala, setEscala] = useState(1);
   useEffect(() => {
@@ -51,7 +52,7 @@ export function RelatorioOperacional({ atividade }: { atividade: Atividade }) {
     return () => window.removeEventListener("resize", ajusta);
   }, []);
 
-  const carregando = linhas.isLoading || util.isLoading || tal.isLoading;
+  const carregando = linhas.isLoading || util.isLoading || (atividade === "COLHEITA" && utilColh.isLoading) || tal.isLoading;
   const erro = (linhas.error ?? util.error ?? tal.error) as Error | null;
   const vazio = !carregando && !erro && !html;
   const nome = nomeArquivoOperacional({ atividade, cultura, ini, fim });

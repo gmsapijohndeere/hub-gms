@@ -1,7 +1,7 @@
 import { getSupabase } from "./supabase";
 import { COR_JD, FAZ, ORDEM, PADRAO, br, esc, f } from "./relatorio-semanal";
 import { LEGENDA, legendaHtml } from "./relatorio-legenda";
-import type { UtilizacaoDia } from "./utilizacao";
+import type { UtilizacaoColheitaDia, UtilizacaoDia } from "./utilizacao";
 import type { TalhaoPlantio } from "./plantio";
 
 /**
@@ -264,6 +264,20 @@ function paginasTabelas(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], latera
 // Desempenho (utilização do motor + eficiência)
 // ------------------------------------------------------------------------------------------------
 type Ut = { pT: number; pTr: number; pO: number } | null;
+/** Colheitadeira de grãos: Colhendo, Manobra, Descarregando parado, Ocioso e Deslocamento (% do tempo de motor). */
+type UtColh = { colhendo: number; manobra: number; descarga: number; ocioso: number; desloc: number };
+const COR_COLHEITA = { colhendo: COR_JD.trabalho, manobra: "#B5CC3C", descarga: "#2E8E9E", ocioso: COR_JD.ocioso, desloc: COR_JD.transporte };
+function utilColheitaPorSerial(util: UtilizacaoColheitaDia[]): Map<string, UtColh> {
+  const m = new Map<string, [number, number, number, number, number]>();
+  for (const u of util) {
+    if (u.grosso) continue;
+    const a = m.get(u.serial) ?? ([0, 0, 0, 0, 0] as [number, number, number, number, number]);
+    a[0] += u.colhendoS; a[1] += u.manobraS; a[2] += u.descargaParadoS; a[3] += u.ociosoS; a[4] += u.deslocamentoS; m.set(u.serial, a);
+  }
+  const out = new Map<string, UtColh>();
+  for (const [k, a] of m) { const tot = a.reduce((x, y) => x + y, 0); if (tot > 0) out.set(k, { colhendo: (100 * a[0]) / tot, manobra: (100 * a[1]) / tot, descarga: (100 * a[2]) / tot, ocioso: (100 * a[3]) / tot, desloc: (100 * a[4]) / tot }); }
+  return out;
+}
 function utilPorSerial(util: UtilizacaoDia[]): Map<string, Ut> {
   const m = new Map<string, { t: number; tr: number; o: number }>();
   for (const u of util) {
@@ -276,13 +290,14 @@ function utilPorSerial(util: UtilizacaoDia[]): Map<string, Ut> {
   return out;
 }
 
-function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], util: UtilizacaoDia[]): string {
+function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], util: UtilizacaoDia[], utilColh: UtilizacaoColheitaDia[]): string {
   const ut = utilPorSerial(util);
+  const utc = p.atividade === "COLHEITA" ? utilColheitaPorSerial(utilColh) : new Map<string, UtColh>();
   // uma linha por máquina (somando as fazendas em que trabalhou)
   const porSerial = new Map<string, { nome: string; serial: string; ha: number; h: number }>();
   for (const g of grupos) for (const m of g.maqs) { const e = porSerial.get(m.serial) ?? { nome: m.nome, serial: m.serial, ha: 0, h: 0 }; e.ha += m.ha; e.h += m.horas; porSerial.set(m.serial, e); }
-  const maqs = [...porSerial.values()].map((m) => ({ ...m, ef: m.h > 0 ? m.ha / m.h : null, u: ut.get(m.serial) ?? null }))
-    .sort((a, b) => (b.u?.pT ?? -1) - (a.u?.pT ?? -1) || a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
+  const maqs = [...porSerial.values()].map((m) => ({ ...m, ef: m.h > 0 ? m.ha / m.h : null, u: ut.get(m.serial) ?? null, c: utc.get(m.serial) ?? null }))
+    .sort((a, b) => (b.c?.colhendo ?? b.u?.pT ?? -1) - (a.c?.colhendo ?? a.u?.pT ?? -1) || a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
   if (maqs.length === 0) return "";
   const efs = maqs.map((m) => m.ef).filter((v): v is number => v != null);
   const efMax = Math.max(...efs, 1);
@@ -292,21 +307,30 @@ function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], uti
   const fatias: (typeof maqs)[] = [];
   for (let i = 0; i < maqs.length; i += POR) fatias.push(maqs.slice(i, i + POR));
   const sub = "Desempenho das máquinas";
-  const legenda = legendaHtml(p.atividade === "COLHEITA" ? LEGENDA.desempenhoColheita : LEGENDA.desempenhoPlantio);
+  const detalhe = maqs.some((m) => m.c);
+  const legenda = legendaHtml(p.atividade === "COLHEITA" ? (detalhe ? LEGENDA.desempenhoColheitaDetalhe : LEGENDA.desempenhoColheita) : LEGENDA.desempenhoPlantio);
+  const barra = (m: (typeof maqs)[number]) => (m.c
+    ? seg(m.c.colhendo, COR_COLHEITA.colhendo) + seg(m.c.manobra, COR_COLHEITA.manobra) + seg(m.c.descarga, COR_COLHEITA.descarga) + seg(m.c.ocioso, COR_COLHEITA.ocioso) + seg(m.c.desloc, COR_COLHEITA.desloc)
+    : m.u ? seg(m.u.pT, COR_JD.trabalho) + seg(m.u.pTr, COR_JD.transporte) + seg(m.u.pO, COR_JD.ocioso) : "");
+  const itensLeg = detalhe
+    ? [["Colhendo", COR_COLHEITA.colhendo], ["Manobra", COR_COLHEITA.manobra], ["Descarregando parado", COR_COLHEITA.descarga], ["Ocioso", COR_COLHEITA.ocioso], ["Deslocamento", COR_COLHEITA.desloc]]
+    : [["Trabalhando", COR_JD.trabalho], ["Transporte", COR_JD.transporte], ["Ocioso", COR_JD.ocioso]];
+  const legBarras = `<div class="sleg">${itensLeg.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`;
+  const subtitulo = detalhe ? "tempo em cada estado da colheitadeira no período" : "tempo trabalhando, em transporte e ocioso no período";
   return fatias.map((fa, idx) => {
-    const esq = fa.map((m) => `<div class="sub"><span class="sul2">${esc(m.nome)}</span><div class="subar${m.u ? "" : " vz"}">${m.u ? seg(m.u.pT, COR_JD.trabalho) + seg(m.u.pTr, COR_JD.transporte) + seg(m.u.pO, COR_JD.ocioso) : ""}</div></div>`).join("");
+    const esq = fa.map((m) => `<div class="sub"><span class="sul2">${esc(m.nome)}</span><div class="subar${m.u || m.c ? "" : " vz"}">${barra(m)}</div></div>`).join("");
     const dir = fa.map((m) => `<div class="sub"><span class="sul2">${esc(m.nome)}</span><div class="ebar"><div style="width:${m.ef != null ? (100 * m.ef) / efMax : 0}%"></div></div><b class="ev">${m.ef != null ? f(m.ef) : "-"}</b></div>`).join("");
     const linha = efMed != null ? `<i class="slin" style="left:calc(${(100 * efMed) / efMax}% * .84 + 0px)"></i>` : "";
-    const corpo = `<div class="s2 s2b"><div><div class="ssec"><b>Utilização do motor</b> <span>tempo trabalhando, em transporte e ocioso no período</span></div>
+    const corpo = `<div class="s2 s2b"><div><div class="ssec"><b>Utilização do motor</b> <span>${subtitulo}</span></div>
 <div class="sgraf g2">${esq}</div>
-<div class="sleg"><span><i style="background:${COR_JD.trabalho}"></i>Trabalhando</span><span><i style="background:${COR_JD.transporte}"></i>Transporte</span><span><i style="background:${COR_JD.ocioso}"></i>Ocioso</span></div></div>
+${legBarras}</div>
 <div><div class="ssec"><b>Eficiência operacional</b> <span>ha por hora trabalhada${efMed != null ? `, linha tracejada na média (${f(efMed)} ha/h)` : ""}</span></div>
 <div class="sgraf g2 ge">${dir}${linha}</div></div></div>`;
     return pagina(p, sub, corpo, idx === 0 ? legenda : "");
   }).join("");
 }
 
-export function htmlOperacional(p: ParamsRel, rowsBrutas: LinhaOp[], util: UtilizacaoDia[]): string {
+export function htmlOperacional(p: ParamsRel, rowsBrutas: LinhaOp[], util: UtilizacaoDia[], utilColh: UtilizacaoColheitaDia[] = []): string {
   const rows = filtrarLinhas(rowsBrutas, p.atividade);
   if (rows.length === 0) return "";
   const grupos = montarGrupos(rows, p.atividade, p.diesel);
@@ -317,7 +341,7 @@ export function htmlOperacional(p: ParamsRel, rowsBrutas: LinhaOp[], util: Utili
     p.andamento && p.andamento.linhas.length > 0 ? painelAndamento(p, p.andamento, dias) : painelResumoSemAndamento(p, totHa, dias, nMaq),
     ...grupos.map((g) => destaques(p, g, rows, p.diesel)),
   ].join("");
-  return `<div class="sem">${paginasTabelas(p, grupos, rows, lateral)}${paginasDesempenho(p, grupos, rows, util)}</div>`;
+  return `<div class="sem">${paginasTabelas(p, grupos, rows, lateral)}${paginasDesempenho(p, grupos, rows, util, utilColh)}</div>`;
 }
 
 export const CSS_OPERACIONAL = `

@@ -27,6 +27,14 @@ const ESTADOS_COLHEITADEIRA: ItemLegenda[] = [
   ["Ocioso", "motor ligado e máquina parada, com o tanque cheio ou não."],
 ];
 
+const ESTADOS_COLHEITA_DETALHE: ItemLegenda[] = [
+  ["Colhendo", "colhendo, com ou sem descarga em movimento."],
+  ["Manobra", "cabeceira com separador ligado."],
+  ["Descarregando parado", "descarga com a máquina parada, sem colher."],
+  ["Ocioso", "motor ligado e máquina parada, com o tanque cheio ou não."],
+  ["Deslocamento", "transporte com separador desligado, abaixo ou acima de 16 km/h."],
+];
+
 export const LEGENDA = {
   /** Plantio e colheita: tabelas por fazenda e máquina. */
   tabelaOperacao: [EF, VEL, CONS, CUSTO] as ItemLegenda[],
@@ -34,6 +42,8 @@ export const LEGENDA = {
   desempenhoPlantio: [MOTOR, ...ESTADOS_TRATOR, ["Eficiência operacional", "ha por hora, com a média do período na linha tracejada."]] as ItemLegenda[],
   /** Colheita: gráficos de desempenho. */
   desempenhoColheita: [MOTOR, ...ESTADOS_COLHEITADEIRA, ["Eficiência operacional", "ha por hora, com a média do período na linha tracejada."]] as ItemLegenda[],
+  /** Colheita com estados detalhados da colheitadeira de grãos. */
+  desempenhoColheitaDetalhe: [MOTOR, ...ESTADOS_COLHEITA_DETALHE, ["Eficiência operacional", "ha por hora, com a média do período na linha tracejada."]] as ItemLegenda[],
   /** Pulverização e adubação: resumo da semana. */
   semanalResumo: [
     ["Ef. operacional", "hectares por hora trabalhada."],
