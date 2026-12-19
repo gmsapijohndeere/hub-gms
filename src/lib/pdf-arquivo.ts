@@ -20,22 +20,29 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
   let etapa = "carregar bibliotecas";
   try {
     const [{ default: html2canvas }, { jsPDF }] = await Promise.all([comRepeticao(() => import("html2canvas")), comRepeticao(() => import("jspdf"))]);
-    const raiz = document.createElement("div");
-    raiz.style.cssText = `position:fixed;left:-20000px;top:0;width:${LARGURA_PX}px;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222`;
-    raiz.innerHTML = `<style>${cssParaTela(css)}</style>${corpo}`;
-    document.body.appendChild(raiz);
+    // As páginas são desenhadas num iframe isolado, só com o CSS do relatório: o CSS do app usa cores
+    // modernas (oklch) que a biblioteca de captura não entende.
+    const quadro = document.createElement("iframe");
+    quadro.style.cssText = `position:fixed;left:-20000px;top:0;width:${LARGURA_PX}px;height:900px;border:0`;
+    document.body.appendChild(quadro);
+    const doc = quadro.contentDocument;
+    if (!doc) { quadro.remove(); throw new Error("sem iframe"); }
+    doc.open();
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><style>html,body{margin:0;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222}${cssParaTela(css)}</style></head><body>${corpo}</body></html>`);
+    doc.close();
+    const raiz = doc.body;
     try {
       etapa = "carregar imagens";
-      const imgs = [...raiz.querySelectorAll("img")];
+      const imgs = [...doc.images];
       await Promise.race([
         Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise<void>((ok) => { im.onload = im.onerror = () => ok(); })))),
         sleep(8000),
       ]);
       await Promise.all(imgs.map((im) => im.decode().catch(() => undefined)));
-      if (document.fonts?.ready) await Promise.race([document.fonts.ready, sleep(3000)]);
+      if (doc.fonts?.ready) await Promise.race([doc.fonts.ready, sleep(3000)]);
       await sleep(150);
 
-      let paginas = [...raiz.querySelectorAll<HTMLElement>(PAGINAS)].filter((p) => !p.parentElement?.closest(PAGINAS));
+      let paginas = [...doc.querySelectorAll<HTMLElement>(PAGINAS)].filter((p) => !p.parentElement?.closest(PAGINAS));
       if (!paginas.length) paginas = [raiz];
 
       etapa = "montar o PDF";
@@ -82,7 +89,7 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
       etapa = "criar o arquivo";
       return new File([pdf.output("blob")], `${nome}.pdf`, { type: "application/pdf" });
     } finally {
-      raiz.remove();
+      quadro.remove();
     }
   } catch (e) {
     throw new Error(`Falhou ao ${etapa} (${msgErro(e)})`);
