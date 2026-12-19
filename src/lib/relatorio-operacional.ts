@@ -68,7 +68,7 @@ const fecha = (a: Acc, diesel: number): Tot => {
 export const PREFIXO_NOME = "NOME:";
 /** Colheitadeiras reconhecidas só pelo nome (S550, S650 a S690, S750 a S790 e 9570 a 9970 STS), com ou sem prefixo de frota (ex.: "TC 420 - S670", "670", "s680"). */
 export const colheitadeiraPorNome = (nome: string) => /(?:^|[^A-Z0-9])(?:S?(?:5[05]0|6[5-9]0|7[5-9]0)|9[5-9]70(?: STS)?)(?:[^0-9]|$)/i.test(nome);
-const ehColheitadeira = (r: LinhaOp) => r.tipo === "COLHEDORA" || r.tipo === "COLHEDORA_ALGODAO" || (r.serial.startsWith(PREFIXO_NOME) && colheitadeiraPorNome(r.maquina));
+export const ehColheitadeira = (r: LinhaOp) => r.tipo === "COLHEDORA" || r.tipo === "COLHEDORA_ALGODAO" || (r.serial.startsWith(PREFIXO_NOME) && colheitadeiraPorNome(r.maquina));
 
 /** Velocidade e eficiência fisicamente impossíveis indicam leitura corrompida da exportação (ex.: GPS com valor absurdo); a linha é descartada. */
 const VEL_MAX_KMH = 40, EF_MAX_HA_H = 80;

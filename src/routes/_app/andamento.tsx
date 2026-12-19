@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { ExportarPdf } from "@/components/export-pdf";
 import { AndamentoAdubacao } from "@/components/andamento-adubacao";
+import { AndamentoColheita } from "@/components/andamento-colheita";
 import { AndamentoPlantio } from "@/components/andamento-plantio";
 import { LancamentoManual } from "@/components/lancamento-manual";
 import { PageHeader } from "@/components/layout/page-header";
@@ -15,9 +16,9 @@ import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 import { encerrarPlanejamento, listAndamento, listForaPlano, type Andamento as Item, type ForaPlano, type Situacao } from "@/lib/andamento";
 
-type Aba = "plano" | "plantio" | "adub" | "fora";
+type Aba = "plano" | "plantio" | "colheita" | "adub" | "fora";
 export const Route = createFileRoute("/_app/andamento")({
-  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "adub" || s["aba"] === "fora" || s["aba"] === "plantio" ? { aba: s["aba"] } : {}),
+  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "adub" || s["aba"] === "fora" || s["aba"] === "plantio" || s["aba"] === "colheita" ? { aba: s["aba"] } : {}),
   head: () => ({ meta: [{ title: "Andamento da Atividade — HUB GMS" }, { name: "description", content: "Planejado × realizado por talhão." }] }),
   component: Andamento,
 });
@@ -115,14 +116,14 @@ function Andamento() {
   return (
     <div ref={areaRef}>
       <PageHeader grupo="Planejar" title="Andamento" description={`Safra ${safra} · planejado × realizado com dados John Deere`}>
-        {aba !== "plantio" && aba !== "adub" && (
+        {aba !== "plantio" && aba !== "colheita" && aba !== "adub" && (
           <ExportarPdf titulo="Andamento da Atividade" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
             opcoes={FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` }))} />
         )}
       </PageHeader>
 
       <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "plano" ? {} : { aba: v }, replace: true })}
-        abas={[{ id: "plano", titulo: "Planejado × realizado" }, { id: "plantio", titulo: "Relatório de plantio" }, { id: "adub", titulo: "Adubação sólida" }, { id: "fora", titulo: "Fora do planejamento", contagem: fora.length }]} />
+        abas={[{ id: "plano", titulo: "Planejado × realizado" }, { id: "plantio", titulo: "Relatório de plantio" }, { id: "colheita", titulo: "Relatório de colheita" }, { id: "adub", titulo: "Adubação sólida" }, { id: "fora", titulo: "Fora do planejamento", contagem: fora.length }]} />
 
       {(a.isLoading || fp.isLoading) && <p className="text-sm text-muted-foreground">Carregando…</p>}
       {a.error && <p className="text-sm text-destructive">Erro: {(a.error as Error).message}</p>}
@@ -159,6 +160,7 @@ function Andamento() {
 
       {aba === "adub" && <AndamentoAdubacao safra={safra} />}
       {aba === "plantio" && <AndamentoPlantio safra={safra} />}
+      {aba === "colheita" && <AndamentoColheita safra={safra} />}
 
       {aba === "fora" && (
         <Painel titulo="Operações da máquina sem planejamento correspondente">
