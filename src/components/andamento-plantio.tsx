@@ -10,9 +10,11 @@ import { imprimirHtml } from "@/lib/relatorio-html";
 import { listPoligonosPlantio } from "@/lib/plantio-geo";
 import { CoresMapa } from "@/components/cadastros/cores-mapa";
 import { useAuth } from "@/hooks/use-auth";
+import { SAFRAS } from "@/lib/filtros";
 
 /** Aba "Relatório de plantio": visão geral, linha do tempo, uma página por fazenda (mapa por variedade junto dos dados) e eficiência. Tela e PDF A4 paisagem. */
-export function AndamentoPlantio({ safra }: { safra: string }) {
+export function AndamentoPlantio({ safra: safraInicial }: { safra: string }) {
+  const [safra, setSafra] = useState(safraInicial); // safra própria do relatório; começa na safra do filtro global
   const qc = useQueryClient();
   const { user } = useAuth();
   const podeEditar = user?.role === "admin" || user?.role === "editor";
@@ -59,6 +61,11 @@ export function AndamentoPlantio({ safra }: { safra: string }) {
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-end gap-3 text-sm">
+<label>Safra{" "}
+          <select value={safra} onChange={(e) => { setSafra(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
+            {SAFRAS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
         <label>Cultura{" "}
           <select value={cultura} onChange={(e) => { setCultura(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
             {Object.entries(CULTURAS_PLANTIO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

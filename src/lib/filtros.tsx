@@ -4,14 +4,22 @@ import { format, subDays } from "date-fns";
 /** Filtros globais do Hub (barra superior): safra, fazenda e período. Ficam salvos no navegador. */
 export type Periodo = "hoje" | "7d" | "14d" | "30d" | "safra" | "custom";
 
-export const SAFRAS = ["26/27"] as const;
+export const SAFRAS = ["26/27", "25/26"] as const;
+
+/** Janela de uma safra: de 01/09 do primeiro ano a 31/08 do ano seguinte (ex.: "25/26" = 01/09/2025 a 31/08/2026). `fim` não passa de hoje. */
+export function janelaSafra(safra: string, hoje = new Date()): { ini: string; fim: string; fimSafra: string } {
+  const aa = 2000 + Number(safra.slice(0, 2));
+  const fimSafra = `${aa + 1}-08-31`;
+  const h = format(hoje, "yyyy-MM-dd");
+  return { ini: `${aa}-09-01`, fim: h < fimSafra ? h : fimSafra, fimSafra };
+}
 export const FAZENDAS: { codigo: string; nome: string }[] = [
   { codigo: "AL", nome: "Aliança" }, { codigo: "CR", nome: "Cristalina" }, { codigo: "MJ", nome: "Maria José" },
   { codigo: "SM", nome: "Santa Maria" }, { codigo: "UI", nome: "Uirapuru" }, { codigo: "VS", nome: "Vale do Sol" },
 ];
 export const PERIODOS: { value: Periodo; label: string }[] = [
   { value: "hoje", label: "Hoje" }, { value: "7d", label: "Últimos 7 dias" }, { value: "14d", label: "Últimos 14 dias" },
-  { value: "30d", label: "Últimos 30 dias" }, { value: "safra", label: "Desde 01/09 (safra)" }, { value: "custom", label: "Personalizado" },
+  { value: "30d", label: "Últimos 30 dias" }, { value: "safra", label: "Safra inteira (01/09 a 31/08)" }, { value: "custom", label: "Personalizado" },
 ];
 
 interface Estado { safra: string; fazenda: string; periodo: Periodo; de: string; ate: string }
@@ -37,7 +45,7 @@ export function FiltrosProvider({ children }: { children: ReactNode }) {
     else if (e.periodo === "7d") { ini = ymd(subDays(hoje, 6)); fim = ymd(hoje); }
     else if (e.periodo === "14d") { ini = ymd(subDays(hoje, 13)); fim = ymd(hoje); }
     else if (e.periodo === "30d") { ini = ymd(subDays(hoje, 29)); fim = ymd(hoje); }
-    else if (e.periodo === "safra") { const y = hoje.getMonth() >= 8 ? hoje.getFullYear() : hoje.getFullYear() - 1; ini = `${y}-09-01`; fim = ymd(hoje); }
+    else if (e.periodo === "safra") { const j = janelaSafra(e.safra, hoje); ini = j.ini; fim = j.fim; }
     const dm = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
     return { ...e, ini, fim, set, rotuloPeriodo: ini === fim ? dm(ini) : `${dm(ini)} a ${dm(fim)}` };
   }, [e]);

@@ -1,25 +1,24 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
 import { PreviaPaginas } from "@/components/previa-paginas";
 import { listGeoTalhoes } from "@/lib/adubacao";
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
+import { SAFRAS, janelaSafra } from "@/lib/filtros";
 import { CSS_COLHEITA, montarRelatorioColheita, montarTalhoesColheita, nomeArquivoColheita } from "@/lib/colheita";
 import { CULTURAS_PLANTIO, listTalhoesPlantio } from "@/lib/plantio";
 import { listOperacaoMaquina } from "@/lib/relatorio-operacional";
 import { imprimirHtml } from "@/lib/relatorio-html";
 
 /** Aba "Relatório de colheita": visão geral e uma página por fazenda, com área colhida × área do talhão. Tela e PDF A4 paisagem. */
-export function AndamentoColheita({ safra }: { safra: string }) {
-  const aa = Number(safra.slice(0, 2));
-  const inicioSafra = `20${aa}-09-01`;
-  const hoje = format(new Date(), "yyyy-MM-dd");
+export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
+  const [safra, setSafra] = useState(safraInicial); // safra própria do relatório; começa na safra do filtro global
+  const { ini: inicioSafra, fim: fimSafraHoje } = janelaSafra(safra);
   const [cultura, setCultura] = useState("SOYBEANS");
   const [pagina, setPagina] = useState("");
   const [modo, setModo] = useState<"safra" | "personalizado">("safra");
   const [de, setDe] = useState(inicioSafra);
-  const [ate, setAte] = useState(hoje);
-  const [ini, fim] = modo === "safra" ? [inicioSafra, hoje] : [de, ate];
+  const [ate, setAte] = useState(fimSafraHoje);
+  const [ini, fim] = modo === "safra" ? [inicioSafra, fimSafraHoje] : [de, ate];
   const dentroDaSafra = ini >= inicioSafra;
 
   const linhas = useQuery({ queryKey: ["colheita-op", cultura, ini, fim], queryFn: () => listOperacaoMaquina("COLHEITA", cultura, ini, fim) });
@@ -41,6 +40,11 @@ export function AndamentoColheita({ safra }: { safra: string }) {
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-end gap-3 text-sm">
+<label>Safra{" "}
+          <select value={safra} onChange={(e) => { setSafra(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
+            {SAFRAS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
         <label>Cultura{" "}
           <select value={cultura} onChange={(e) => { setCultura(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
             {Object.entries(CULTURAS_PLANTIO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -48,7 +52,7 @@ export function AndamentoColheita({ safra }: { safra: string }) {
         </label>
         <label>Período{" "}
           <select value={modo} onChange={(e) => { setModo(e.target.value as "safra" | "personalizado"); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
-            <option value="safra">Safra {safra} (desde 01/09)</option><option value="personalizado">Personalizado</option>
+            <option value="safra">Safra {safra} (01/09 a 31/08)</option><option value="personalizado">Personalizado</option>
           </select>
         </label>
         {modo === "personalizado" && <>

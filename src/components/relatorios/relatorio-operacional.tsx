@@ -7,17 +7,16 @@ import { listTalhoesPlantio, CULTURAS_PLANTIO } from "@/lib/plantio";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { CSS_SEMANAL } from "@/lib/relatorio-semanal";
 import { CSS_OPERACIONAL, htmlOperacional, listOperacaoMaquina, montarAndamento, nomeArquivoOperacional, type Atividade } from "@/lib/relatorio-operacional";
-import { useFiltros } from "@/lib/filtros";
+import { SAFRAS, janelaSafra, useFiltros } from "@/lib/filtros";
 
 const f2 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 type Modo = "acumulado" | "semana" | "personalizado";
 
 /** Relatório operacional de plantio ou colheita: acumulado da operação (padrão), semana passada ou período livre. */
 export function RelatorioOperacional({ atividade }: { atividade: Atividade }) {
-  const { safra } = useFiltros();
-  const aa = Number(safra.slice(0, 2));
-  const inicioSafra = `20${aa}-09-01`;
-  const hoje = format(new Date(), "yyyy-MM-dd");
+  const { safra: safraGlobal } = useFiltros();
+  const [safra, setSafra] = useState(safraGlobal); // safra própria do relatório; começa na safra do filtro global
+  const { ini: inicioSafra, fim: fimSafraHoje } = janelaSafra(safra);
   const [cultura, setCultura] = useState("SOYBEANS");
   const [modo, setModo] = useState<Modo>("acumulado");
   const seg = startOfWeek(subWeeks(new Date(), 1), { weekStartsOn: 1 });
@@ -25,7 +24,7 @@ export function RelatorioOperacional({ atividade }: { atividade: Atividade }) {
   const [ate, setAte] = useState(format(addDays(seg, 6), "yyyy-MM-dd"));
   const [manual, setManual] = useState<number | null>(null);
 
-  const [ini, fim] = modo === "acumulado" ? [inicioSafra, hoje] : modo === "semana" ? [format(seg, "yyyy-MM-dd"), format(addDays(seg, 6), "yyyy-MM-dd")] : [de, ate];
+  const [ini, fim] = modo === "acumulado" ? [inicioSafra, fimSafraHoje] : modo === "semana" ? [format(seg, "yyyy-MM-dd"), format(addDays(seg, 6), "yyyy-MM-dd")] : [de, ate];
 
   const dz = useQuery({ queryKey: ["diesel"], queryFn: listDiesel });
   const precoCad = precoNaData(dz.data ?? [], fim);
@@ -61,6 +60,7 @@ export function RelatorioOperacional({ atividade }: { atividade: Atividade }) {
     <div>
       <style>{CSS_SEMANAL.replace(/@page[^}]*}/, "").replace(/html, body \{[^}]*\}/, "") + CSS_OPERACIONAL + ".sem .sp{margin-bottom:12px}"}</style>
       <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        <label>Safra <select className="rounded border px-1.5 py-0.5" value={safra} onChange={(e) => setSafra(e.target.value)}>{SAFRAS.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
         <label>Cultura <select className="rounded border px-1.5 py-0.5" value={cultura} onChange={(e) => setCultura(e.target.value)}>
           {Object.entries(CULTURAS_PLANTIO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label>Período <select className="rounded border px-1.5 py-0.5" value={modo} onChange={(e) => setModo(e.target.value as Modo)}>
