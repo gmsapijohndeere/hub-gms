@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { BarraFiltros, FiltroSelect, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { Field, SelectField } from "@/components/planejamento/field";
 import { useFiltros } from "@/lib/filtros";
+import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 import { atualizarPlanejamento, definirJanela, listPlanejamentos, type PlanRow } from "@/lib/planejamentos";
 import type { Produto, Safra, Variedade } from "@/lib/types";
 
@@ -27,6 +28,14 @@ export function PlanejamentosLista({ variedades, produtos, podeEditar }: Props) 
   const [edit, setEdit] = useState<PlanRow | null>(null);
   const q = useQuery({ queryKey: ["planejamentos", safra], queryFn: () => listPlanejamentos(safra), retry: false });
   const todas = q.data ?? [];
+  // filtros em cascata: cada lista mostra só o que existe com os outros filtros já aplicados
+  const ativa = (r: PlanRow) => r.status !== "CANCELADO";
+  const tipos = useMemo(() => opcoesDe(todas, (r) => r.tipo, ativa, (r) => !cultura || r.cultura === cultura, (r) => !fazenda || r.fazenda === fazenda), [todas, cultura, fazenda]);
+  const culturas = useMemo(() => opcoesDe(todas, (r) => r.cultura, ativa, (r) => !tipo || r.tipo === tipo, (r) => !fazenda || r.fazenda === fazenda), [todas, tipo, fazenda]);
+  const fazendas = useMemo(() => opcoesDe(todas, (r) => r.fazenda, ativa, (r) => !tipo || r.tipo === tipo, (r) => !cultura || r.cultura === cultura), [todas, tipo, cultura]);
+  useLimparSeInvalido(tipo, tipos, () => setTipo(""), todas.length > 0);
+  useLimparSeInvalido(cultura, culturas, () => setCultura(""), todas.length > 0);
+  useLimparSeInvalido(fazenda, fazendas, () => setFazenda(""), todas.length > 0);
   const lista = todas.filter((r) =>
     r.status !== "CANCELADO" && (!tipo || r.tipo === tipo) && (!cultura || r.cultura === cultura) && (!fazenda || r.fazenda === fazenda) && (!semData || !r.janelaIni) &&
     (!busca || `${r.talhao} ${r.fazenda} ${r.variedade} ${r.produto}`.toLowerCase().includes(busca.toLowerCase())));
@@ -53,9 +62,9 @@ export function PlanejamentosLista({ variedades, produtos, podeEditar }: Props) 
     <div className="space-y-3">
       <BarraFiltros>
         <Input className="h-9 w-full sm:w-56" placeholder="Buscar talhão, variedade…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
-        <FiltroSelect valor={tipo} onChange={setTipo} todos="Todas as atividades" opcoes={Object.entries(TIPO).map(([value, label]) => ({ value, label }))} />
-        <FiltroSelect valor={cultura} onChange={setCultura} todos="Todas as culturas" opcoes={Object.entries(CULT).map(([value, label]) => ({ value, label }))} />
-        <FiltroSelect valor={fazenda} onChange={setFazenda} todos="Todas as fazendas" opcoes={[...new Set(todas.map((r) => r.fazenda))].sort().map((f) => ({ value: f, label: f }))} />
+        <FiltroSelect valor={tipo} onChange={setTipo} todos="Todas as atividades" opcoes={Object.entries(TIPO).filter(([value]) => tipos.includes(value)).map(([value, label]) => ({ value, label }))} />
+        <FiltroSelect valor={cultura} onChange={setCultura} todos="Todas as culturas" opcoes={Object.entries(CULT).filter(([value]) => culturas.includes(value)).map(([value, label]) => ({ value, label }))} />
+        <FiltroSelect valor={fazenda} onChange={setFazenda} todos="Todas as fazendas" opcoes={fazendas.map((f) => ({ value: f, label: f }))} />
         <label className="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={semData} onChange={(e) => setSemData(e.target.checked)} />Só sem data</label>
       </BarraFiltros>
       {q.error && <p className="text-destructive">Erro: {(q.error as Error).message}</p>}

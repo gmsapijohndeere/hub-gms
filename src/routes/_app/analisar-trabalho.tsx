@@ -10,6 +10,7 @@ import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, 
 import { fmtUnid } from "@/lib/relatorio-html";
 import { prefetchMapa } from "@/lib/mapa-operacao";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 
 type Aba = "detalhe" | "talhao";
 export const Route = createFileRoute("/_app/analisar-trabalho")({
@@ -36,7 +37,11 @@ function AnalisarTrabalho() {
   const dados = q.data ?? [];
   const noFaz = useMemo(() => dados.filter((d) => !f.fazenda || d.fazenda === f.fazenda), [dados, f.fazenda]);
   const atividades = useMemo(() => [...new Set(noFaz.map((d) => d.atividade))].sort(), [noFaz]);
-  const maquinas = useMemo(() => [...new Set(noFaz.map((d) => d.maquina).filter(Boolean))].sort(), [noFaz]);
+  const maquinasTodas = useMemo(() => [...new Set(noFaz.map((d) => d.maquina).filter(Boolean))].sort(), [noFaz]);
+  // filtros em cascata: fazenda (cabeçalho) e atividade restringem as máquinas oferecidas ao lado
+  const maquinas = useMemo(() => opcoesDe(noFaz, (d) => d.maquina, (d) => !atividade || d.atividade === atividade), [noFaz, atividade]);
+  useLimparSeInvalido(atividade, atividades, () => setAtividade(""), dados.length > 0);
+  useLimparSeInvalido(maquina, maquinas, () => setMaquina(""), dados.length > 0);
   const lista = useMemo(() => noFaz.filter((d) => (!atividade || d.atividade === atividade) && (!maquina || d.maquina === maquina)), [noFaz, atividade, maquina]);
 
   const aplicarEscopo = (e: string) => {
@@ -107,7 +112,7 @@ function AnalisarTrabalho() {
     <div ref={areaRef}>
       <PageHeader grupo="Analisar" title="Trabalho" description={`Operações por talhão, máquina e operador · ${f.rotuloPeriodo}`}>
         <ExportarPdf titulo="Analisar Trabalho" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
-          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...maquinas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
+          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...maquinasTodas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
       </PageHeader>
 
       {q.isLoading && <p className="mb-3 text-sm text-muted-foreground">Carregando…</p>}

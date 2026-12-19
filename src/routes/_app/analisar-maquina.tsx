@@ -12,6 +12,7 @@ import { RelatorioMaquinas } from "@/components/relatorios/relatorio-maquinas";
 import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useClassesMaquina } from "@/lib/maquina-classe";
 
@@ -195,6 +196,10 @@ function AnalisarMaquina() {
   const dU = useMemo(() => (u.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda).map((d) => ({ ...d, tipo: tipoDe({ serial: d.serial, nome: d.maquina, modelo: d.modelo }) })), [u.data, f.fazenda, tipoDe]);
   const tiposU = useMemo(() => ordemTipos(dU.map((d) => d.tipo)), [dU, classes]); // eslint-disable-line react-hooks/exhaustive-deps
   const maquinasU = useMemo(() => [...new Set(dU.map((d) => d.maquina).filter(Boolean))].sort(), [dU]);
+  // filtros em cascata: a fazenda (cabeçalho) e o tipo restringem as máquinas oferecidas ao lado
+  const maquinasDoTipo = useMemo(() => opcoesDe(dU, (d) => d.maquina, (d) => !tipo || d.tipo === tipo), [dU, tipo]);
+  useLimparSeInvalido(tipo, tiposU, () => setTipo(""), dU.length > 0);
+  useLimparSeInvalido(maquina, maquinasDoTipo, () => setMaquina(""), dU.length > 0);
   const listaU = useMemo(() => dU.filter((d) => (!tipo || d.tipo === tipo) && (!maquina || d.maquina === maquina)), [dU, tipo, maquina]);
 
   const resU = useMemo(() => {
@@ -287,7 +292,7 @@ function AnalisarMaquina() {
           {u.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {u.error && <p className="text-sm text-destructive">Erro: {(u.error as Error).message}</p>}
           {!(celular && listaU.length === 1) && <ResumoUtilizacao r={resU} escopo={maquina || (resU.n.size === 1 ? listaU[0]?.maquina : `${resU.n.size} máquinas`) || ""} periodo={f.rotuloPeriodo} md={listaU.length} maq={resU.n.size} dias={nDias} ops={opsResumo} />}
-          {filtros(tiposU, maquinasU)}
+          {filtros(tiposU, maquinasDoTipo)}
           {grupos.length > 0 && (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
               {(verTodas ? grupos : grupos.slice(0, 24)).map((g) => <CartaoMaquina key={g.principalId} g={g} ops={opsPorSerial.get(g.serial)} />)}

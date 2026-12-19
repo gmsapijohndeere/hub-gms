@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 import { encerrarPlanejamento, listAndamento, listForaPlano, type Andamento as Item, type ForaPlano, type Situacao } from "@/lib/andamento";
 
 type Aba = "plano" | "plantio" | "adub" | "fora";
@@ -53,7 +54,14 @@ function Andamento() {
   });
 
   const dados = a.data ?? [];
-  const culturas = useMemo(() => [...new Set(dados.map((d) => d.cultura))].sort(), [dados]);
+  // filtros em cascata: cada lista mostra só o que existe com os outros filtros (e a fazenda do cabeçalho) já aplicados
+  const noFaz = (d: Item) => !f.fazenda || d.fazenda === f.fazenda;
+  const culturas = useMemo(() => opcoesDe(dados, (d) => d.cultura, noFaz, (d) => !atividade || d.tipo === atividade, (d) => !situacao || d.situacao === situacao), [dados, f.fazenda, atividade, situacao]); // eslint-disable-line react-hooks/exhaustive-deps
+  const atividades = useMemo(() => opcoesDe(dados, (d) => d.tipo, noFaz, (d) => !cultura || d.cultura === cultura, (d) => !situacao || d.situacao === situacao), [dados, f.fazenda, cultura, situacao]); // eslint-disable-line react-hooks/exhaustive-deps
+  const situacoes = useMemo(() => opcoesDe(dados, (d) => d.situacao, noFaz, (d) => !cultura || d.cultura === cultura, (d) => !atividade || d.tipo === atividade), [dados, f.fazenda, cultura, atividade]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLimparSeInvalido(cultura, culturas, () => setCultura(""), dados.length > 0);
+  useLimparSeInvalido(atividade, atividades, () => setAtividade(""), dados.length > 0);
+  useLimparSeInvalido(situacao, situacoes, () => setSituacao(""), dados.length > 0);
   const lista = useMemo(() => dados.filter((d) =>
     (!f.fazenda || d.fazenda === f.fazenda) && (!cultura || d.cultura === cultura) && (!atividade || d.tipo === atividade) && (!situacao || d.situacao === situacao) &&
     (!busca || `${d.fazenda} ${d.talhao} ${d.variedade}`.toLowerCase().includes(busca.toLowerCase()))), [dados, f.fazenda, cultura, atividade, situacao, busca]);
@@ -135,9 +143,9 @@ function Andamento() {
               <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar talhão ou variedade" className="h-9 w-full rounded-md border bg-card pl-8 pr-2 text-sm outline-none focus:ring-2 focus:ring-ring sm:w-56 md:h-8" />
             </div>
-            <FiltroSelect valor={atividade} onChange={setAtividade} todos="Todas as atividades" opcoes={[...new Set(dados.map((d) => d.tipo))].sort().map((t) => ({ value: t, label: ATIV[t] ?? t }))} />
+            <FiltroSelect valor={atividade} onChange={setAtividade} todos="Todas as atividades" opcoes={atividades.map((t) => ({ value: t, label: ATIV[t] ?? t }))} />
             <FiltroSelect valor={cultura} onChange={setCultura} todos="Todas as culturas" opcoes={culturas.map((c) => ({ value: c, label: CULT[c] ?? c }))} />
-            <FiltroSelect valor={situacao} onChange={setSituacao} todos="Todas as situações" opcoes={(Object.keys(SITUACAO).slice(0, 4)).map((k) => ({ value: k, label: SITUACAO[k]!.nome }))} />
+            <FiltroSelect valor={situacao} onChange={setSituacao} todos="Todas as situações" opcoes={Object.keys(SITUACAO).slice(0, 4).filter((k) => situacoes.includes(k)).map((k) => ({ value: k, label: SITUACAO[k]!.nome }))} />
             {(cultura || atividade || situacao || busca) && <button className="text-xs text-muted-foreground underline" onClick={() => { setCultura(""); setAtividade(""); setSituacao(""); setBusca(""); }}>Limpar filtros</button>}
           </BarraFiltros>
 
