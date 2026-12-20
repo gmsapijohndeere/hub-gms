@@ -55,6 +55,34 @@ export async function listTalhoesPlantio(safra: string, cultura: string): Promis
     variedades: ((r["variedades"] as { id: number | null; nome: string; cor: string | null; ha: number }[] | null) ?? []).map((v) => ({ id: v.id ?? null, nome: v.nome, cor: v.cor ?? null, ha: Number(v.ha ?? 0) })),
   }));
 }
+/** Safra sem planejamento (ex.: 25/26): monta os talhões pelo que as máquinas plantaram; a meta é a área do talhão. */
+export function montarTalhoesPlantioSemPlano(dias: DiaPlantio[], geo: { fazenda: string; talhao: string; areaHa: number | null }[]): TalhaoPlantio[] {
+  const area = new Map<string, number>();
+  for (const g of geo) if (g.areaHa != null && g.areaHa > 0) area.set(`${g.fazenda}|${g.talhao}`, g.areaHa);
+  const por = new Map<string, { fazenda: string; talhao: string; ha: number; dias: string[]; vars: Map<string, number> }>();
+  for (const d of dias) {
+    if (!(d.ha > 0)) continue;
+    const k = `${d.fazenda}|${d.talhao}`;
+    const e = por.get(k) ?? { fazenda: d.fazenda, talhao: d.talhao, ha: 0, dias: [] as string[], vars: new Map<string, number>() };
+    e.ha += d.ha; e.dias.push(d.dia);
+    const v = d.variedadeJd && d.variedadeJd !== "---" ? d.variedadeJd : "Outras";
+    e.vars.set(v, (e.vars.get(v) ?? 0) + d.ha);
+    por.set(k, e);
+  }
+  const out: TalhaoPlantio[] = [];
+  for (const [k, e] of por) {
+    const a = area.get(k) ?? e.ha;
+    const realizado = Math.min(e.ha, a);
+    const ds = [...e.dias].sort();
+    out.push({
+      fazenda: e.fazenda, talhao: e.talhao, areaHa: a, meta: a, realizado, pct: a > 0 ? (100 * realizado) / a : null,
+      situacao: a > 0 && realizado >= 0.98 * a ? "FINALIZADO" : "PLANTANDO",
+      primeiroDia: ds[0] ?? "", ultimoDia: ds[ds.length - 1] ?? "", janelaIni: "", janelaFim: "",
+      variedades: [...e.vars.entries()].map(([nome, ha]) => ({ id: null, nome, cor: null, ha: Math.round(ha * 100) / 100 })).sort((x, y) => y.ha - x.ha),
+    });
+  }
+  return out;
+}
 export async function listDiasPlantio(safra: string, cultura: string): Promise<DiaPlantio[]> {
   const rows = await rpcPaginado("app_plantio_dia_rpc", { p_safra: safra, p_cultura: cultura });
   return rows.map((r) => ({

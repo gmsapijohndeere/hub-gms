@@ -3,7 +3,7 @@ import { PreviaPaginas } from "@/components/previa-paginas";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listGeoTalhoes } from "@/lib/adubacao";
-import { CORES_PADRAO, CSS_PLANTIO, CULTURAS_PLANTIO, corVariedade, getCoresStatus, listDiasPlantio, listTalhoesPlantio, montarRelatorioPlantio, posicionarEm, type CoresStatus } from "@/lib/plantio";
+import { CORES_PADRAO, CSS_PLANTIO, CULTURAS_PLANTIO, corVariedade, getCoresStatus, listDiasPlantio, listTalhoesPlantio, montarRelatorioPlantio, montarTalhoesPlantioSemPlano, posicionarEm, type CoresStatus } from "@/lib/plantio";
 import { salvarVariedadeCor } from "@/lib/cadastros";
 import { listTurnoCfg, listTurnosPlantio } from "@/lib/turnos";
 import { imprimirHtml } from "@/lib/relatorio-html";
@@ -39,7 +39,9 @@ export function AndamentoPlantio({ safra: safraInicial }: { safra: string }) {
 
   const paginas = useMemo(() => {
     if (!tal.data || !dias.data || !geo.data) return [];
-    const base = posicao ? posicionarEm(tal.data, dias.data, posicao) : { talhoes: tal.data, dias: dias.data };
+    // safra sem planejamento (ex.: 25/26): o relatório mostra o que as máquinas plantaram, com a área do talhão como meta
+    const talhoesBase = tal.data.some((t) => t.meta > 0) || !dias.data.length ? tal.data : montarTalhoesPlantioSemPlano(dias.data, geo.data);
+    const base = posicao ? posicionarEm(talhoesBase, dias.data, posicao) : { talhoes: talhoesBase, dias: dias.data };
     // o mapa de variedade fica só na página de cada fazenda, junto dos demais dados (sem páginas separadas)
     return montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, poligonos: polQ.data, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
   }, [tal.data, dias.data, geo.data, cultura, safra, cores, posicao, turnoCfg, turnosQ.data, polQ.data]);
