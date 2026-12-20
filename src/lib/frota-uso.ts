@@ -5,7 +5,7 @@ import { listUtilizacao, listUtilizacaoColheita } from "./utilizacao";
 import { useMaquinasStatus } from "./status-maquinas";
 import { useAlertasGrupos } from "./alertas";
 import { useClassesMaquina } from "./maquina-classe";
-import { agruparColheita, agruparUso, disponibilidade, frotaEmRisco, maisOciosas, semSinal, totalEstados } from "./frota";
+import { abaixoDaMeta, agruparColheita, agruparUso, disponibilidade, frotaEmRisco, maisOciosas, semSinal, totalEstados } from "./frota";
 
 /** Todos os indicadores de eficiência e disponibilidade da frota (últimos 7 dias), atualizados sozinhos a cada minuto. */
 export function useFrota(agora: number) {
@@ -24,11 +24,12 @@ export function useFrota(agora: number) {
     const porFazenda = new Map(agruparUso(rows, (u) => u.fazenda).map((x) => [x.chave, x]));
     const porTipo = agruparUso(rows, tipo).sort((a, b) => totalEstados(b) - totalEstados(a));
     const ociosas = maisOciosas(rows, tipo);
+    const meta = abaixoDaMeta(rows, tipo);
     const colhGeral = agruparColheita(colh.data ?? []).get("") ?? null;
     const colhFaz = agruparColheita(colh.data ?? [], (u) => u.fazenda);
     const risco = frotaEmRisco(grupos.data ?? [], agora);
     return {
-      geral, porFazenda, porTipo, ociosas, colhGeral, colhFaz, risco,
+      geral, porFazenda, porTipo, ociosas, meta, colhGeral, colhFaz, risco,
       sem7: semSinal(st.data ?? [], agora), disp: disponibilidade(st.data ?? [], agora),
       carregando: util.isLoading || st.isLoading, erroUso: Boolean(util.error), erroStatus: Boolean(st.error),
       atualizado: Math.max(util.dataUpdatedAt, colh.dataUpdatedAt, st.dataUpdatedAt, grupos.dataUpdatedAt),

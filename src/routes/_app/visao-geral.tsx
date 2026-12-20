@@ -13,6 +13,7 @@ import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
 import { PainelTv } from "@/components/painel/painel-tv";
 import { useFrota } from "@/lib/frota-uso";
+import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
 import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus } from "@/lib/status-maquinas";
@@ -39,6 +40,7 @@ function VisaoGeral() {
   const hoje = format(new Date(), "yyyy-MM-dd");
   const ini7 = format(subDays(new Date(), 6), "yyyy-MM-dd");
   const and = useQuery({ queryKey: ["andamento", f.safra], queryFn: () => listAndamento(f.safra) });
+  const prazos = usePrazosPlantio(f.safra, and.data, hoje);
   const trab = useQuery({ queryKey: ["trabalho-dia", ini7, hoje], queryFn: () => listTrabalhoDia(ini7, hoje) });
   const uti = useQuery({ queryKey: ["utilizacao", hoje, hoje], queryFn: () => listUtilizacao(hoje, hoje), retry: false });
 
@@ -112,6 +114,29 @@ function VisaoGeral() {
         </Painel>
       )}
 
+      {prazos.length > 0 && (
+        <Painel titulo={`Metas da safra ${f.safra} · prazos de plantio`} acoes={<Link to="/andamento" className="text-xs text-secondary underline">Abrir andamento</Link>}>
+          <div className="grid gap-4 md:grid-cols-3">
+            {prazos.map((a) => {
+              const r = ROTULO_PRAZO[a.status];
+              const feito = a.status === "concluido" || a.status === "concluido-atrasado";
+              return (
+                <div key={a.cultura} className="rounded-lg border p-3">
+                  <div className="flex items-center justify-between gap-2"><b>{a.nome}</b><span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${r.cor}33`, color: "#222" }}>{r.texto}</span></div>
+                  <div className="mb-1 mt-0.5 text-xs text-muted-foreground">prazo {a.prazo.slice(8, 10)}/{a.prazo.slice(5, 7)}/{a.prazo.slice(0, 4)}</div>
+                  <Progresso pct={a.pct} />
+                  <div className="mt-1.5 text-xs text-muted-foreground">
+                    {fmt(a.realizado, 0)} de {fmt(a.meta, 0)} ha
+                    {feito || a.diasRestantes < 0 ? ` · ${fmt(a.pctAtePrazo)}% plantado até o prazo${a.restante > 0.5 ? `, faltam ${fmt(a.restante, 0)} ha` : a.haAposPrazo > 0.5 ? `, ${fmt(a.haAposPrazo, 0)} ha depois` : ""}`
+                      : ` · faltam ${fmt(a.restante, 0)} ha em ${a.diasRestantes} dias${a.haPorDiaNecessario ? ` (precisa de ${fmt(a.haPorDiaNecessario, 0)} ha/dia${a.ritmoAtual ? `, ritmo atual ${fmt(a.ritmoAtual, 0)}` : ""})` : ""}`}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Painel>
+      )}
+
       {!fr.erroUso && (
         <Painel titulo="Eficiência e disponibilidade da frota · últimos 7 dias" acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
           <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
@@ -139,6 +164,16 @@ function VisaoGeral() {
               <div className="flex gap-4 pt-1 text-[11px] text-muted-foreground"><span><i className="mr-1 inline-block size-2 rounded-sm" style={{ background: COR_JD.trabalho }} />Trabalhando</span><span><i className="mr-1 inline-block size-2 rounded-sm" style={{ background: COR_JD.transporte }} />Transporte</span><span><i className="mr-1 inline-block size-2 rounded-sm" style={{ background: COR_JD.ocioso }} />Ocioso</span><span>| meta {META_UTILIZACAO}%</span></div>
             </div>
           </div>
+          {fr.meta.avaliadas > 0 && (
+            <div className="mt-4 border-t pt-3">
+              <div className="mb-2 text-sm"><b>{fr.meta.lista.length}</b> de {fr.meta.avaliadas} máquinas abaixo da meta de {META_UTILIZACAO}% <span className="text-xs text-muted-foreground">(ligadas 4 h+ na semana)</span></div>
+              <div className="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2 xl:grid-cols-3">
+                {fr.meta.lista.slice(0, 9).map((m) => (
+                  <div key={m.principalId} className="flex items-center justify-between gap-2"><span className="truncate"><b>{m.maquina}</b> <span className="text-muted-foreground">· {m.fazenda || "—"}</span></span><span className="tabular-nums" style={{ color: m.usoPct < META_UTILIZACAO - 20 ? "#C0392B" : "#B9741A" }}>{fmt(m.usoPct, 0)}% <span className="text-muted-foreground">· faltou {hhmm(m.faltaS)}</span></span></div>
+                ))}
+              </div>
+            </div>
+          )}
         </Painel>
       )}
 

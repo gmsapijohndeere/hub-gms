@@ -27,6 +27,19 @@ export function agruparUso(rows: UtilizacaoDia[], chaveDe: (u: UtilizacaoDia) =>
   return [...m.values()].map(({ ids, ...x }) => ({ ...x, maquinas: ids.size }));
 }
 
+export interface MaquinaAbaixo { principalId: string; maquina: string; fazenda: string; tipo: string; usoPct: number; totalS: number; trabalhandoS: number; faltaS: number }
+/** Máquinas abaixo da meta de utilização (70%), entre as que ficaram ligadas pelo menos `minH` horas. `faltaS` = tempo de trabalho que faltou para chegar na meta. */
+export function abaixoDaMeta(rows: UtilizacaoDia[], tipoDe: (u: UtilizacaoDia) => string, minH = 4): { lista: MaquinaAbaixo[]; avaliadas: number } {
+  const m = new Map<string, MaquinaAbaixo>();
+  for (const u of rows) {
+    const t = u.trabalhandoS + u.transporteS + u.ociosoS; if (t <= 0) continue;
+    const x = m.get(u.principalId) ?? { principalId: u.principalId, maquina: u.maquina, fazenda: u.fazenda, tipo: tipoDe(u), usoPct: 0, totalS: 0, trabalhandoS: 0, faltaS: 0 };
+    x.totalS += t; x.trabalhandoS += u.trabalhandoS; m.set(u.principalId, x);
+  }
+  const todas = [...m.values()].filter((x) => x.totalS >= minH * 3600).map((x) => ({ ...x, usoPct: (100 * x.trabalhandoS) / x.totalS, faltaS: Math.max(0, (META_UTILIZACAO / 100) * x.totalS - x.trabalhandoS) }));
+  return { lista: todas.filter((x) => x.usoPct < META_UTILIZACAO).sort((a, b) => b.faltaS - a.faltaS), avaliadas: todas.length };
+}
+
 export interface MaquinaOciosa { principalId: string; maquina: string; fazenda: string; tipo: string; ociosoPct: number; ociosoS: number; ociosoL: number; totalS: number }
 /** Máquinas com mais tempo ocioso (ligadas e paradas), só as que ficaram ligadas pelo menos `minH` horas no período. */
 export function maisOciosas(rows: UtilizacaoDia[], tipoDe: (u: UtilizacaoDia) => string, minH = 4, limite = 8): MaquinaOciosa[] {

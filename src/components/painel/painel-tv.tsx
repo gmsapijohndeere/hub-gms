@@ -12,6 +12,7 @@ import { CAT, haQuanto, situacaoDe, tituloPt, useAlertasGraves, useAlertasGrupos
 import { COR_JD } from "@/lib/brand";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { useFrota } from "@/lib/frota-uso";
+import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus, type MaquinaStatus } from "@/lib/status-maquinas";
 
 /**
@@ -23,8 +24,8 @@ const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZA
 const COR_ATIV: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#B98A4A", PLANTIO: "#A0C64B", COLHEITA: "#F1F0E7" };
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
 const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
-const SLIDES = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade", "Alertas", "Safra", "Produção"] as const;
-const TITULOS = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade da frota", "Alertas das máquinas", "Andamento da safra", "Produção"];
+const SLIDES = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade", "Metas", "Alertas", "Safra", "Produção"] as const;
+const TITULOS = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade da frota", "Metas e prazos", "Alertas das máquinas", "Andamento da safra", "Produção"];
 const DURACAO_S = 20;
 const VERDE = "#A0C64B", OURO = "#E1B75A", VERMELHO = "#FF7A5C";
 
@@ -82,6 +83,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const grupos = useAlertasGrupos(60);
   const graves = useAlertasGraves(40, 30);
   const fr = useFrota(agora);
+  const prazos = usePrazosPlantio(f.safra, and.data, hojeS);
 
   // relógio e troca de slide
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -349,6 +351,50 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     </div>
   );
 
+  const dmPrazo = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const slideMetas = (
+    <div className="grid h-full grid-cols-[1.05fr_1fr] gap-6">
+      <Cartao titulo="Prazos de plantio" className="flex min-h-0 flex-col">
+        <div className="flex flex-1 flex-col justify-around gap-3">
+          {prazos.length === 0 && <p className="text-[24px] opacity-60">Sem plantio planejado na safra {f.safra}.</p>}
+          {prazos.map((a) => {
+            const r = ROTULO_PRAZO[a.status];
+            const feito = a.status === "concluido" || a.status === "concluido-atrasado";
+            return (
+              <div key={a.cultura}>
+                <div className="flex items-baseline justify-between">
+                  <div className="text-[34px] font-extrabold">{a.nome} <span className="text-[22px] font-semibold opacity-70">· prazo {dmPrazo(a.prazo)}</span></div>
+                  <span className="rounded-full px-4 py-1 text-[20px] font-bold" style={{ background: `${r.cor}33`, color: r.cor }}>{r.texto}</span>
+                </div>
+                <div className="my-2"><Barra pct={a.pct} cor={r.cor} alt={18} /></div>
+                <div className="flex justify-between text-[21px] opacity-85">
+                  <span><b className="tabular-nums">{fmt(a.realizado, 0)}</b> de {fmt(a.meta, 0)} ha · {fmt(a.pct)}%</span>
+                  {a.diasRestantes < 0 || feito
+                    ? <span style={{ color: feito ? undefined : VERMELHO }}>{fmt(a.pctAtePrazo)}% plantado até {dmPrazo(a.prazo)}{a.restante > 0.5 ? ` · faltam ${fmt(a.restante, 0)} ha` : a.haAposPrazo > 0.5 ? ` · ${fmt(a.haAposPrazo, 0)} ha após o prazo` : ""}</span>
+                    : <span>faltam {fmt(a.restante, 0)} ha · {a.diasRestantes} dias{a.haPorDiaNecessario ? ` · precisa de ${fmt(a.haPorDiaNecessario, 0)} ha/dia` : ""}{a.ritmoAtual ? ` (ritmo ${fmt(a.ritmoAtual, 0)})` : ""}</span>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Cartao>
+      <Cartao titulo={`Máquinas abaixo de ${META_UTILIZACAO}% de utilização · 7 dias`} className="flex min-h-0 flex-col">
+        <div className="mb-3 flex items-baseline gap-4"><span className="text-[64px] font-extrabold leading-none tabular-nums" style={{ color: fr.meta.lista.length ? "#F2A65A" : VERDE }}>{fr.meta.lista.length}</span><span className="text-[22px] opacity-75">de {fr.meta.avaliadas} máquinas avaliadas (4 h+ ligadas)</span></div>
+        {fr.meta.lista.length === 0 && <p className="text-[24px] opacity-60">{fr.carregando ? "Carregando…" : "Todas as máquinas avaliadas estão na meta."}</p>}
+        <table className="w-full text-[22px]"><tbody>
+          {fr.meta.lista.slice(0, 9).map((m) => (
+            <tr key={m.principalId} className="border-t first:border-0" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
+              <td className="py-2 font-bold">{m.maquina}</td><td className="text-[18px] opacity-70">{nomeFaz(m.fazenda)}</td>
+              <td className="w-44 text-[18px] opacity-70">{m.tipo}</td>
+              <td className="text-right font-extrabold tabular-nums" style={{ color: m.usoPct < META_UTILIZACAO - 20 ? VERMELHO : "#F2A65A" }}>{fmt(m.usoPct, 0)}%</td>
+              <td className="w-32 text-right text-[18px] opacity-75">faltou {hhmm(m.faltaS)}</td>
+            </tr>
+          ))}
+        </tbody></table>
+      </Cartao>
+    </div>
+  );
+
   const slideAlertas = (
     <div className="grid h-full grid-cols-[1fr_1.1fr] gap-6">
       <Cartao titulo="Alertas por fazenda · últimos 7 dias">
@@ -438,7 +484,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     </div>
   );
 
-  const slides = [slideResumo, slideFazendas, slideEficiencia, slideDisponibilidade, slideAlertas, slideAndamento, slideProducao];
+  const slides = [slideResumo, slideFazendas, slideEficiencia, slideDisponibilidade, slideMetas, slideAlertas, slideAndamento, slideProducao];
   const relogio = new Date(agora).toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba" });
   const data = new Date(agora).toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", weekday: "long", day: "2-digit", month: "long" });
 
