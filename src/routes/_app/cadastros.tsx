@@ -51,7 +51,7 @@ function CadastrosPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const npend = (usePendencias().data ?? []).length;
-  const set = (next: Search) => void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true });
+  const set = (next: Search) => void navigate({ search: (prev: Search) => ({ ...prev, ...next }), replace: true });
 
   return (
     <div>

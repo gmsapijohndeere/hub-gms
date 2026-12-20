@@ -9,6 +9,7 @@ import { listAndamento } from "@/lib/andamento";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
 
 export const Route = createFileRoute("/_app/visao-geral")({
   head: () => ({ meta: [{ title: "Visão geral — HUB GMS" }, { name: "description", content: "Resumo da safra e das operações de hoje." }] }),
@@ -67,6 +68,7 @@ function VisaoGeral() {
   return (
     <div className="space-y-5">
       <PageHeader title="Visão geral" description={`Safra ${f.safra}${f.fazenda ? ` · ${nomeFaz(f.fazenda)}` : " · todas as fazendas"}`} />
+      <PainelAlertasGraves />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard titulo="Área trabalhada hoje" valor={`${fmt(haHoje, 0)} ha`} sub={`${new Set(hojeT.map((d) => d.talhao)).size} talhões · ${new Set(hojeT.map((d) => d.maquina)).size} máquinas`} />
         <KpiCard titulo="Máquinas trabalhando hoje" valor={uti.error ? "—" : String(trabalhando.length)} sub={uti.error ? "dados de utilização indisponíveis" : `de ${dUti.length} com sinal`} />

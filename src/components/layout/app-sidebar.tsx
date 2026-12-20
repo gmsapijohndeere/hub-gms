@@ -1,11 +1,12 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, CalendarRange, Database, LayoutDashboard, ListChecks, Map as MapIcon, Tractor, Users } from "lucide-react";
+import { BarChart3, BellRing, CalendarRange, Database, LayoutDashboard, ListChecks, Map as MapIcon, Tractor, Users } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
+  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
 import { BrandMark } from "./brand";
 import { useAuth } from "@/hooks/use-auth";
+import { useGravesRecentes } from "@/components/alertas/painel-graves";
 
 const grupos = [
   { titulo: "", itens: [
@@ -15,6 +16,7 @@ const grupos = [
   { titulo: "Analisar", itens: [
     { title: "Máquinas", url: "/analisar-maquina", icon: Tractor },
     { title: "Trabalho", url: "/analisar-trabalho", icon: BarChart3 },
+    { title: "Alertas", url: "/alertas", icon: BellRing },
   ] },
   { titulo: "Planejar", itens: [
     { title: "Planejamento", url: "/planejamento", icon: CalendarRange },
@@ -31,6 +33,7 @@ export function AppSidebar() {
   const path = useRouterState({ select: (r) => r.location.pathname });
   const { user } = useAuth();
   const ehAdmin = user?.role === "admin";
+  const graves = useGravesRecentes();
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-14 justify-center border-b px-3 py-0">
@@ -55,6 +58,7 @@ export function AppSidebar() {
                         <span>{item.title}</span>
                       </Link>
                     </SidebarMenuButton>
+                    {item.url === "/alertas" && graves > 0 && <SidebarMenuBadge className="bg-[#C23B22] text-white">{graves}</SidebarMenuBadge>}
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>

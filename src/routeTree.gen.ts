@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DefinirSenhaRouteImport } from './routes/definir-senha'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as AppAlertasRouteImport } from './routes/_app/alertas'
 import { Route as AppAnalisarMaquinaRouteImport } from './routes/_app/analisar-maquina'
 import { Route as AppAnalisarTrabalhoRouteImport } from './routes/_app/analisar-trabalho'
 import { Route as AppAndamentoRouteImport } from './routes/_app/andamento'
@@ -40,6 +41,11 @@ const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAlertasRoute = AppAlertasRouteImport.update({
+  id: '/alertas',
+  path: '/alertas',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppAnalisarMaquinaRoute = AppAnalisarMaquinaRouteImport.update({
   id: '/analisar-maquina',
@@ -86,6 +92,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/definir-senha': typeof DefinirSenhaRoute
   '/login': typeof LoginRoute
+  '/alertas': typeof AppAlertasRoute
   '/analisar-maquina': typeof AppAnalisarMaquinaRoute
   '/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/andamento': typeof AppAndamentoRoute
@@ -99,6 +106,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/definir-senha': typeof DefinirSenhaRoute
   '/login': typeof LoginRoute
+  '/alertas': typeof AppAlertasRoute
   '/analisar-maquina': typeof AppAnalisarMaquinaRoute
   '/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/andamento': typeof AppAndamentoRoute
@@ -114,6 +122,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/definir-senha': typeof DefinirSenhaRoute
   '/login': typeof LoginRoute
+  '/_app/alertas': typeof AppAlertasRoute
   '/_app/analisar-maquina': typeof AppAnalisarMaquinaRoute
   '/_app/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/_app/andamento': typeof AppAndamentoRoute
@@ -129,6 +138,7 @@ export interface FileRouteTypes {
     | '/'
     | '/definir-senha'
     | '/login'
+    | '/alertas'
     | '/analisar-maquina'
     | '/analisar-trabalho'
     | '/andamento'
@@ -142,6 +152,7 @@ export interface FileRouteTypes {
     | '/'
     | '/definir-senha'
     | '/login'
+    | '/alertas'
     | '/analisar-maquina'
     | '/analisar-trabalho'
     | '/andamento'
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/definir-senha'
     | '/login'
+    | '/_app/alertas'
     | '/_app/analisar-maquina'
     | '/_app/analisar-trabalho'
     | '/_app/andamento'
@@ -202,6 +214,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/alertas': {
+      id: '/_app/alertas'
+      path: '/alertas'
+      fullPath: '/alertas'
+      preLoaderRoute: typeof AppAlertasRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/analisar-maquina': {
       id: '/_app/analisar-maquina'
@@ -263,6 +282,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAlertasRoute: typeof AppAlertasRoute
   AppAnalisarMaquinaRoute: typeof AppAnalisarMaquinaRoute
   AppAnalisarTrabalhoRoute: typeof AppAnalisarTrabalhoRoute
   AppAndamentoRoute: typeof AppAndamentoRoute
@@ -274,6 +294,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAlertasRoute: AppAlertasRoute,
   AppAnalisarMaquinaRoute: AppAnalisarMaquinaRoute,
   AppAnalisarTrabalhoRoute: AppAnalisarTrabalhoRoute,
   AppAndamentoRoute: AppAndamentoRoute,
