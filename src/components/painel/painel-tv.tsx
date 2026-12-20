@@ -66,7 +66,9 @@ function Barra({ pct, cor = VERDE, alt = 14 }: { pct: number; cor?: string; alt?
 }
 
 export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
-  const f = useFiltros();
+  const filtros = useFiltros();
+  // o painel da TV sempre mostra a safra em andamento (01/09 a 31/08), seja qual for o filtro salvo no navegador
+  const f = useMemo(() => { const h = new Date(); const a = h.getFullYear() % 100; const [x, y] = h.getMonth() >= 8 ? [a, a + 1] : [a - 1, a]; return { ...filtros, safra: `${String(x).padStart(2, "0")}/${String(y).padStart(2, "0")}` }; }, [filtros]);
   const [agora, setAgora] = useState(() => Date.now());
   const [idx, setIdx] = useState(0);
   const [pausa, setPausa] = useState(false);
@@ -131,7 +133,8 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const diaRef = dias.includes(hojeS) ? hojeS : dias[dias.length - 1] ?? hojeS;
   const doDia = useMemo(() => (trab.data ?? []).filter((d) => d.dia === diaRef), [trab.data, diaRef]);
   const haDia = doDia.reduce((s, d) => s + d.ha, 0);
-  const rotuloDia = diaRef === hojeS ? "hoje" : dm(diaRef);
+  const temHoje = diaRef === hojeS;
+  const rotuloDia = temHoje ? "hoje" : dm(diaRef);
   const porAtivDia = useMemo(() => {
     const m = new Map<string, { ha: number; talhoes: Set<string>; maquinas: Set<string> }>();
     doDia.forEach((d) => { const x = m.get(d.atividade) ?? { ha: 0, talhoes: new Set(), maquinas: new Set() }; x.ha += d.ha; x.talhoes.add(`${d.fazenda}|${d.talhao}`); x.maquinas.add(d.maquina); m.set(d.atividade, x); });
@@ -183,7 +186,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const slideResumo = (
     <div className="grid h-full grid-rows-[auto_1fr] gap-6">
       <div className="grid grid-cols-4 gap-6">
-        <Grande titulo={`Área trabalhada ${rotuloDia === "hoje" ? "hoje" : "em " + rotuloDia}`} valor={<>{fmt(haDia)}<span className="ml-2 text-[34px] font-bold opacity-70">ha</span></>} sub={`${new Set(doDia.map((d) => d.talhao)).size} talhões · ${new Set(doDia.map((d) => d.maquina)).size} máquinas`} cor={VERDE} />
+        <Grande titulo="Área trabalhada hoje" valor={<>{fmt(temHoje ? haDia : 0)}<span className="ml-2 text-[34px] font-bold opacity-70">ha</span></>} sub={temHoje ? `${new Set(doDia.map((d) => d.talhao)).size} talhões · ${new Set(doDia.map((d) => d.maquina)).size} máquinas` : dias.length ? `sem operação hoje · ${dm(diaRef)}: ${fmt(haDia)} ha` : "sem operação nos últimos 7 dias"} cor={VERDE} />
         <Grande titulo="Máquinas online agora" valor={st.error ? "—" : <>{nOnline}<span className="ml-2 text-[34px] font-bold opacity-70">/ {maq.length}</span></>} sub={`${nHoje} vistas nas últimas 24 h`} cor={COR_ESTADO.online} />
         <Grande titulo="Trabalhando hoje" valor={uti.error ? "—" : trabSerial.size} sub={uti.error ? undefined : `${hhmm((uti.data ?? []).reduce((s, d) => s + d.trabalhandoS, 0))} de trabalho somadas`} cor={OURO} />
         <Grande titulo="Alertas graves · 24 h" valor={graves.error ? "—" : graves24} sub={`${ativosNaoInfo} alertas médios/graves ativos`} cor={graves24 ? VERMELHO : "#F1F0E7"} />
@@ -200,7 +203,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             {!camadas.length && <p className="text-[24px] opacity-60">Carregando…</p>}
           </div>
         </Cartao>
-        <Cartao titulo={`Área trabalhada ${rotuloDia === "hoje" ? "hoje" : "em " + rotuloDia}`} className="flex min-h-0 flex-col">
+        <Cartao titulo={temHoje ? "Área trabalhada hoje" : `Último dia com operação · ${rotuloDia}`} className="flex min-h-0 flex-col">
           <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(4, porAtivDia.length))}, minmax(0, 1fr))` }}>
             {porAtivDia.slice(0, 4).map(([a, x]) => (
               <div key={a} className="rounded-2xl px-4 py-3" style={{ background: "rgba(255,255,255,0.07)", borderLeft: `6px solid ${COR_ATIV[a] ?? "#9aa"}` }}>
@@ -224,7 +227,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             })}
           </div>
           <div className="mt-3 text-[18px] font-semibold uppercase tracking-wide opacity-70">Últimos 7 dias (ha)</div>
-          <BarChart width={800} height={250} data={porDia} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+          <BarChart width={800} height={225} data={porDia} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="rgba(255,255,255,0.12)" vertical={false} />
             <XAxis dataKey="dia" tick={{ fill: "#F1F0E7", fontSize: 18 }} stroke="rgba(255,255,255,0.3)" />
             <YAxis tick={{ fill: "#F1F0E7", fontSize: 18 }} stroke="rgba(255,255,255,0.3)" width={64} />
