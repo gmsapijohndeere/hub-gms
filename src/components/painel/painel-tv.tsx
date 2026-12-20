@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, subDays } from "date-fns";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 import { Maximize2, Pause, Play, X } from "lucide-react";
 import { listAndamento } from "@/lib/andamento";
 import { listTrabalhoDia } from "@/lib/trabalho";
@@ -12,6 +12,7 @@ import { CAT, haQuanto, situacaoDe, tituloPt, useAlertasGraves, useAlertasGrupos
 import { COR_JD } from "@/lib/brand";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { useFrota } from "@/lib/frota-uso";
+import { COLHEITADEIRAS, HA_DIA_MAQUINA, capacidadeDiaria, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
 import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus, type MaquinaStatus } from "@/lib/status-maquinas";
 
@@ -24,8 +25,8 @@ const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZA
 const COR_ATIV: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#B98A4A", PLANTIO: "#A0C64B", COLHEITA: "#F1F0E7" };
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
 const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
-const SLIDES = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade", "Metas", "Alertas", "Safra", "Produção"] as const;
-const TITULOS = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade da frota", "Metas e prazos", "Alertas das máquinas", "Andamento da safra", "Produção"];
+const SLIDES = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade", "Metas", "Colheita", "Alertas", "Safra", "Produção"] as const;
+const TITULOS = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade da frota", "Metas e prazos", "Previsão de colheita", "Alertas das máquinas", "Andamento da safra", "Produção"];
 const DURACAO_S = 20;
 const VERDE = "#A0C64B", OURO = "#E1B75A", VERMELHO = "#FF7A5C";
 
@@ -84,6 +85,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const graves = useAlertasGraves(40, 30);
   const fr = useFrota(agora);
   const prazos = usePrazosPlantio(f.safra, and.data, hojeS);
+  const colh = usePrevisaoColheita(and.data).previsao;
 
   // relógio e troca de slide
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -395,6 +397,58 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     </div>
   );
 
+  const COR_FAZ: Record<string, string> = { AL: "#A0C64B", CR: "#E1B75A", MJ: "#5DB534", SM: "#F2A65A", UI: "#6FB7C9", VS: "#C9A0DC" };
+  const MES = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const dmv = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
+  const corteAno = `${2000 + Number(f.safra.slice(3, 5))}-01-20`;
+  const slideColheita = (
+    <div className="grid h-full grid-cols-[1.7fr_1fr] gap-6">
+      <Cartao titulo="Hectares previstos por semana de colheita" className="flex min-h-0 flex-col">
+        {!colh ? <p className="text-[24px] opacity-60">Carregando previsão…</p> : (
+          <>
+            <BarChart width={1080} height={640} data={colh.semanas.map((w) => ({ rotulo: w.rotulo, ...Object.fromEntries(FAZENDAS.map((fz) => [fz.codigo, Math.round(w.porFazenda[fz.codigo] ?? 0)])) }))} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke="rgba(255,255,255,0.12)" vertical={false} />
+              <XAxis dataKey="rotulo" tick={{ fill: "#F1F0E7", fontSize: 19 }} stroke="rgba(255,255,255,0.3)" />
+              <YAxis tick={{ fill: "#F1F0E7", fontSize: 20 }} stroke="rgba(255,255,255,0.3)" width={80} />
+              <ReferenceLine y={capacidadeDiaria() * 7} stroke={VERMELHO} strokeDasharray="8 6" strokeWidth={2} />
+              {FAZENDAS.map((fz) => <Bar key={fz.codigo} dataKey={fz.codigo} name={fz.nome} stackId="c" fill={COR_FAZ[fz.codigo]} isAnimationActive={false} />)}
+            </BarChart>
+            <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[20px] opacity-85">{FAZENDAS.map((fz) => <span key={fz.codigo} className="flex items-center gap-2"><i className="inline-block size-3.5 rounded-sm" style={{ background: COR_FAZ[fz.codigo] }} />{fz.nome}</span>)}<span style={{ color: VERMELHO }}>- - capacidade da frota na semana ({fmt(capacidadeDiaria() * 7)} ha)</span></div>
+          </>
+        )}
+      </Cartao>
+      <div className="grid min-h-0 grid-rows-[auto_1fr] gap-6">
+        <div className="grid grid-cols-2 gap-6">
+          <Grande titulo="Início previsto" valor={dmv(colh?.inicio ?? null)} sub={`fim ${dmv(colh?.fim ?? null)}`} cor={VERDE} />
+          <Grande titulo={`Colhido até ${dmv(corteAno)}`} valor={colh ? `${fmt((100 * haAte(colh, corteAno)) / Math.max(1, colh.totalHa))}%` : "—"} sub={colh ? `${fmt(haAte(colh, corteAno))} de ${fmt(colh.totalHa)} ha` : undefined} cor={OURO} />
+        </div>
+        <Cartao titulo="Previsão por mês e por fazenda" className="min-h-0">
+          {colh && (
+            <>
+              <div className="mb-3 flex gap-6">{colh.porMes.map((m) => <div key={m.mes}><div className="text-[40px] font-extrabold leading-none tabular-nums">{fmt(m.ha)}</div><div className="text-[19px] opacity-75">ha em {MES[Number(m.mes.slice(5, 7))]}</div></div>)}</div>
+              <table className="w-full text-[21px]"><tbody>
+                {FAZENDAS.map((fz) => {
+                  const ts = colh.talhoes.filter((t) => t.fazenda === fz.codigo); if (!ts.length) return null;
+                  const ds = ts.map((t) => t.data).sort(); const ha = ts.reduce((s, t) => s + t.ha, 0);
+                  const picoW = colh.semanas.reduce((m, w) => Math.max(m, w.porFazenda[fz.codigo] ?? 0), 0);
+                  const dias = picoW / ((COLHEITADEIRAS[fz.codigo] ?? 1) * HA_DIA_MAQUINA);
+                  return (
+                    <tr key={fz.codigo} className="border-t first:border-0" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
+                      <td className="py-2 font-bold"><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_FAZ[fz.codigo] }} />{fz.nome}</td>
+                      <td className="text-right tabular-nums">{fmt(ha)} ha</td>
+                      <td className="w-36 text-right text-[19px] opacity-80">{dmv(ds[0] ?? null)} a {dmv(ds[ds.length - 1] ?? null)}</td>
+                      <td className="w-40 text-right text-[18px] font-bold tabular-nums" style={{ color: dias > 7 ? VERMELHO : undefined }}>pico {fmt(dias, 1)} d/sem</td>
+                    </tr>
+                  );
+                })}
+              </tbody></table>
+            </>
+          )}
+        </Cartao>
+      </div>
+    </div>
+  );
+
   const slideAlertas = (
     <div className="grid h-full grid-cols-[1fr_1.1fr] gap-6">
       <Cartao titulo="Alertas por fazenda · últimos 7 dias">
@@ -484,7 +538,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     </div>
   );
 
-  const slides = [slideResumo, slideFazendas, slideEficiencia, slideDisponibilidade, slideMetas, slideAlertas, slideAndamento, slideProducao];
+  const slides = [slideResumo, slideFazendas, slideEficiencia, slideDisponibilidade, slideMetas, slideColheita, slideAlertas, slideAndamento, slideProducao];
   const relogio = new Date(agora).toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba" });
   const data = new Date(agora).toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", weekday: "long", day: "2-digit", month: "long" });
 

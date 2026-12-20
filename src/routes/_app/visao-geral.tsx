@@ -13,6 +13,7 @@ import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
 import { PainelTv } from "@/components/painel/painel-tv";
 import { useFrota } from "@/lib/frota-uso";
+import { COLHEITADEIRAS, HA_DIA_MAQUINA, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
 import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
@@ -41,6 +42,7 @@ function VisaoGeral() {
   const ini7 = format(subDays(new Date(), 6), "yyyy-MM-dd");
   const and = useQuery({ queryKey: ["andamento", f.safra], queryFn: () => listAndamento(f.safra) });
   const prazos = usePrazosPlantio(f.safra, and.data, hoje);
+  const colh = usePrevisaoColheita(and.data?.filter((d) => !f.fazenda || d.fazenda === f.fazenda)).previsao;
   const trab = useQuery({ queryKey: ["trabalho-dia", ini7, hoje], queryFn: () => listTrabalhoDia(ini7, hoje) });
   const uti = useQuery({ queryKey: ["utilizacao", hoje, hoje], queryFn: () => listUtilizacao(hoje, hoje), retry: false });
 
@@ -136,6 +138,36 @@ function VisaoGeral() {
           </div>
         </Painel>
       )}
+
+      {colh && colh.talhoes.length > 0 && (() => {
+        const corte = `${2000 + Number(f.safra.slice(3, 5))}-01-20`;
+        const ha20 = haAte(colh, corte);
+        const dmx = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
+        const mx = Math.max(1, ...colh.semanas.map((w) => w.total));
+        const cap = (f.fazenda ? (COLHEITADEIRAS[f.fazenda] ?? 0) : Object.values(COLHEITADEIRAS).reduce((a, b) => a + b, 0)) * HA_DIA_MAQUINA * 7;
+        return (
+          <Painel titulo={`Previsão de colheita da soja ${f.safra}`}>
+            <div className="grid gap-4 lg:grid-cols-[1fr_1.6fr]">
+              <div className="grid grid-cols-2 gap-3">
+                <KpiCard titulo="Início → fim previsto" valor={`${dmx(colh.inicio)} → ${dmx(colh.fim)}`} sub={`${fmt(colh.totalHa, 0)} ha de soja`} />
+                <KpiCard titulo={`Colhido até ${dmx(corte)}`} valor={`${fmt((100 * ha20) / Math.max(1, colh.totalHa), 0)}%`} sub={`${fmt(ha20, 0)} ha previstos`} />
+                <KpiCard titulo="Semana de pico" valor={colh.picoSemana ? `${fmt(colh.picoSemana.total, 0)} ha` : "—"} sub={colh.picoSemana ? `${dmx(colh.picoSemana.ini)} a ${dmx(colh.picoSemana.fim)} · capacidade ${fmt(cap, 0)} ha` : undefined} tom={colh.picoSemana && colh.picoSemana.total > cap ? "alerta" : "neutro"} />
+                <KpiCard titulo="Por mês" valor={colh.porMes.map((m) => fmt(m.ha, 0)).join(" · ")} sub={colh.porMes.map((m) => ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(m.mes.slice(5, 7))]).join(" · ")} />
+              </div>
+              <div className="space-y-1.5">
+                {colh.semanas.map((w) => (
+                  <div key={w.ini} className="flex items-center gap-3 text-xs">
+                    <span className="w-24 shrink-0 text-muted-foreground">{w.rotulo}</span>
+                    <div className="relative h-3.5 flex-1 overflow-hidden rounded bg-muted"><div className="h-full" style={{ width: `${(100 * w.total) / mx}%`, background: w.total > cap ? "#E8744F" : "#A0C64B" }} /></div>
+                    <span className="w-28 shrink-0 text-right tabular-nums"><b>{fmt(w.total, 0)}</b> ha · {fmt((100 * w.acum) / Math.max(1, colh.totalHa), 0)}%</span>
+                  </div>
+                ))}
+                <div className="pt-1 text-[11px] text-muted-foreground">Barra vermelha = semana acima da capacidade das colheitadeiras próprias ({fmt(cap, 0)} ha). Datas por talhão vêm das planilhas de semente{colh.haEstimada > 0 ? `; ${fmt(colh.haEstimada, 0)} ha fora das planilhas foram estimados pelo plantio` : ""}.</div>
+              </div>
+            </div>
+          </Painel>
+        );
+      })()}
 
       {!fr.erroUso && (
         <Painel titulo="Eficiência e disponibilidade da frota · últimos 7 dias" acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
