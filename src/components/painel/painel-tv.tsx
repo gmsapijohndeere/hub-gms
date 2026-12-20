@@ -132,6 +132,16 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const doDia = useMemo(() => (trab.data ?? []).filter((d) => d.dia === diaRef), [trab.data, diaRef]);
   const haDia = doDia.reduce((s, d) => s + d.ha, 0);
   const rotuloDia = diaRef === hojeS ? "hoje" : dm(diaRef);
+  const porAtivDia = useMemo(() => {
+    const m = new Map<string, { ha: number; talhoes: Set<string>; maquinas: Set<string> }>();
+    doDia.forEach((d) => { const x = m.get(d.atividade) ?? { ha: 0, talhoes: new Set(), maquinas: new Set() }; x.ha += d.ha; x.talhoes.add(`${d.fazenda}|${d.talhao}`); x.maquinas.add(d.maquina); m.set(d.atividade, x); });
+    return [...m.entries()].sort((a, b) => b[1].ha - a[1].ha);
+  }, [doDia]);
+  const areaFazDia = useMemo(() => {
+    const m = new Map<string, { ha: number; talhoes: Set<string> }>();
+    doDia.forEach((d) => { const x = m.get(d.fazenda) ?? { ha: 0, talhoes: new Set() }; x.ha += d.ha; x.talhoes.add(d.talhao); m.set(d.fazenda, x); });
+    return m;
+  }, [doDia]);
 
   const porDia = useMemo(() => {
     const m = new Map<string, Record<string, number | string>>();
@@ -190,14 +200,36 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             {!camadas.length && <p className="text-[24px] opacity-60">Carregando…</p>}
           </div>
         </Cartao>
-        <Cartao titulo="Área trabalhada · últimos 7 dias (ha)">
-          <BarChart width={800} height={440} data={porDia} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <Cartao titulo={`Área trabalhada ${rotuloDia === "hoje" ? "hoje" : "em " + rotuloDia}`} className="flex min-h-0 flex-col">
+          <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(4, porAtivDia.length))}, minmax(0, 1fr))` }}>
+            {porAtivDia.slice(0, 4).map(([a, x]) => (
+              <div key={a} className="rounded-2xl px-4 py-3" style={{ background: "rgba(255,255,255,0.07)", borderLeft: `6px solid ${COR_ATIV[a] ?? "#9aa"}` }}>
+                <div className="text-[20px] font-semibold opacity-80">{NOME[a] ?? a}</div>
+                <div className="text-[46px] font-extrabold leading-none tabular-nums">{fmt(x.ha)}<span className="ml-1 text-[22px] font-bold opacity-65">ha</span></div>
+                <div className="mt-1 text-[17px] opacity-70">{x.talhoes.size} {x.talhoes.size === 1 ? "talhão" : "talhões"} · {x.maquinas.size} máq.</div>
+              </div>
+            ))}
+            {porAtivDia.length === 0 && <p className="text-[22px] opacity-60">Sem operação registrada.</p>}
+          </div>
+          <div className="mt-3 grid grid-cols-6 gap-3">
+            {FAZENDAS.map((fz) => {
+              const x = areaFazDia.get(fz.codigo);
+              return (
+                <div key={fz.codigo} className="rounded-xl px-3 py-2 text-center" style={{ background: "rgba(255,255,255,0.05)" }}>
+                  <div className="text-[18px] font-bold opacity-85">{fz.codigo}</div>
+                  <div className="text-[30px] font-extrabold leading-tight tabular-nums" style={{ color: x ? "#F1F0E7" : "rgba(241,240,231,0.35)" }}>{x ? fmt(x.ha) : "—"}</div>
+                  <div className="text-[15px] opacity-60">{x ? `${x.talhoes.size} ${x.talhoes.size === 1 ? "talhão" : "talhões"}` : "sem operação"}</div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-3 text-[18px] font-semibold uppercase tracking-wide opacity-70">Últimos 7 dias (ha)</div>
+          <BarChart width={800} height={250} data={porDia} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="rgba(255,255,255,0.12)" vertical={false} />
-            <XAxis dataKey="dia" tick={{ fill: "#F1F0E7", fontSize: 20 }} stroke="rgba(255,255,255,0.3)" />
-            <YAxis tick={{ fill: "#F1F0E7", fontSize: 20 }} stroke="rgba(255,255,255,0.3)" width={70} />
+            <XAxis dataKey="dia" tick={{ fill: "#F1F0E7", fontSize: 18 }} stroke="rgba(255,255,255,0.3)" />
+            <YAxis tick={{ fill: "#F1F0E7", fontSize: 18 }} stroke="rgba(255,255,255,0.3)" width={64} />
             {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR_ATIV[a] ?? "#9aa"} isAnimationActive={false} />)}
           </BarChart>
-          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[20px] opacity-80">{ativs.map((a) => <span key={a} className="flex items-center gap-2"><i className="inline-block size-3.5 rounded-sm" style={{ background: COR_ATIV[a] ?? "#9aa" }} />{NOME[a] ?? a}</span>)}</div>
         </Cartao>
       </div>
     </div>
