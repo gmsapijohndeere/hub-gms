@@ -7,6 +7,8 @@ import { CatBadge, FazendaChip, GavetaAlerta, Selos, Serie, nomeFazenda } from "
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { CAT, haQuanto, situacaoDe, tipoMaquina, tituloPt, useAlertasGrupos, type Cat, type GrupoAlerta } from "@/lib/alertas";
 import { cn } from "@/lib/utils";
+import { abrirJanelaImpressao, imprimirHtml } from "@/lib/relatorio-html";
+import { CSS_ALERTAS, htmlRelatorioAlertas, nomeRelatorioAlertas } from "@/lib/relatorio-alertas";
 
 export const Route = createFileRoute("/_app/alertas")({
   head: () => ({ meta: [{ title: "Alertas de máquinas — HUB GMS" }, { name: "description", content: "Alertas e códigos de falha das máquinas, por fazenda, gravidade e recorrência." }] }),
@@ -17,6 +19,30 @@ type Sit = "" | "ativo" | "recorrente" | "persistente";
 type Aba = "problemas" | "maquinas";
 const PERIODOS = [{ value: "1", label: "Últimas 24 h" }, { value: "7", label: "Últimos 7 dias" }, { value: "30", label: "Últimos 30 dias" }, { value: "60", label: "Últimos 60 dias" }];
 const LIMITE = 60;
+
+function GerarRelatorio({ todos, fazendaAtual }: { todos: GrupoAlerta[]; fazendaAtual: string }) {
+  const [escopo, setEscopo] = useState<string>("");
+  const [dias, setDias] = useState("7");
+  const [usouAtual, setUsouAtual] = useState(false);
+  const escopoEf = usouAtual ? escopo : fazendaAtual;
+  function gerar() {
+    const janela = abrirJanelaImpressao(); // no celular precisa abrir dentro do clique
+    const o = { fazenda: escopoEf, dias: Number(dias) };
+    imprimirHtml(htmlRelatorioAlertas(todos, o), nomeRelatorioAlertas(o), CSS_ALERTAS, janela);
+  }
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <select value={escopoEf} onChange={(e) => { setEscopo(e.target.value); setUsouAtual(true); }} className="h-9 rounded-md border bg-card px-2" aria-label="Escopo do relatório">
+        <option value="">Relatório geral (todas as fazendas)</option>
+        {FAZENDAS.map((fz) => <option key={fz.codigo} value={fz.codigo}>Relatório · {fz.nome}</option>)}
+      </select>
+      <select value={dias} onChange={(e) => setDias(e.target.value)} className="h-9 rounded-md border bg-card px-2" aria-label="Período do relatório">
+        {PERIODOS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+      </select>
+      <button onClick={gerar} disabled={!todos.length} className="h-9 shrink-0 whitespace-nowrap rounded-md px-3 font-medium disabled:opacity-50" style={{ background: "#3E5923", color: "#F1F0E7" }}>Gerar relatório (PDF)</button>
+    </div>
+  );
+}
 
 function Alertas() {
   const f = useFiltros();
@@ -87,7 +113,7 @@ function Alertas() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Alertas de máquinas" description={`${f.fazenda ? nomeFazenda(f.fazenda) : "Todas as fazendas"} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 15 minutos`} />
+      <PageHeader title="Alertas de máquinas" description={`${f.fazenda ? nomeFazenda(f.fazenda) : "Todas as fazendas"} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 15 minutos`}><GerarRelatorio todos={todos} fazendaAtual={f.fazenda} /></PageHeader>
 
       {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora ({(q.error as Error).message}).</div>}
 

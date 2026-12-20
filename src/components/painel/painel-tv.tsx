@@ -1,0 +1,366 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useQuery } from "@tanstack/react-query";
+import { format, subDays } from "date-fns";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Maximize2, Pause, Play, X } from "lucide-react";
+import { listAndamento } from "@/lib/andamento";
+import { listTrabalhoDia } from "@/lib/trabalho";
+import { listUtilizacao, hhmm } from "@/lib/utilizacao";
+import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { CAT, haQuanto, situacaoDe, tituloPt, useAlertasGraves, useAlertasGrupos } from "@/lib/alertas";
+import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus, type MaquinaStatus } from "@/lib/status-maquinas";
+
+/**
+ * Painel para TV (16:9, horizontal): troca de slide sozinho e se atualiza a cada minuto.
+ * O palco tem tamanho fixo de 1920×1080 e é escalado para caber na tela.
+ */
+
+const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
+const COR_ATIV: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#B98A4A", PLANTIO: "#A0C64B", COLHEITA: "#F1F0E7" };
+const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
+const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
+const SLIDES = ["Resumo geral", "Fazendas e máquinas", "Alertas", "Andamento da safra", "Produção"] as const;
+const DURACAO_S = 20;
+const VERDE = "#A0C64B", OURO = "#E1B75A", VERMELHO = "#FF7A5C";
+
+const fmt = (v: number | null | undefined, d = 0) => (v == null || !Number.isFinite(v) ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+const nomeFaz = (c: string) => FAZENDAS.find((x) => x.codigo === c)?.nome ?? (c || "Sem fazenda");
+
+function Cartao({ titulo, children, className = "", style }: { titulo?: ReactNode; children: ReactNode; className?: string; style?: React.CSSProperties }) {
+  return (
+    <section className={`rounded-[22px] p-6 ${className}`} style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)", ...style }}>
+      {titulo && <h2 className="mb-4 text-[24px] font-bold uppercase tracking-wide" style={{ color: VERDE }}>{titulo}</h2>}
+      {children}
+    </section>
+  );
+}
+function Grande({ titulo, valor, sub, cor = "#F1F0E7" }: { titulo: string; valor: ReactNode; sub?: ReactNode; cor?: string }) {
+  return (
+    <div className="rounded-[22px] px-7 py-5" style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)" }}>
+      <div className="text-[22px] font-semibold opacity-75">{titulo}</div>
+      <div className="mt-1 text-[74px] font-extrabold leading-none tabular-nums" style={{ color: cor }}>{valor}</div>
+      {sub && <div className="mt-2 text-[20px] opacity-70">{sub}</div>}
+    </div>
+  );
+}
+function Barra({ pct, cor = VERDE, alt = 14 }: { pct: number; cor?: string; alt?: number }) {
+  return <div className="overflow-hidden rounded-full" style={{ height: alt, background: "rgba(255,255,255,0.12)" }}><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: cor }} /></div>;
+}
+
+export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
+  const f = useFiltros();
+  const [agora, setAgora] = useState(() => Date.now());
+  const [idx, setIdx] = useState(0);
+  const [pausa, setPausa] = useState(false);
+  const [escala, setEscala] = useState(1);
+  const [progresso, setProgresso] = useState(0);
+  const raiz = useRef<HTMLDivElement>(null);
+
+  // dados — todos se atualizam sozinhos
+  const hojeS = format(new Date(agora), "yyyy-MM-dd");
+  const ini7 = format(subDays(new Date(agora), 6), "yyyy-MM-dd");
+  const and = useQuery({ queryKey: ["andamento", f.safra], queryFn: () => listAndamento(f.safra), refetchInterval: 120_000, staleTime: 60_000 });
+  const trab = useQuery({ queryKey: ["trabalho-dia", ini7, hojeS], queryFn: () => listTrabalhoDia(ini7, hojeS), refetchInterval: 60_000, staleTime: 30_000 });
+  const uti = useQuery({ queryKey: ["utilizacao", hojeS, hojeS], queryFn: () => listUtilizacao(hojeS, hojeS), refetchInterval: 60_000, staleTime: 30_000, retry: false });
+  const st = useMaquinasStatus();
+  const grupos = useAlertasGrupos(60);
+  const graves = useAlertasGraves(40, 30);
+
+  // relógio e troca de slide
+  useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    if (pausa) return;
+    const t = setInterval(() => {
+      setProgresso((p) => {
+        if (p + 1 >= DURACAO_S * 4) { setIdx((i) => (i + 1) % SLIDES.length); return 0; }
+        return p + 1;
+      });
+    }, 250);
+    return () => clearInterval(t);
+  }, [pausa]);
+  const ir = (n: number) => { setIdx((n + SLIDES.length) % SLIDES.length); setProgresso(0); };
+
+  // escala do palco e teclas
+  useEffect(() => {
+    const ajustar = () => setEscala(Math.min(window.innerWidth / 1920, window.innerHeight / 1080));
+    ajustar(); window.addEventListener("resize", ajustar);
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape") aoFechar();
+      else if (e.key === "ArrowRight") ir(idx + 1);
+      else if (e.key === "ArrowLeft") ir(idx - 1);
+      else if (e.key === " ") { e.preventDefault(); setPausa((p) => !p); }
+      else if (e.key.toLowerCase() === "f") tela();
+    };
+    window.addEventListener("keydown", tecla);
+    return () => { window.removeEventListener("resize", ajustar); window.removeEventListener("keydown", tecla); };
+  });
+  function tela() {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void raiz.current?.requestFullscreen?.().catch(() => undefined);
+  }
+
+  // ---- cálculos ----
+  const maq = useMemo(() => monitoradas(st.data ?? [], agora), [st.data, agora]);
+  const porFaz = useMemo(() => resumoPorFazenda(st.data ?? [], agora), [st.data, agora]);
+  const nOnline = maq.filter((m) => estadoMaquina(m.lidoEm, agora) === "online").length;
+  const nHoje = maq.filter((m) => estadoMaquina(m.lidoEm, agora) === "hoje").length;
+  const trabSerial = useMemo(() => new Set((uti.data ?? []).filter((u) => u.trabalhandoS > 0).map((u) => u.serial)), [uti.data]);
+
+  const dias = useMemo(() => [...new Set((trab.data ?? []).filter((d) => d.ha > 0).map((d) => d.dia))].sort(), [trab.data]);
+  const diaRef = dias.includes(hojeS) ? hojeS : dias[dias.length - 1] ?? hojeS;
+  const doDia = useMemo(() => (trab.data ?? []).filter((d) => d.dia === diaRef), [trab.data, diaRef]);
+  const haDia = doDia.reduce((s, d) => s + d.ha, 0);
+  const rotuloDia = diaRef === hojeS ? "hoje" : dm(diaRef);
+
+  const porDia = useMemo(() => {
+    const m = new Map<string, Record<string, number | string>>();
+    (trab.data ?? []).forEach((d) => { const x = m.get(d.dia) ?? { dia: dm(d.dia), _k: d.dia }; x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha; m.set(d.dia, x); });
+    return [...m.values()].sort((a, b) => String(a["_k"]).localeCompare(String(b["_k"])));
+  }, [trab.data]);
+  const ativs = [...new Set((trab.data ?? []).map((d) => d.atividade))];
+
+  const camadas = useMemo(() => {
+    const m = new Map<string, { nome: string; meta: number; real: number; faz: Map<string, { meta: number; real: number }> }>();
+    (and.data ?? []).forEach((d) => {
+      const k = `${d.tipo}|${d.cultura}`;
+      const x = m.get(k) ?? { nome: `${TIPO[d.tipo] ?? d.tipo} · ${CULT[d.cultura] ?? d.cultura}`, meta: 0, real: 0, faz: new Map() };
+      const r = Math.min(d.realizado, d.meta);
+      x.meta += d.meta; x.real += r;
+      const z = x.faz.get(d.fazenda) ?? { meta: 0, real: 0 }; z.meta += d.meta; z.real += r; x.faz.set(d.fazenda, z);
+      m.set(k, x);
+    });
+    return [...m.values()].filter((v) => v.meta > 0).sort((a, b) => b.real - a.real);
+  }, [and.data]);
+
+  const alertas = useMemo(() => {
+    const lim = agora - 7 * 86400000;
+    const base = (grupos.data ?? []).filter((g) => new Date(g.ultimo).getTime() >= lim).map((g) => ({ g, s: situacaoDe(g, agora) }));
+    const porF = new Map<string, { GRAVE: number; MEDIO: number; INFO: number; ativos: number; pers: number; maq: Set<string> }>();
+    base.forEach(({ g, s }) => {
+      const x = porF.get(g.fazenda) ?? { GRAVE: 0, MEDIO: 0, INFO: 0, ativos: 0, pers: 0, maq: new Set() };
+      x[g.categoria]++; if (s.ativo && g.categoria !== "INFO") x.ativos++; if (s.persistente) x.pers++; x.maq.add(g.principalId); porF.set(g.fazenda, x);
+    });
+    return { porF, total: base.length };
+  }, [grupos.data, agora]);
+  const gravesLista = graves.data ?? [];
+  const graves24 = gravesLista.filter((a) => agora - new Date(a.inicio).getTime() <= 86400000).length;
+  const ativosNaoInfo = [...alertas.porF.values()].reduce((s, x) => s + x.ativos, 0);
+
+  const atualizado = Math.max(and.dataUpdatedAt, trab.dataUpdatedAt, uti.dataUpdatedAt, st.dataUpdatedAt, grupos.dataUpdatedAt, graves.dataUpdatedAt);
+
+  // ---- slides ----
+  const slideResumo = (
+    <div className="grid h-full grid-rows-[auto_1fr] gap-6">
+      <div className="grid grid-cols-4 gap-6">
+        <Grande titulo={`Área trabalhada ${rotuloDia === "hoje" ? "hoje" : "em " + rotuloDia}`} valor={<>{fmt(haDia)}<span className="ml-2 text-[34px] font-bold opacity-70">ha</span></>} sub={`${new Set(doDia.map((d) => d.talhao)).size} talhões · ${new Set(doDia.map((d) => d.maquina)).size} máquinas`} cor={VERDE} />
+        <Grande titulo="Máquinas online agora" valor={st.error ? "—" : <>{nOnline}<span className="ml-2 text-[34px] font-bold opacity-70">/ {maq.length}</span></>} sub={`${nHoje} vistas nas últimas 24 h`} cor={COR_ESTADO.online} />
+        <Grande titulo="Trabalhando hoje" valor={uti.error ? "—" : trabSerial.size} sub={uti.error ? undefined : `${hhmm((uti.data ?? []).reduce((s, d) => s + d.trabalhandoS, 0))} de trabalho somadas`} cor={OURO} />
+        <Grande titulo="Alertas graves · 24 h" valor={graves.error ? "—" : graves24} sub={`${ativosNaoInfo} alertas médios/graves ativos`} cor={graves24 ? VERMELHO : "#F1F0E7"} />
+      </div>
+      <div className="grid min-h-0 grid-cols-[1.05fr_1fr] gap-6">
+        <Cartao titulo={`Andamento da safra ${f.safra}`}>
+          <div className="space-y-5">
+            {camadas.slice(0, 5).map((c) => (
+              <div key={c.nome}>
+                <div className="mb-1.5 flex items-baseline justify-between text-[26px]"><b>{c.nome}</b><span className="text-[22px] opacity-75">{fmt(c.real)} de {fmt(c.meta)} ha · <b style={{ color: VERDE }}>{fmt((100 * c.real) / c.meta)}%</b></span></div>
+                <Barra pct={(100 * c.real) / c.meta} alt={18} />
+              </div>
+            ))}
+            {!camadas.length && <p className="text-[24px] opacity-60">Carregando…</p>}
+          </div>
+        </Cartao>
+        <Cartao titulo="Área trabalhada · últimos 7 dias (ha)">
+          <BarChart width={800} height={440} data={porDia} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke="rgba(255,255,255,0.12)" vertical={false} />
+            <XAxis dataKey="dia" tick={{ fill: "#F1F0E7", fontSize: 20 }} stroke="rgba(255,255,255,0.3)" />
+            <YAxis tick={{ fill: "#F1F0E7", fontSize: 20 }} stroke="rgba(255,255,255,0.3)" width={70} />
+            {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR_ATIV[a] ?? "#9aa"} isAnimationActive={false} />)}
+          </BarChart>
+          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[20px] opacity-80">{ativs.map((a) => <span key={a} className="flex items-center gap-2"><i className="inline-block size-3.5 rounded-sm" style={{ background: COR_ATIV[a] ?? "#9aa" }} />{NOME[a] ?? a}</span>)}</div>
+        </Cartao>
+      </div>
+    </div>
+  );
+
+  const ordemEstado = { online: 0, hoje: 1, offline: 2 } as const;
+  const slideFazendas = (
+    <div className="grid h-full grid-cols-3 grid-rows-2 gap-5">
+      {FAZENDAS.map((fz) => {
+        const r = porFaz.get(fz.codigo) ?? { online: 0, hoje: 0, offline: 0, total: 0 };
+        const lista = maq.filter((m) => m.fazenda === fz.codigo).sort((a, b) => ordemEstado[estadoMaquina(a.lidoEm, agora)] - ordemEstado[estadoMaquina(b.lidoEm, agora)] || Number(trabSerial.has(b.serial)) - Number(trabSerial.has(a.serial)) || a.maquina.localeCompare(b.maquina));
+        const visiveis = lista.filter((m) => estadoMaquina(m.lidoEm, agora) !== "offline");
+        const mostrar = visiveis.slice(0, 16);
+        return (
+          <Cartao key={fz.codigo} className="flex min-h-0 flex-col !p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="flex items-center gap-3 text-[32px] font-extrabold"><span className="size-4 rounded-full" style={{ background: r.online ? COR_ESTADO.online : r.hoje ? COR_ESTADO.hoje : COR_ESTADO.offline, boxShadow: r.online ? `0 0 14px ${COR_ESTADO.online}` : undefined }} />{fz.nome}</div>
+                <div className="mt-0.5 text-[20px] opacity-70">{r.total} máquinas acompanhadas</div>
+              </div>
+              <div className="text-right"><div className="text-[58px] font-extrabold leading-none tabular-nums" style={{ color: r.online ? COR_ESTADO.online : "#F1F0E7" }}>{r.online}</div><div className="text-[18px] opacity-70">online agora</div></div>
+            </div>
+            <div className="mt-3 flex gap-4 text-[20px]"><span style={{ color: COR_ESTADO.hoje }}>● {r.hoje} vistas hoje</span><span style={{ color: "#B9B9AD" }}>● {r.offline} offline</span></div>
+            <div className="mt-3 flex flex-wrap content-start gap-2 overflow-hidden">
+              {mostrar.map((m: MaquinaStatus) => {
+                const e = estadoMaquina(m.lidoEm, agora), tr = trabSerial.has(m.serial);
+                return (
+                  <span key={m.serial} className="flex items-center gap-2 rounded-full px-3.5 py-1 text-[19px] font-semibold" style={{ background: "rgba(255,255,255,0.09)", outline: tr ? `2px solid ${VERDE}` : undefined }}>
+                    <i className="size-3 rounded-full" style={{ background: COR_ESTADO[e] }} />{m.maquina}
+                  </span>
+                );
+              })}
+              {visiveis.length > mostrar.length && <span className="px-2 py-1 text-[19px] opacity-70">+{visiveis.length - mostrar.length}</span>}
+              {!visiveis.length && <span className="py-1 text-[20px] opacity-60">Nenhuma máquina com leitura nas últimas 24 h</span>}
+            </div>
+          </Cartao>
+        );
+      })}
+    </div>
+  );
+
+  const slideAlertas = (
+    <div className="grid h-full grid-cols-[1fr_1.1fr] gap-6">
+      <Cartao titulo="Alertas por fazenda · últimos 7 dias">
+        <table className="w-full text-[24px]">
+          <thead><tr className="text-[19px] uppercase opacity-60"><th className="pb-2 text-left font-semibold">Fazenda</th><th className="pb-2 font-semibold">Graves</th><th className="pb-2 font-semibold">Médios</th><th className="pb-2 font-semibold">Ativos</th><th className="pb-2 font-semibold">Persist.</th></tr></thead>
+          <tbody>
+            {[...FAZENDAS.map((x) => x.codigo), ""].map((c) => {
+              const x = alertas.porF.get(c); if (!x && c === "") return null;
+              return (
+                <tr key={c || "sem"} className="border-t" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
+                  <td className="py-3 text-left font-bold">{nomeFaz(c)}</td>
+                  <td className="text-center font-extrabold tabular-nums" style={{ color: x?.GRAVE ? VERMELHO : "#F1F0E7" }}>{x?.GRAVE ?? 0}</td>
+                  <td className="text-center tabular-nums" style={{ color: x?.MEDIO ? "#F2A65A" : undefined }}>{x?.MEDIO ?? 0}</td>
+                  <td className="text-center tabular-nums">{x?.ativos ?? 0}</td>
+                  <td className="text-center tabular-nums">{x?.pers ?? 0}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Cartao>
+      <Cartao titulo="Últimos alertas graves" style={{ borderColor: graves24 ? VERMELHO : undefined }}>
+        {gravesLista.length === 0 && <p className="text-[26px] opacity-70">{graves.isLoading ? "Carregando…" : "Nenhum alerta grave nos últimos 30 dias."}</p>}
+        <ul className="space-y-3">
+          {gravesLista.slice(0, 7).map((a) => {
+            const novo = agora - new Date(a.inicio).getTime() <= 86400000;
+            return (
+              <li key={a.alertaId} className="flex items-center gap-4 rounded-2xl px-5 py-3" style={{ background: novo ? "rgba(255,122,92,0.16)" : "rgba(255,255,255,0.06)", borderLeft: `8px solid ${CAT.GRAVE.cor}` }}>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[26px] font-bold">{tituloPt(a.descricao).texto}</div>
+                  <div className="text-[21px] opacity-75">{a.maquina} · {nomeFaz(a.fazenda)}</div>
+                </div>
+                <div className="shrink-0 text-right text-[21px] font-semibold" style={{ color: novo ? VERMELHO : undefined }}>{haQuanto(a.inicio)}</div>
+              </li>
+            );
+          })}
+        </ul>
+      </Cartao>
+    </div>
+  );
+
+  const slideAndamento = (
+    <div className="grid h-full grid-cols-2 gap-6 overflow-hidden">
+      {camadas.slice(0, 4).map((c) => (
+        <Cartao key={c.nome} titulo={c.nome} className="min-h-0">
+          <div className="mb-4 flex items-end justify-between"><div className="text-[64px] font-extrabold leading-none" style={{ color: VERDE }}>{fmt((100 * c.real) / c.meta)}%</div><div className="text-[24px] opacity-75">{fmt(c.real)} de {fmt(c.meta)} ha</div></div>
+          <Barra pct={(100 * c.real) / c.meta} alt={20} />
+          <div className="mt-5 grid grid-cols-2 gap-x-8 gap-y-2">
+            {[...c.faz.entries()].sort().map(([fz, v]) => (
+              <div key={fz} className="flex items-center gap-3 text-[21px]"><span className="w-36 truncate font-semibold">{nomeFaz(fz)}</span><div className="flex-1"><Barra pct={v.meta > 0 ? (100 * v.real) / v.meta : 0} cor={OURO} alt={11} /></div><span className="w-14 text-right tabular-nums">{v.meta > 0 ? fmt((100 * v.real) / v.meta) : "—"}%</span></div>
+            ))}
+          </div>
+        </Cartao>
+      ))}
+    </div>
+  );
+
+  const porFazDia = useMemo(() => { const m = new Map<string, number>(); doDia.forEach((d) => m.set(d.fazenda, (m.get(d.fazenda) ?? 0) + d.ha)); return m; }, [doDia]);
+  const topMaq = useMemo(() => {
+    const m = new Map<string, { ha: number; h: number; faz: string; ativ: string }>();
+    doDia.forEach((d) => { const x = m.get(d.maquina) ?? { ha: 0, h: 0, faz: d.fazenda, ativ: d.atividade }; x.ha += d.ha; x.h += d.horas; m.set(d.maquina, x); });
+    return [...m.entries()].sort((a, b) => b[1].ha - a[1].ha).slice(0, 10);
+  }, [doDia]);
+  const maxFaz = Math.max(1, ...porFazDia.values());
+  const slideProducao = (
+    <div className="grid h-full grid-cols-2 gap-6">
+      <Cartao titulo={`Área por fazenda · ${rotuloDia}`}>
+        <div className="space-y-7">
+          {FAZENDAS.map((fz) => (
+            <div key={fz.codigo} className="flex items-center gap-4 text-[30px]"><span className="w-44 font-bold">{fz.nome}</span><div className="flex-1"><Barra pct={(100 * (porFazDia.get(fz.codigo) ?? 0)) / maxFaz} alt={24} /></div><span className="w-40 text-right font-extrabold tabular-nums">{fmt(porFazDia.get(fz.codigo) ?? 0)} ha</span></div>
+          ))}
+        </div>
+      </Cartao>
+      <Cartao titulo={`Máquinas que mais renderam · ${rotuloDia}`}>
+        {topMaq.length === 0 && <p className="text-[26px] opacity-70">Sem operações registradas.</p>}
+        <table className="w-full text-[24px]">
+          <tbody>
+            {topMaq.map(([nome, x], i) => (
+              <tr key={nome} className="border-t first:border-0" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
+                <td className="w-10 py-3.5 text-[20px] opacity-60">{i + 1}</td><td className="font-bold">{nome}</td><td className="text-[20px] opacity-70">{nomeFaz(x.faz)} · {NOME[x.ativ] ?? x.ativ}</td>
+                <td className="text-right font-extrabold tabular-nums">{fmt(x.ha)} ha</td><td className="w-36 text-right text-[20px] opacity-70">{x.h > 0 ? `${fmt(x.ha / x.h, 1)} ha/h` : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Cartao>
+    </div>
+  );
+
+  const slides = [slideResumo, slideFazendas, slideAlertas, slideAndamento, slideProducao];
+  const relogio = new Date(agora).toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba" });
+  const data = new Date(agora).toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", weekday: "long", day: "2-digit", month: "long" });
+
+  const painel = (
+    <div ref={raiz} className="fixed inset-0 z-[100] overflow-hidden text-[#F1F0E7]" style={{ background: "radial-gradient(ellipse at 20% 0%, #2A3E17 0%, #16210C 70%)" }} onDoubleClick={tela}>
+      <div style={{ width: 1920, height: 1080, position: "absolute", left: "50%", top: "50%", transform: `translate(-50%,-50%) scale(${escala})`, fontFamily: "Gilroy, Montserrat, Poppins, Arial, sans-serif" }} className="flex flex-col px-14 py-9">
+        {/* cabeçalho */}
+        <header className="mb-6 flex items-center gap-8">
+          <img src="/gms-logo-branca.png" alt="GMS Agronegócios" style={{ height: 64 }} />
+          <div className="h-14 w-px bg-white/25" />
+          <div className="flex-1">
+            <div className="text-[44px] font-extrabold uppercase leading-none tracking-wide">{SLIDES[idx]}</div>
+            <div className="mt-1.5 text-[22px] opacity-70">Painel de operações · safra {f.safra}</div>
+          </div>
+          <div className="flex gap-4">
+            {FAZENDAS.map((fz) => {
+              const r = porFaz.get(fz.codigo);
+              const cor = r?.online ? COR_ESTADO.online : r?.hoje ? COR_ESTADO.hoje : COR_ESTADO.offline;
+              return <div key={fz.codigo} className="rounded-2xl px-4 py-2 text-center" style={{ background: "rgba(255,255,255,0.07)", minWidth: 96 }}><div className="flex items-center justify-center gap-2 text-[20px] font-bold"><i className="size-3 rounded-full" style={{ background: cor }} />{fz.codigo}</div><div className="text-[22px] font-extrabold tabular-nums" style={{ color: cor }}>{r?.online ?? 0}<span className="text-[16px] opacity-60">/{r?.total ?? 0}</span></div></div>;
+            })}
+          </div>
+          <div className="text-right">
+            <div className="text-[52px] font-extrabold leading-none tabular-nums">{relogio}</div>
+            <div className="mt-1 text-[20px] opacity-70 first-letter:uppercase">{data}</div>
+          </div>
+        </header>
+
+        <main className="min-h-0 flex-1">{slides[idx]}</main>
+
+        {/* rodapé */}
+        <footer className="mt-5 flex items-center gap-6">
+          <div className="flex flex-1 gap-3">
+            {SLIDES.map((nome, i) => (
+              <button key={nome} onClick={() => ir(i)} className="flex-1 text-left">
+                <div className="h-1.5 overflow-hidden rounded-full" style={{ background: "rgba(255,255,255,0.14)" }}><div className="h-full" style={{ width: i < idx ? "100%" : i === idx ? `${(100 * progresso) / (DURACAO_S * 4)}%` : "0%", background: VERDE }} /></div>
+                <div className="mt-1.5 text-[18px] font-semibold" style={{ opacity: i === idx ? 1 : 0.5 }}>{nome}</div>
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-5 text-[18px] opacity-80">
+            <span className="flex items-center gap-4"><i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.online }} />online (3 h)<i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.hoje }} />visto hoje<i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.offline }} />offline</span>
+            <span>Atualizado {atualizado ? new Date(atualizado).toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba", hour: "2-digit", minute: "2-digit" }) : "—"}</span>
+          </div>
+          <div className="no-print flex items-center gap-2">
+            <button onClick={() => setPausa((p) => !p)} className="grid size-11 place-items-center rounded-xl bg-white/10 hover:bg-white/20" aria-label={pausa ? "Retomar" : "Pausar"}>{pausa ? <Play className="size-5" /> : <Pause className="size-5" />}</button>
+            <button onClick={tela} className="grid size-11 place-items-center rounded-xl bg-white/10 hover:bg-white/20" aria-label="Tela cheia"><Maximize2 className="size-5" /></button>
+            <button onClick={aoFechar} className="grid size-11 place-items-center rounded-xl bg-white/10 hover:bg-white/20" aria-label="Fechar painel"><X className="size-5" /></button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  );
+  return typeof document === "undefined" ? null : createPortal(painel, document.body);
+}

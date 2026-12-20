@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Tv } from "lucide-react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
@@ -10,6 +11,8 @@ import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
+import { PainelTv } from "@/components/painel/painel-tv";
+import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus } from "@/lib/status-maquinas";
 
 export const Route = createFileRoute("/_app/visao-geral")({
   head: () => ({ meta: [{ title: "Visão geral — HUB GMS" }, { name: "description", content: "Resumo da safra e das operações de hoje." }] }),
@@ -23,6 +26,12 @@ const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita",
 
 function VisaoGeral() {
   const f = useFiltros();
+  const [tv, setTv] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("painel") === "1");
+  const st = useMaquinasStatus();
+  const agoraMs = Date.now();
+  const monit = useMemo(() => monitoradas(st.data ?? [], agoraMs).filter((m) => !f.fazenda || m.fazenda === f.fazenda), [st.data, f.fazenda, agoraMs]);
+  const online = monit.filter((m) => estadoMaquina(m.lidoEm, agoraMs) === "online").length;
+  const resumoFaz = useMemo(() => resumoPorFazenda(st.data ?? [], agoraMs), [st.data, agoraMs]);
   const hoje = format(new Date(), "yyyy-MM-dd");
   const ini7 = format(subDays(new Date(), 6), "yyyy-MM-dd");
   const and = useQuery({ queryKey: ["andamento", f.safra], queryFn: () => listAndamento(f.safra) });
@@ -67,14 +76,37 @@ function VisaoGeral() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Visão geral" description={`Safra ${f.safra}${f.fazenda ? ` · ${nomeFaz(f.fazenda)}` : " · todas as fazendas"}`} />
+      {tv && <PainelTv aoFechar={() => setTv(false)} />}
+      <PageHeader title="Visão geral" description={`Safra ${f.safra}${f.fazenda ? ` · ${nomeFaz(f.fazenda)}` : " · todas as fazendas"}`}>
+        <button onClick={() => setTv(true)} className="inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" />Abrir painel (TV)</button>
+      </PageHeader>
       <PainelAlertasGraves />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <KpiCard titulo="Máquinas online agora" valor={st.error ? "—" : `${online}`} sub={st.error ? "status indisponível" : `de ${monit.length} acompanhadas · leitura nas últimas 3 h`} tom={online ? "ok" : "neutro"} />
         <KpiCard titulo="Área trabalhada hoje" valor={`${fmt(haHoje, 0)} ha`} sub={`${new Set(hojeT.map((d) => d.talhao)).size} talhões · ${new Set(hojeT.map((d) => d.maquina)).size} máquinas`} />
         <KpiCard titulo="Máquinas trabalhando hoje" valor={uti.error ? "—" : String(trabalhando.length)} sub={uti.error ? "dados de utilização indisponíveis" : `de ${dUti.length} com sinal`} />
         <KpiCard titulo="Horas trabalhando hoje" valor={uti.error ? "—" : hhmm(dUti.reduce((s, d) => s + d.trabalhandoS, 0))} sub="soma das máquinas, parcial do dia" />
         <KpiCard titulo="Talhões parados" valor={String(parados.length)} sub="em andamento, sem operação há 3+ dias" tom={parados.length ? "alerta" : "ok"} />
       </div>
+
+      {!st.error && (
+        <Painel titulo="Fazendas e máquinas online" acoes={<span className="text-xs text-muted-foreground">online = leitura nas últimas 3 h</span>}>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            {FAZENDAS.map((fz) => {
+              const r = resumoFaz.get(fz.codigo) ?? { online: 0, hoje: 0, offline: 0, total: 0 };
+              const cor = r.online ? COR_ESTADO.online : r.hoje ? COR_ESTADO.hoje : COR_ESTADO.offline;
+              return (
+                <div key={fz.codigo} className="rounded-xl border p-3" style={{ borderColor: f.fazenda === fz.codigo ? "#3E5923" : undefined }}>
+                  <div className="flex items-center gap-2 text-sm font-bold text-secondary"><span className="size-2.5 rounded-full" style={{ background: cor }} />{fz.nome}</div>
+                  <div className="mt-1 text-2xl font-bold tabular-nums" style={{ color: r.online ? "#3E7F1F" : undefined }}>{r.online}<span className="text-sm font-medium text-muted-foreground"> / {r.total}</span></div>
+                  <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted">{r.total > 0 && (["online", "hoje", "offline"] as const).map((k) => <div key={k} style={{ width: `${(100 * r[k]) / r.total}%`, background: COR_ESTADO[k] }} />)}</div>
+                  <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground"><span>{r.hoje} hoje</span><span>{r.offline} offline</span></div>
+                </div>
+              );
+            })}
+          </div>
+        </Painel>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
         <Painel titulo="Andamento da safra" acoes={<Link to="/andamento" className="text-xs text-secondary underline">Abrir andamento</Link>}>
