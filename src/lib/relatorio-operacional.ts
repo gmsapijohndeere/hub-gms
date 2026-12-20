@@ -269,7 +269,7 @@ function paginasTabelas(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], latera
 type Ut = { pT: number; pTr: number; pO: number } | null;
 /** Colheitadeira de grãos: Colhendo, Manobra, Descarregando parado, Ocioso e Deslocamento (% do tempo de motor). */
 type UtColh = { colhendo: number; manobra: number; descarga: number; ocioso: number; desloc: number };
-const COR_COLHEITA = { colhendo: COR_JD.trabalho, manobra: "#B5CC3C", descarga: "#2E8E9E", ocioso: COR_JD.ocioso, desloc: COR_JD.transporte };
+const COR_COLHEITA = { colhendo: COR_JD.trabalho, manobra: "#2E8E9E", descarga: "#B5CC3C", ocioso: COR_JD.ocioso, desloc: COR_JD.transporte };
 function utilColheitaPorSerial(util: UtilizacaoColheitaDia[]): Map<string, UtColh> {
   const m = new Map<string, [number, number, number, number, number]>();
   for (const u of util) {
