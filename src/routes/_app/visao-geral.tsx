@@ -12,6 +12,9 @@ import { listUtilizacao, hhmm } from "@/lib/utilizacao";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
 import { PainelTv } from "@/components/painel/painel-tv";
+import { useFrota } from "@/lib/frota-uso";
+import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
+import { COR_JD } from "@/lib/brand";
 import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus } from "@/lib/status-maquinas";
 
 export const Route = createFileRoute("/_app/visao-geral")({
@@ -31,6 +34,7 @@ function VisaoGeral() {
   const agoraMs = Date.now();
   const monit = useMemo(() => monitoradas(st.data ?? [], agoraMs).filter((m) => !f.fazenda || m.fazenda === f.fazenda), [st.data, f.fazenda, agoraMs]);
   const online = monit.filter((m) => estadoMaquina(m.lidoEm, agoraMs) === "online").length;
+  const fr = useFrota(agoraMs);
   const resumoFaz = useMemo(() => resumoPorFazenda(st.data ?? [], agoraMs), [st.data, agoraMs]);
   const hoje = format(new Date(), "yyyy-MM-dd");
   const ini7 = format(subDays(new Date(), 6), "yyyy-MM-dd");
@@ -104,6 +108,36 @@ function VisaoGeral() {
                 </div>
               );
             })}
+          </div>
+        </Painel>
+      )}
+
+      {!fr.erroUso && (
+        <Painel titulo="Eficiência e disponibilidade da frota · últimos 7 dias" acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
+          <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+            <div className="grid grid-cols-2 gap-3">
+              <KpiCard titulo="Utilização da frota" valor={fr.geral ? `${fmt(pctUso(fr.geral), 0)}%` : "—"} sub={`meta ${META_UTILIZACAO}% do tempo ligado`} tom={fr.geral && (pctUso(fr.geral) ?? 0) >= META_UTILIZACAO ? "ok" : "neutro"} />
+              <KpiCard titulo="Tempo ocioso" valor={fr.geral ? `${fmt(pctOcioso(fr.geral), 0)}%` : "—"} sub={fr.geral ? `${fmt(fr.geral.ociosoL, 0)} l de diesel parado` : undefined} />
+              <KpiCard titulo="Colheitadeiras colhendo" valor={fr.colhGeral && totalColheita(fr.colhGeral) > 0 ? `${fmt((100 * fr.colhGeral.colhendo) / totalColheita(fr.colhGeral), 0)}%` : "—"} sub={fr.colhGeral && totalColheita(fr.colhGeral) > 0 ? `${fmt((100 * fr.colhGeral.descarga) / totalColheita(fr.colhGeral), 0)}% parada em descarga` : "sem dados no período"} />
+              <KpiCard titulo="Frota em risco" valor={String(fr.risco.length)} sub={`${fr.sem7.length} sem sinal há 7+ dias`} tom={fr.risco.length ? "alerta" : "ok"} />
+            </div>
+            <div className="space-y-2.5">
+              {FAZENDAS.map((fz) => {
+                const x = fr.porFazenda.get(fz.codigo);
+                const t = x ? x.trabalhando + x.transporte + x.ocioso : 0;
+                return (
+                  <div key={fz.codigo} className="flex items-center gap-3 text-sm">
+                    <span className="w-24 shrink-0 font-medium text-secondary">{fz.nome}</span>
+                    <div className="relative flex h-3.5 flex-1 overflow-hidden rounded bg-muted">
+                      {x && t > 0 && ([[x.trabalhando, COR_JD.trabalho], [x.transporte, COR_JD.transporte], [x.ocioso, COR_JD.ocioso]] as [number, string][]).map(([v, c], i) => <div key={i} style={{ width: `${(100 * v) / t}%`, background: c }} />)}
+                      <i className="absolute inset-y-0 w-0.5 bg-foreground/70" style={{ left: `${META_UTILIZACAO}%` }} />
+                    </div>
+                    <span className="w-32 shrink-0 whitespace-nowrap text-right tabular-nums text-muted-foreground"><b className="text-foreground">{x ? `${fmt(pctUso(x), 0)}%` : "—"}</b> · {x?.maquinas ?? 0} máq.</span>
+                  </div>
+                );
+              })}
+              <div className="flex gap-4 pt-1 text-[11px] text-muted-foreground"><span><i className="mr-1 inline-block size-2 rounded-sm" style={{ background: COR_JD.trabalho }} />Trabalhando</span><span><i className="mr-1 inline-block size-2 rounded-sm" style={{ background: COR_JD.transporte }} />Transporte</span><span><i className="mr-1 inline-block size-2 rounded-sm" style={{ background: COR_JD.ocioso }} />Ocioso</span><span>| meta {META_UTILIZACAO}%</span></div>
+            </div>
           </div>
         </Painel>
       )}

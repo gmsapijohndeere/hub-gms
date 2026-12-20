@@ -9,6 +9,9 @@ import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { CAT, haQuanto, situacaoDe, tituloPt, useAlertasGraves, useAlertasGrupos } from "@/lib/alertas";
+import { COR_JD } from "@/lib/brand";
+import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
+import { useFrota } from "@/lib/frota-uso";
 import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus, type MaquinaStatus } from "@/lib/status-maquinas";
 
 /**
@@ -20,7 +23,8 @@ const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZA
 const COR_ATIV: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#B98A4A", PLANTIO: "#A0C64B", COLHEITA: "#F1F0E7" };
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
 const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
-const SLIDES = ["Resumo geral", "Fazendas e máquinas", "Alertas", "Andamento da safra", "Produção"] as const;
+const SLIDES = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade", "Alertas", "Safra", "Produção"] as const;
+const TITULOS = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade da frota", "Alertas das máquinas", "Andamento da safra", "Produção"];
 const DURACAO_S = 20;
 const VERDE = "#A0C64B", OURO = "#E1B75A", VERMELHO = "#FF7A5C";
 
@@ -36,12 +40,22 @@ function Cartao({ titulo, children, className = "", style }: { titulo?: ReactNod
     </section>
   );
 }
-function Grande({ titulo, valor, sub, cor = "#F1F0E7" }: { titulo: string; valor: ReactNode; sub?: ReactNode; cor?: string }) {
+function Grande({ titulo, valor, sub, cor = "#F1F0E7" }: { titulo: string; valor: ReactNode; sub?: ReactNode | undefined; cor?: string | undefined }) {
   return (
     <div className="rounded-[22px] px-7 py-5" style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)" }}>
       <div className="text-[22px] font-semibold opacity-75">{titulo}</div>
       <div className="mt-1 text-[74px] font-extrabold leading-none tabular-nums" style={{ color: cor }}>{valor}</div>
       {sub && <div className="mt-2 text-[20px] opacity-70">{sub}</div>}
+    </div>
+  );
+}
+/** Barra empilhada: cada parte tem valor e cor; `meta` (0–100) desenha um traço de referência. */
+function BarraPartes({ partes, alt = 26, meta }: { partes: [number, string][]; alt?: number; meta?: number }) {
+  const t = partes.reduce((s, [v]) => s + v, 0);
+  return (
+    <div className="relative flex overflow-hidden rounded-md" style={{ height: alt, background: "rgba(255,255,255,0.1)" }}>
+      {t > 0 && partes.map(([v, c], i) => <div key={i} style={{ width: `${(100 * v) / t}%`, background: c }} />)}
+      {meta != null && <i className="absolute inset-y-0 w-[3px] bg-white/90" style={{ left: `${meta}%` }} />}
     </div>
   );
 }
@@ -67,6 +81,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const st = useMaquinasStatus();
   const grupos = useAlertasGrupos(60);
   const graves = useAlertasGraves(40, 30);
+  const fr = useFrota(agora);
 
   // relógio e troca de slide
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -148,7 +163,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const graves24 = gravesLista.filter((a) => agora - new Date(a.inicio).getTime() <= 86400000).length;
   const ativosNaoInfo = [...alertas.porF.values()].reduce((s, x) => s + x.ativos, 0);
 
-  const atualizado = Math.max(and.dataUpdatedAt, trab.dataUpdatedAt, uti.dataUpdatedAt, st.dataUpdatedAt, grupos.dataUpdatedAt, graves.dataUpdatedAt);
+  const atualizado = Math.max(fr.atualizado, and.dataUpdatedAt, trab.dataUpdatedAt, uti.dataUpdatedAt, st.dataUpdatedAt, grupos.dataUpdatedAt, graves.dataUpdatedAt);
 
   // ---- slides ----
   const slideResumo = (
@@ -217,6 +232,120 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
           </Cartao>
         );
       })}
+    </div>
+  );
+
+
+  const pctF = (v: number | null | undefined) => (v == null ? "—" : `${fmt(v)}%`);
+  const usoGeral = fr.geral ? pctUso(fr.geral) : null;
+  const ociosoGeral = fr.geral ? pctOcioso(fr.geral) : null;
+  const colhTot = fr.colhGeral ? totalColheita(fr.colhGeral) : 0;
+  const colhP = (v: number) => (colhTot > 0 ? (100 * v) / colhTot : null);
+  const ESTADOS_COLH: [string, string, keyof NonNullable<typeof fr.colhGeral>][] = [["Colhendo", "#4FB233", "colhendo"], ["Manobra", "#E1B75A", "manobra"], ["Deslocamento", "#7A7A7A", "deslocamento"], ["Parada em descarga", "#EE8A2E", "descarga"], ["Ocioso", "#C23B22", "ocioso"]];
+  const slideEficiencia = (
+    <div className="grid h-full grid-rows-[auto_1fr] gap-6">
+      <div className="grid grid-cols-4 gap-6">
+        <Grande titulo={`Utilização da frota · 7 dias`} valor={<>{pctF(usoGeral)}</>} sub={`meta ${META_UTILIZACAO}% do tempo ligado trabalhando`} cor={usoGeral == null ? undefined : usoGeral >= META_UTILIZACAO ? COR_ESTADO.online : OURO} />
+        <Grande titulo="Tempo ocioso (ligada parada)" valor={pctF(ociosoGeral)} sub={fr.geral ? `${fmt(fr.geral.ociosoL)} l de diesel · ${hhmm(fr.geral.ocioso)}` : undefined} cor={ociosoGeral != null && ociosoGeral > 100 - META_UTILIZACAO - 5 ? "#F2A65A" : undefined} />
+        <Grande titulo="Colheitadeiras colhendo" valor={pctF(colhP(fr.colhGeral?.colhendo ?? 0))} sub={fr.colhGeral ? `${fr.colhGeral.maquinas} máquinas · ${hhmm(colhTot)} ligadas` : "sem dados no período"} cor={VERDE} />
+        <Grande titulo="Parada em descarga" valor={pctF(colhP(fr.colhGeral?.descarga ?? 0))} sub="espera de caminhão ou descarga" cor="#F2A65A" />
+      </div>
+      <div className="grid min-h-0 grid-cols-2 gap-6">
+        <Cartao titulo="Utilização · fazendas e tipos de máquina" className="min-h-0">
+          <div className="space-y-3.5">
+            {FAZENDAS.map((fz) => {
+              const x = fr.porFazenda.get(fz.codigo);
+              return (
+                <div key={fz.codigo} className="flex items-center gap-4 text-[24px]">
+                  <span className="w-40 font-bold">{fz.nome}</span>
+                  <div className="flex-1"><BarraPartes partes={x ? [[x.trabalhando, COR_JD.trabalho], [x.transporte, COR_JD.transporte], [x.ocioso, COR_JD.ocioso]] : []} meta={META_UTILIZACAO} /></div>
+                  <span className="w-20 text-right font-extrabold tabular-nums">{x ? pctF(pctUso(x)) : "—"}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="my-4 h-px bg-white/15" />
+          <div className="space-y-2.5">
+            {fr.porTipo.slice(0, 5).map((x) => (
+              <div key={x.chave} className="flex items-center gap-4 text-[21px]">
+                <span className="w-52 truncate font-semibold opacity-90">{x.nome}</span>
+                <div className="flex-1"><BarraPartes alt={16} partes={[[x.trabalhando, COR_JD.trabalho], [x.transporte, COR_JD.transporte], [x.ocioso, COR_JD.ocioso]]} meta={META_UTILIZACAO} /></div>
+                <span className="w-20 text-right font-bold tabular-nums">{pctF(pctUso(x))}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex gap-6 text-[19px] opacity-80"><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_JD.trabalho }} />Trabalhando</span><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_JD.transporte }} />Transporte</span><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_JD.ocioso }} />Ocioso</span><span>| meta {META_UTILIZACAO}%</span></div>
+        </Cartao>
+        <div className="grid min-h-0 grid-rows-[auto_1fr] gap-6">
+          <Cartao titulo="Colheitadeiras por estado · 7 dias">
+            {fr.colhGeral && colhTot > 0 ? (
+              <>
+                <BarraPartes alt={34} partes={ESTADOS_COLH.map(([, c, k]) => [fr.colhGeral![k] as number, c])} />
+                <div className="mt-4 grid grid-cols-5 gap-3 text-center">
+                  {ESTADOS_COLH.map(([n, c, k]) => <div key={n}><div className="text-[34px] font-extrabold tabular-nums" style={{ color: c }}>{pctF(colhP(fr.colhGeral![k] as number))}</div><div className="text-[17px] leading-tight opacity-75">{n}</div></div>)}
+                </div>
+              </>
+            ) : <p className="text-[24px] opacity-60">{fr.carregando ? "Carregando…" : "Sem dados de colheitadeira no período."}</p>}
+          </Cartao>
+          <Cartao titulo="Máquinas mais ociosas · 7 dias" className="min-h-0">
+            {fr.ociosas.length === 0 && <p className="text-[24px] opacity-60">{fr.carregando ? "Carregando…" : "Sem dados de utilização no período."}</p>}
+            <table className="w-full text-[22px]"><tbody>
+              {fr.ociosas.slice(0, 4).map((m) => (
+                <tr key={m.principalId} className="border-t first:border-0" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
+                  <td className="py-2 font-bold">{m.maquina}</td><td className="text-[18px] opacity-70">{nomeFaz(m.fazenda)}</td>
+                  <td className="text-right font-extrabold tabular-nums" style={{ color: "#F2A65A" }}>{fmt(m.ociosoPct)}%</td><td className="w-44 text-right text-[18px] opacity-75">{hhmm(m.ociosoS)} · {fmt(m.ociosoL)} l</td>
+                </tr>
+              ))}
+            </tbody></table>
+          </Cartao>
+        </div>
+      </div>
+    </div>
+  );
+
+  const slideDisponibilidade = (
+    <div className="grid h-full grid-rows-[auto_1fr] gap-6">
+      <div className="grid grid-cols-4 gap-6">
+        <Grande titulo="Online agora" valor={fr.erroStatus ? "—" : <>{fr.disp.online}<span className="ml-2 text-[34px] font-bold opacity-70">/ {fr.disp.total}</span></>} sub="leitura nas últimas 3 h" cor={COR_ESTADO.online} />
+        <Grande titulo="Vistas nas últimas 24 h" valor={fr.erroStatus ? "—" : fr.disp.online + fr.disp.hoje} sub={`${fr.disp.offline} offline`} cor={OURO} />
+        <Grande titulo="Frota em risco" valor={fr.risco.length} sub="alerta grave (7 dias) ou médio que se repete" cor={fr.risco.length ? VERMELHO : undefined} />
+        <Grande titulo="Sem sinal há 7+ dias" valor={fr.erroStatus ? "—" : fr.sem7.length} sub="sem leitura entre 7 e 30 dias" cor={fr.sem7.length ? "#F2A65A" : undefined} />
+      </div>
+      <div className="grid min-h-0 grid-cols-[1fr_1.15fr] gap-6">
+        <Cartao titulo="Disponibilidade por fazenda" className="min-h-0">
+          <table className="w-full text-[24px]">
+            <thead><tr className="text-[18px] uppercase opacity-60"><th className="pb-2 text-left font-semibold">Fazenda</th><th className="pb-2 text-left font-semibold" style={{ width: "34%" }}>Situação</th><th className="pb-2 font-semibold">Online</th><th className="pb-2 font-semibold">Em risco</th><th className="pb-2 font-semibold">Sem sinal</th></tr></thead>
+            <tbody>
+              {FAZENDAS.map((fz) => {
+                const r = porFaz.get(fz.codigo) ?? { online: 0, hoje: 0, offline: 0, total: 0 };
+                const risco = fr.risco.filter((x) => x.fazenda === fz.codigo).length;
+                const sem = fr.sem7.filter((x) => x.fazenda === fz.codigo).length;
+                return (
+                  <tr key={fz.codigo} className="border-t" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
+                    <td className="py-3.5 font-bold">{fz.nome}</td>
+                    <td><BarraPartes alt={18} partes={[[r.online, COR_ESTADO.online], [r.hoje, COR_ESTADO.hoje], [r.offline, COR_ESTADO.offline]]} /></td>
+                    <td className="text-center font-extrabold tabular-nums">{r.online}<span className="text-[18px] opacity-60">/{r.total}</span></td>
+                    <td className="text-center font-bold tabular-nums" style={{ color: risco ? VERMELHO : undefined }}>{risco}</td>
+                    <td className="text-center tabular-nums" style={{ color: sem ? "#F2A65A" : undefined }}>{sem}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Cartao>
+        <Cartao titulo="Frota em risco de parar" className="min-h-0" style={{ borderColor: fr.risco.length ? VERMELHO : undefined }}>
+          {fr.risco.length === 0 && <p className="text-[26px] opacity-70">{grupos.isLoading ? "Carregando…" : "Nenhuma máquina em risco no momento."}</p>}
+          <ul className="space-y-3">
+            {fr.risco.slice(0, 6).map((r) => (
+              <li key={r.principalId} className="flex items-center gap-4 rounded-2xl px-5 py-3" style={{ background: "rgba(255,255,255,0.06)", borderLeft: `8px solid ${r.graves ? CAT.GRAVE.cor : CAT.MEDIO.cor}` }}>
+                <div className="min-w-0 flex-1"><div className="truncate text-[25px] font-bold">{r.maquina} <span className="text-[19px] font-medium opacity-70">· {nomeFaz(r.fazenda)}</span></div><div className="truncate text-[20px] opacity-80">{r.falha}</div></div>
+                <div className="shrink-0 text-right text-[19px] font-semibold">{r.ativo && <div style={{ color: VERMELHO }}>● ativo agora</div>}{r.persistente && <div className="opacity-80">persistente</div>}{!r.ativo && !r.persistente && <div className="opacity-70">{haQuanto(r.ultimo)}</div>}</div>
+              </li>
+            ))}
+          </ul>
+          {fr.risco.length > 6 && <p className="mt-3 text-[20px] opacity-70">+ {fr.risco.length - 6} máquinas</p>}
+        </Cartao>
+      </div>
     </div>
   );
 
@@ -309,7 +438,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     </div>
   );
 
-  const slides = [slideResumo, slideFazendas, slideAlertas, slideAndamento, slideProducao];
+  const slides = [slideResumo, slideFazendas, slideEficiencia, slideDisponibilidade, slideAlertas, slideAndamento, slideProducao];
   const relogio = new Date(agora).toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba" });
   const data = new Date(agora).toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", weekday: "long", day: "2-digit", month: "long" });
 
@@ -321,7 +450,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
           <img src="/gms-logo-branca.png" alt="GMS Agronegócios" style={{ height: 64 }} />
           <div className="h-14 w-px bg-white/25" />
           <div className="flex-1">
-            <div className="text-[44px] font-extrabold uppercase leading-none tracking-wide">{SLIDES[idx]}</div>
+            <div className="whitespace-nowrap text-[44px] font-extrabold uppercase leading-none tracking-wide">{TITULOS[idx] ?? SLIDES[idx]}</div>
             <div className="mt-1.5 text-[22px] opacity-70">Painel de operações · safra {f.safra}</div>
           </div>
           <div className="flex gap-4">
@@ -345,7 +474,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             {SLIDES.map((nome, i) => (
               <button key={nome} onClick={() => ir(i)} className="flex-1 text-left">
                 <div className="h-1.5 overflow-hidden rounded-full" style={{ background: "rgba(255,255,255,0.14)" }}><div className="h-full" style={{ width: i < idx ? "100%" : i === idx ? `${(100 * progresso) / (DURACAO_S * 4)}%` : "0%", background: VERDE }} /></div>
-                <div className="mt-1.5 text-[18px] font-semibold" style={{ opacity: i === idx ? 1 : 0.5 }}>{nome}</div>
+                <div className="mt-1.5 whitespace-nowrap text-[17px] font-semibold" style={{ opacity: i === idx ? 1 : 0.5 }}>{nome}</div>
               </button>
             ))}
           </div>

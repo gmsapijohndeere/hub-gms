@@ -57,4 +57,4 @@ export async function listUtilizacaoColheita(ini: string, fim: string): Promise<
 }
 
 /** 12345 s -> "3h26" */
-export const hhmm = (s: number) => `${Math.floor(s / 3600)}h${String(Math.round((s % 3600) / 60)).padStart(2, "0")}`;
+export const hhmm = (s: number) => { const m = Math.round(s / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`; };
