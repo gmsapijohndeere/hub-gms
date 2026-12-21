@@ -7,7 +7,8 @@ import { Maximize2, Pause, Play, X } from "lucide-react";
 import { listAndamento } from "@/lib/andamento";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
-import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { FAZENDAS, janelaSafra, useFiltros } from "@/lib/filtros";
+import { LISTA_SISTEMAS, SISTEMAS, resumir, useEconomiaSeletiva, type ResumoSeletiva, type Sistema } from "@/lib/seletiva";
 import { CAT, haQuanto, situacaoDe, tituloPt, useAlertasGraves, useAlertasGrupos } from "@/lib/alertas";
 import { COR_JD } from "@/lib/brand";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
@@ -25,8 +26,8 @@ const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZA
 const COR_ATIV: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#B98A4A", PLANTIO: "#A0C64B", COLHEITA: "#F1F0E7" };
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
 const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
-const SLIDES = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade", "Metas", "Colheita", "Alertas", "Safra", "Produção"] as const;
-const TITULOS = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade da frota", "Metas e prazos", "Previsão de colheita", "Alertas das máquinas", "Andamento da safra", "Produção"];
+const SLIDES = ["Resumo", "Fazendas", "Eficiência", "Disponibilidade", "Seletiva", "Metas", "Colheita", "Alertas", "Safra", "Produção"] as const;
+const TITULOS = ["Resumo geral", "Fazendas e máquinas", "Eficiência da frota", "Disponibilidade da frota", "Pulverização seletiva", "Metas e prazos", "Previsão de colheita", "Alertas das máquinas", "Andamento da safra", "Produção"];
 const DURACAO_S = 20;
 const VERDE = "#A0C64B", OURO = "#E1B75A", VERMELHO = "#FF7A5C";
 
@@ -88,6 +89,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const fr = useFrota(agora);
   const prazos = usePrazosPlantio(f.safra, and.data, hojeS);
   const colh = usePrevisaoColheita(and.data).previsao;
+  const sel = useEconomiaSeletiva(janelaSafra(f.safra).ini, hojeS);
 
   // relógio e troca de slide
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -389,6 +391,83 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   );
 
   const dmPrazo = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  // ---- pulverização seletiva: cartões por fazenda ----
+  const selRows = sel.data ?? [];
+  const selTotal = useMemo(() => resumir(selRows), [selRows]);
+  const selSist = useMemo(() => Object.fromEntries(LISTA_SISTEMAS.map((s) => [s, resumir(selRows.filter((r) => r.sistema === s))])) as Record<Sistema, ResumoSeletiva>, [selRows]);
+  const selFaz = useMemo(() => FAZENDAS.map((fz) => {
+    const rs = selRows.filter((r) => r.fazenda === fz.codigo);
+    const ult = [...rs].sort((a, b) => b.dia.localeCompare(a.dia) || b.ha - a.ha).slice(0, 3);
+    return { fz, r: resumir(rs), sf: resumir(rs.filter((r) => r.sistema === "SAVEFARM")), ss: resumir(rs.filter((r) => r.sistema === "SEA_SPRAY")), ult };
+  }), [selRows]);
+  const pctS = (v: number | null) => (v == null ? "—" : `${fmt(v, 0)}%`);
+  const corEc = (v: number | null) => (v == null ? undefined : v >= 50 ? VERDE : OURO);
+  const slideSeletiva = (
+    <div className="grid h-full grid-rows-[auto_1fr] gap-6">
+      <div className="grid grid-cols-4 gap-6">
+        <div className="rounded-[22px] px-7 py-3" style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)" }}>
+          <div className="text-[21px] font-semibold opacity-75">Hectares aplicados</div>
+          <div className="text-[58px] font-extrabold leading-none tabular-nums">{fmt(selTotal.ha)}</div>
+          <div className="mt-1 text-[19px] opacity-70">{selTotal.maquinas} máquinas · desde 01/09</div>
+        </div>
+        <div className="rounded-[22px] px-7 py-3" style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)" }}>
+          <div className="text-[21px] font-semibold opacity-75">Economia média</div>
+          <div className="text-[58px] font-extrabold leading-none tabular-nums" style={{ color: VERDE }}>{pctS(selTotal.economiaPct)}</div>
+          <div className="mt-1 text-[19px] opacity-70">de calda sobre o previsto</div>
+        </div>
+        <div className="rounded-[22px] px-7 py-3" style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)" }}>
+          <div className="text-[21px] font-semibold opacity-75">Calda economizada</div>
+          <div className="text-[58px] font-extrabold leading-none tabular-nums" style={{ color: OURO }}>{fmt(selTotal.litrosEconomizados / 1e6, 2)} <span className="text-[30px]">mi L</span></div>
+          <div className="mt-1 text-[19px] opacity-70">{fmt(selTotal.litrosUsados / 1e6, 2)} mi L usados de {fmt(selTotal.litrosPrevistos / 1e6, 2)} mi L</div>
+        </div>
+        <div className="rounded-[22px] px-7 py-3" style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)" }}>
+          <div className="text-[21px] font-semibold opacity-75">Por sistema</div>
+          <div className="mt-1 space-y-1 whitespace-nowrap text-[21px]">
+            {LISTA_SISTEMAS.map((s) => (
+              <div key={s} className="flex items-baseline justify-between gap-3">
+                <span className="flex items-center gap-2 font-bold"><i className="inline-block size-3.5 rounded-sm" style={{ background: SISTEMAS[s].cor }} />{SISTEMAS[s].nome}</span>
+                <span className="tabular-nums opacity-85">{fmt(selSist[s].ha)} ha · <b style={{ color: corEc(selSist[s].economiaPct) }}>{pctS(selSist[s].economiaPct)}</b></span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="grid min-h-0 grid-cols-3 grid-rows-2 gap-6">
+        {selFaz.map(({ fz, r, sf, ss, ult }) => (
+          <Cartao key={fz.codigo} className="flex min-h-0 flex-col !p-4">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-[28px] font-extrabold uppercase tracking-wide">{fz.nome}</h3>
+              <span className="text-[18px] opacity-60">{r.ha > 0 ? `${r.maquinas} máq. · ${r.dias} dias` : "sem aplicação"}</span>
+            </div>
+            {r.ha === 0 ? <p className="mt-6 text-[22px] opacity-55">Nenhuma aplicação seletiva no período.</p> : (
+              <>
+                <div className="mt-1 grid grid-cols-2 gap-4">
+                  <div><div className="text-[44px] font-extrabold leading-none tabular-nums">{fmt(r.ha)}</div><div className="text-[18px] opacity-70">ha aplicados</div></div>
+                  <div><div className="text-[44px] font-extrabold leading-none tabular-nums" style={{ color: corEc(r.economiaPct) }}>{pctS(r.economiaPct)}</div><div className="text-[18px] opacity-70">economia média</div></div>
+                </div>
+                <div className="mt-1 text-[17px] opacity-65">
+                  {sf.ha > 0 && <span>SaveFarm {fmt(sf.ha)} ha · {pctS(sf.economiaPct)}</span>}{sf.ha > 0 && ss.ha > 0 && "   |   "}{ss.ha > 0 && <span>See &amp; Spray {fmt(ss.ha)} ha · {pctS(ss.economiaPct)}</span>}
+                </div>
+                <div className="mt-2 border-t pt-1.5 text-[16px] font-bold uppercase tracking-wide opacity-60" style={{ borderColor: "rgba(255,255,255,0.12)" }}>Últimas aplicações</div>
+                <div className="mt-0.5 space-y-0 text-[18px]">
+                  {ult.map((u, i) => {
+                    const e = resumir([u]).economiaPct;
+                    return (
+                      <div key={i} className="flex items-baseline justify-between gap-2">
+                        <span className="truncate"><b className="tabular-nums">{dm(u.dia)}</b> · {u.talhao ? `${u.talhao} · ` : ""}{u.maquina.split(" - ")[0]} · <i className="not-italic" style={{ color: SISTEMAS[u.sistema].cor }}>{u.sistema === "SAVEFARM" ? "SaveFarm" : "S&S"}</i></span>
+                        <span className="shrink-0 tabular-nums">{fmt(u.ha)} ha · <b style={{ color: corEc(e) }}>{pctS(e)}</b></span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </Cartao>
+        ))}
+      </div>
+    </div>
+  );
+
   const slideMetas = (
     <div className="grid h-full grid-cols-[1.05fr_1fr] gap-6">
       <Cartao titulo="Prazos de plantio" className="flex min-h-0 flex-col">
@@ -573,7 +652,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     </div>
   );
 
-  const slides = [slideResumo, slideFazendas, slideEficiencia, slideDisponibilidade, slideMetas, slideColheita, slideAlertas, slideAndamento, slideProducao];
+  const slides = [slideResumo, slideFazendas, slideEficiencia, slideDisponibilidade, slideSeletiva, slideMetas, slideColheita, slideAlertas, slideAndamento, slideProducao];
   const relogio = new Date(agora).toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba" });
   const data = new Date(agora).toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", weekday: "long", day: "2-digit", month: "long" });
 
@@ -613,7 +692,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-5 text-[18px] opacity-80">
+          <div className="flex shrink-0 items-center gap-5 whitespace-nowrap text-[18px] opacity-80">
             <span className="flex items-center gap-4"><i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.online }} />online (3 h)<i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.hoje }} />visto hoje<i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.offline }} />offline</span>
             <span>Atualizado {atualizado ? new Date(atualizado).toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba", hour: "2-digit", minute: "2-digit" }) : "—"}</span>
           </div>

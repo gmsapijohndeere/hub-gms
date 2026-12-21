@@ -20,6 +20,7 @@ import { Route as AppAndamentoRouteImport } from './routes/_app/andamento'
 import { Route as AppCadastrosRouteImport } from './routes/_app/cadastros'
 import { Route as AppMapaRouteImport } from './routes/_app/mapa'
 import { Route as AppPlanejamentoRouteImport } from './routes/_app/planejamento'
+import { Route as AppSeletivaRouteImport } from './routes/_app/seletiva'
 import { Route as AppUsuariosRouteImport } from './routes/_app/usuarios'
 import { Route as AppVisaoGeralRouteImport } from './routes/_app/visao-geral'
 
@@ -77,6 +78,11 @@ const AppPlanejamentoRoute = AppPlanejamentoRouteImport.update({
   path: '/planejamento',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSeletivaRoute = AppSeletivaRouteImport.update({
+  id: '/seletiva',
+  path: '/seletiva',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppUsuariosRoute = AppUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/cadastros': typeof AppCadastrosRoute
   '/mapa': typeof AppMapaRoute
   '/planejamento': typeof AppPlanejamentoRoute
+  '/seletiva': typeof AppSeletivaRoute
   '/usuarios': typeof AppUsuariosRoute
   '/visao-geral': typeof AppVisaoGeralRoute
 }
@@ -113,6 +120,7 @@ export interface FileRoutesByTo {
   '/cadastros': typeof AppCadastrosRoute
   '/mapa': typeof AppMapaRoute
   '/planejamento': typeof AppPlanejamentoRoute
+  '/seletiva': typeof AppSeletivaRoute
   '/usuarios': typeof AppUsuariosRoute
   '/visao-geral': typeof AppVisaoGeralRoute
 }
@@ -129,6 +137,7 @@ export interface FileRoutesById {
   '/_app/cadastros': typeof AppCadastrosRoute
   '/_app/mapa': typeof AppMapaRoute
   '/_app/planejamento': typeof AppPlanejamentoRoute
+  '/_app/seletiva': typeof AppSeletivaRoute
   '/_app/usuarios': typeof AppUsuariosRoute
   '/_app/visao-geral': typeof AppVisaoGeralRoute
 }
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/cadastros'
     | '/mapa'
     | '/planejamento'
+    | '/seletiva'
     | '/usuarios'
     | '/visao-geral'
   fileRoutesByTo: FileRoutesByTo
@@ -159,6 +169,7 @@ export interface FileRouteTypes {
     | '/cadastros'
     | '/mapa'
     | '/planejamento'
+    | '/seletiva'
     | '/usuarios'
     | '/visao-geral'
   id:
@@ -174,6 +185,7 @@ export interface FileRouteTypes {
     | '/_app/cadastros'
     | '/_app/mapa'
     | '/_app/planejamento'
+    | '/_app/seletiva'
     | '/_app/usuarios'
     | '/_app/visao-geral'
   fileRoutesById: FileRoutesById
@@ -264,6 +276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPlanejamentoRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/seletiva': {
+      id: '/_app/seletiva'
+      path: '/seletiva'
+      fullPath: '/seletiva'
+      preLoaderRoute: typeof AppSeletivaRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/usuarios': {
       id: '/_app/usuarios'
       path: '/usuarios'
@@ -289,6 +308,7 @@ interface AppRouteChildren {
   AppCadastrosRoute: typeof AppCadastrosRoute
   AppMapaRoute: typeof AppMapaRoute
   AppPlanejamentoRoute: typeof AppPlanejamentoRoute
+  AppSeletivaRoute: typeof AppSeletivaRoute
   AppUsuariosRoute: typeof AppUsuariosRoute
   AppVisaoGeralRoute: typeof AppVisaoGeralRoute
 }
@@ -301,6 +321,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCadastrosRoute: AppCadastrosRoute,
   AppMapaRoute: AppMapaRoute,
   AppPlanejamentoRoute: AppPlanejamentoRoute,
+  AppSeletivaRoute: AppSeletivaRoute,
   AppUsuariosRoute: AppUsuariosRoute,
   AppVisaoGeralRoute: AppVisaoGeralRoute,
 }

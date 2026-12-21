@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, BellRing, CalendarRange, Database, LayoutDashboard, ListChecks, Map as MapIcon, Tractor, Users } from "lucide-react";
+import { BarChart3, BellRing, CalendarRange, Database, LayoutDashboard, ListChecks, Map as MapIcon, Target, Tractor, Users } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, useSidebar,
@@ -17,6 +17,7 @@ const grupos = [
     { title: "Máquinas", url: "/analisar-maquina", icon: Tractor },
     { title: "Trabalho", url: "/analisar-trabalho", icon: BarChart3 },
     { title: "Alertas", url: "/alertas", icon: BellRing },
+    { title: "Seletiva", url: "/seletiva", icon: Target },
   ] },
   { titulo: "Planejar", itens: [
     { title: "Planejamento", url: "/planejamento", icon: CalendarRange },
