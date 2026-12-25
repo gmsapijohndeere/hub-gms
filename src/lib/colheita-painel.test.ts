@@ -29,6 +29,17 @@ describe("painel de colheita", () => {
     const q = { ...p, dias: p.dias.slice(0, 2) }; // só 2 de 4 dias colhidos
     expect(terminoDe(q, q.fazendas[0]!)).toBe("2027-01-10");
   });
+  it("não estima o término com menos de três dias inteiros de colheita", () => {
+    expect(terminoDe(p, { ...p.fazendas[0]!, dias: 1 })).toBeNull();
+    expect(terminoDe(p, { ...p.fazendas[0]!, dias: 3, hoje: 60 })).toBeNull(); // o dia de hoje ainda não terminou
+    expect(terminoDe(p, { ...p.fazendas[0]!, dias: 3, hoje: 0 })).not.toBeNull();
+  });
+  it("área sem máquina identificada não vira GMS nem entra na eficiência", () => {
+    const q = lerPainelColheita({ hoje: "2026-12-29", maquinas: [{ c: "SOYBEANS", g: "S", s: null, n: "Sem identificação", p: null, f: "CR", ult: "2026-12-29", dias: [1, 1, 1], ha: [30, 30, 30], hah: [30, 30, 30], h: [3, 3, 3], hal: [0, 0, 0], l: [0, 0, 0] }], dias: [{ c: "SOYBEANS", d: "2026-12-29", gms: 0, ter: 0, sem: 30, faz: { CR: [30, 0, 30] } }] });
+    const g = porGrupo(q, "SOYBEANS", "safra");
+    expect([g.GMS.ha, g.GMS.haHora, g.TERCEIROS.ha, g.SEM_MAQUINA.ha, g.SEM_MAQUINA.maquinas]).toEqual([0, null, 0, 30, 0]);
+    expect(q.dias[0]!.porFazenda["CR"]).toEqual({ ha: 30, terceiros: 0, sem: 30 });
+  });
   it("separa GMS e terceiros, e a área à mão não muda o ha/h", () => {
     const g = porGrupo(p, "SOYBEANS", "safra");
     expect([g.GMS.ha, g.GMS.haHora, g.GMS.maquinas, g.GMS.lHa, g.GMS.haDiaMaquina]).toEqual([200, 4, 1, 10, 40]);

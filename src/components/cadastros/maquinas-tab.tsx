@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 export type GrupoMaquinas = "gms" | "terceiros";
 
 /** Tudo que mostra nome, fazenda ou presença de máquina e precisa ser lido de novo depois de uma mudança no cadastro. */
-const CHAVES_MAQUINA = ["maquinas", "terceiras", "parceiros", "maquinas-status", "utilizacao", "utilizacao-colheita", "colheita-op", "op-maq", "trabalho-dia", "alertas-grupos", "alertas-graves", "alertas-painel"];
+const CHAVES_MAQUINA = ["colheita-painel", "maquinas", "terceiras", "parceiros", "maquinas-status", "utilizacao", "utilizacao-colheita", "colheita-op", "op-maq", "trabalho-dia", "alertas-grupos", "alertas-graves", "alertas-painel"];
 function useSalvarMaquina<V>(salvar: (v: V) => Promise<unknown>, aoSalvar?: () => void) {
   const qc = useQueryClient();
   return useMutation({

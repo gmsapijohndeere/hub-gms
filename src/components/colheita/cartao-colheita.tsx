@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Tractor } from "lucide-react";
 import { KpiCard, Painel, Progresso, dm, fmt } from "@/components/gms/kit";
-import { CULTURA, culturasDe, emEvidencia, resumirPainel, terminoDe, usePainelColheita, type PainelColheita } from "@/lib/colheita-painel";
+import { CULTURA, DIAS_PARA_TERMINO, culturasDe, dataPrevista, emEvidencia, resumirPainel, terminoDe, usePainelColheita, type PainelColheita } from "@/lib/colheita-painel";
 import { nomeFazenda, useFiltros } from "@/lib/filtros";
 
 function Cultura({ p, cultura, fazenda }: { p: PainelColheita; cultura: string; fazenda: string }) {
@@ -20,16 +20,16 @@ function Cultura({ p, cultura, fazenda }: { p: PainelColheita; cultura: string; 
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard titulo="Colhido hoje" valor={`${fmt(r.hoje, 0)} ha`} sub={`GMS ${fmt(r.hoje - r.hojeTerceiros, 0)} · terceiros ${fmt(r.hojeTerceiros, 0)} · ontem ${fmt(r.ontem, 0)}`} tom={r.hoje > 0 ? "ok" : "neutro"} />
+            <KpiCard titulo="Colhido hoje" valor={`${fmt(r.hoje, 0)} ha`} sub={`GMS ${fmt(r.hojeGms, 0)} · terceiros ${fmt(r.hojeTerceiros, 0)} · ontem ${fmt(r.ontem, 0)}`} tom={r.hoje > 0 ? "ok" : "neutro"} />
             <KpiCard titulo="Colhido na safra" valor={`${fmt(r.pct, 1)}%`} sub={`${fmt(r.feito, 0)} de ${fmt(r.meta, 0)} ha`} />
             <KpiCard titulo="Falta colher" valor={`${fmt(r.falta, 0)} ha`} sub={r.ritmo > 0 ? `ritmo de ${fmt(r.ritmo, 0)} ha por dia` : `${r.talhoes - r.concluidos} talhões`} />
-            <KpiCard titulo="Término previsto" valor={r.termino ? dm(r.termino) : "—"} sub={r.colhendo.length < r.fazendas.length && !fazenda ? "das fazendas que já começaram" : `${r.concluidos} de ${r.talhoes} talhões concluídos`} />
+            <KpiCard titulo="Término previsto" valor={dataPrevista(r.termino, p.hoje)} sub={!r.termino && r.falta > 0.5 ? `a partir do ${DIAS_PARA_TERMINO}º dia inteiro de colheita` : r.colhendo.length < r.fazendas.length && !fazenda ? "das fazendas que já começaram" : `${r.concluidos} de ${r.talhoes} talhões concluídos`} />
           </div>
           {!fazenda && colhendo.length > 0 && (
             <div className="mt-4 grid gap-x-6 gap-y-2 md:grid-cols-2">
               {colhendo.map((f) => (
                 <div key={f.fazenda}>
-                  <div className="mb-1 flex items-baseline justify-between text-sm"><b className="text-secondary">{nomeFazenda(f.fazenda)}</b><span className="text-xs text-muted-foreground">{fmt(f.feito, 0)} de {fmt(f.meta, 0)} ha{terminoDe(p, f) ? ` · até ${dm(terminoDe(p, f))}` : ""}</span></div>
+                  <div className="mb-1 flex items-baseline justify-between text-sm"><b className="text-secondary">{nomeFazenda(f.fazenda)}</b><span className="text-xs text-muted-foreground">{fmt(f.feito, 0)} de {fmt(f.meta, 0)} ha{terminoDe(p, f) ? ` · até ${dataPrevista(terminoDe(p, f), p.hoje)}` : ""}</span></div>
                   <Progresso pct={f.meta > 0 ? (100 * f.feito) / f.meta : null} />
                 </div>
               ))}

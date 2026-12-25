@@ -8,9 +8,10 @@ export const PERIODOS_COLHEITA: { valor: PeriodoColheita; nome: string }[] = [{ 
 const IDX: Record<PeriodoColheita, 0 | 1 | 2> = { hoje: 0, "7d": 1, safra: 2 };
 
 export interface FazendaColheita { cultura: string; fazenda: string; meta: number; feito: number; talhoes: number; concluidos: number; andamento: number; inicio: string; ultimo: string; previsto: string; hoje: number; ontem: number; ritmo: number | null; dias: number }
-export interface DiaColheita { cultura: string; dia: string; gms: number; terceiros: number; porFazenda: Record<string, { ha: number; terceiros: number }> }
+export interface DiaColheita { cultura: string; dia: string; gms: number; terceiros: number; sem: number; porFazenda: Record<string, { ha: number; terceiros: number; sem: number }> }
 type Tres = [number, number, number];
-export interface MaquinaColheita { cultura: string; serial: string; maquina: string; modelo: string; parceiro: string; parceiroNome: string; fazenda: string; ultimo: string; dias: Tres; ha: Tres; haH: Tres; horas: Tres; haL: Tres; litros: Tres }
+export type Grupo = "GMS" | "TERCEIROS" | "SEM_MAQUINA";
+export interface MaquinaColheita { cultura: string; grupo: Grupo; serial: string; maquina: string; modelo: string; parceiro: string; parceiroNome: string; fazenda: string; ultimo: string; dias: Tres; ha: Tres; haH: Tres; horas: Tres; haL: Tres; litros: Tres }
 export interface TalhaoAtual { cultura: string; fazenda: string; talhao: string; meta: number; feito: number; pct: number; situacao: string; inicio: string; ultimo: string; previsto: string; hoje: number; maquinas: number }
 export interface PainelColheita { hoje: string; ultimoPonto: string; fazendas: FazendaColheita[]; dias: DiaColheita[]; maquinas: MaquinaColheita[]; talhoes: TalhaoAtual[] }
 
@@ -24,8 +25,8 @@ export function lerPainelColheita(d: J): PainelColheita {
   return {
     hoje: s(d["hoje"]), ultimoPonto: s(d["ultimo_ponto"]),
     fazendas: l(d["fazendas"]).map((r) => ({ cultura: s(r["c"]), fazenda: s(r["f"]), meta: n(r["meta"]), feito: n(r["feito"]), talhoes: n(r["tal"]), concluidos: n(r["conc"]), andamento: n(r["and"]), inicio: s(r["ini"]), ultimo: s(r["ult"]), previsto: s(r["prev"]), hoje: n(r["hoje"]), ontem: n(r["ontem"]), ritmo: r["ritmo"] == null ? null : n(r["ritmo"]), dias: n(r["dias"]) })),
-    dias: l(d["dias"]).map((r) => ({ cultura: s(r["c"]), dia: s(r["d"]), gms: n(r["gms"]), terceiros: n(r["ter"]), porFazenda: Object.fromEntries(Object.entries((r["faz"] ?? {}) as Record<string, number[]>).map(([f, v]) => [f, { ha: n(v[0]), terceiros: n(v[1]) }])) })),
-    maquinas: l(d["maquinas"]).map((r) => ({ cultura: s(r["c"]), serial: s(r["s"]), maquina: s(r["n"]) || "Sem identificação", modelo: s(r["mod"]), parceiro: s(r["p"]), parceiroNome: s(r["pn"]), fazenda: s(r["f"]), ultimo: s(r["ult"]), dias: tres(r["dias"]), ha: tres(r["ha"]), haH: tres(r["hah"]), horas: tres(r["h"]), haL: tres(r["hal"]), litros: tres(r["l"]) })),
+    dias: l(d["dias"]).map((r) => ({ cultura: s(r["c"]), dia: s(r["d"]), gms: n(r["gms"]), terceiros: n(r["ter"]), sem: n(r["sem"]), porFazenda: Object.fromEntries(Object.entries((r["faz"] ?? {}) as Record<string, number[]>).map(([f, v]) => [f, { ha: n(v[0]), terceiros: n(v[1]), sem: n(v[2]) }])) })),
+    maquinas: l(d["maquinas"]).map((r) => ({ cultura: s(r["c"]), grupo: r["g"] === "S" ? "SEM_MAQUINA" as const : r["p"] ? "TERCEIROS" as const : "GMS" as const, serial: s(r["s"]), maquina: s(r["n"]) || "Sem identificação", modelo: s(r["mod"]), parceiro: s(r["p"]), parceiroNome: s(r["pn"]), fazenda: s(r["f"]), ultimo: s(r["ult"]), dias: tres(r["dias"]), ha: tres(r["ha"]), haH: tres(r["hah"]), horas: tres(r["h"]), haL: tres(r["hal"]), litros: tres(r["l"]) })),
     talhoes: l(d["talhoes"]).map((r) => ({ cultura: s(r["c"]), fazenda: s(r["f"]), talhao: s(r["t"]), meta: n(r["meta"]), feito: n(r["feito"]), pct: n(r["pct"]), situacao: s(r["sit"]), inicio: s(r["ini"]), ultimo: s(r["ult"]), previsto: s(r["prev"]), hoje: n(r["hoje"]), maquinas: n(r["maq"]) })),
   };
 }
@@ -54,17 +55,22 @@ export function culturasDe(p: PainelColheita): string[] {
   return [...new Set(p.fazendas.map((f) => f.cultura))].sort((a, b) => (ult.get(b) ?? "").localeCompare(ult.get(a) ?? "") || (prev.get(a) ?? "9").localeCompare(prev.get(b) ?? "9") || a.localeCompare(b));
 }
 
+/** Dias inteiros de colheita antes de estimar o término: com 1 ou 2 dias, um talhão só dá um ritmo que não vale para a fazenda. */
+export const DIAS_PARA_TERMINO = 3;
 /** Data em que a fazenda termina, no ritmo dos últimos dias colhidos e na proporção de dias trabalhados desde o começo (até 14 dias). */
 export function terminoDe(p: PainelColheita, f: FazendaColheita): string | null {
-  const falta = f.meta - f.feito;
-  if (!f.inicio || !f.ritmo || f.ritmo <= 0 || falta <= 0.5) return null;
+  const falta = f.meta - f.feito, inteiros = f.dias - (f.hoje >= 1 ? 1 : 0);
+  if (!f.inicio || !f.ritmo || f.ritmo <= 0 || falta <= 0.5 || inteiros < DIAS_PARA_TERMINO) return null;
   const corridos = Math.max(1, Math.min(14, Math.round((ms(p.hoje) - ms(f.inicio)) / DIA) + 1));
   const uteis = p.dias.filter((d) => d.cultura === f.cultura && (d.porFazenda[f.fazenda]?.ha ?? 0) >= 1 && ms(p.hoje) - ms(d.dia) < 14 * DIA).length;
   return mais(p.hoje, Math.ceil(falta / f.ritmo / Math.min(1, Math.max(0.35, uteis / corridos))));
 }
 
+/** dd/mm, com o ano quando a data está a mais de seis meses. */
+export const dataPrevista = (d: string | null, hoje: string) => (!d ? "—" : `${d.slice(8, 10)}/${d.slice(5, 7)}${ms(d) - ms(hoje) > 180 * DIA ? `/${d.slice(0, 4)}` : ""}`);
+
 export interface ResumoColheita {
-  meta: number; feito: number; falta: number; pct: number | null; hoje: number; hojeTerceiros: number; ontem: number; ritmo: number; talhoes: number; concluidos: number; andamento: number;
+  meta: number; feito: number; falta: number; pct: number | null; hoje: number; hojeGms: number; hojeTerceiros: number; ontem: number; ritmo: number; talhoes: number; concluidos: number; andamento: number;
   /** primeiro dia colhido, ou vazio se ainda não começou */ inicio: string; /** próximo talhão previsto */ previsto: string; termino: string | null; fazendas: FazendaColheita[]; colhendo: FazendaColheita[];
 }
 export function resumirPainel(p: PainelColheita, cultura: string, fazenda = ""): ResumoColheita {
@@ -72,22 +78,21 @@ export function resumirPainel(p: PainelColheita, cultura: string, fazenda = ""):
   const colhendo = fs.filter((f) => f.inicio && f.meta - f.feito > 0.5);
   const meta = soma(fs, (f) => f.meta), feito = soma(fs, (f) => f.feito);
   const dia = p.dias.find((d) => d.cultura === cultura && d.dia === p.hoje);
+  const hojeFaz = Object.entries(dia?.porFazenda ?? {}).filter(([f]) => !fazenda || f === fazenda).map(([, v]) => v);
   const terminos = colhendo.map((f) => terminoDe(p, f)).filter((x): x is string => !!x).sort();
   const menor = (xs: string[]) => xs.filter(Boolean).sort()[0] ?? "";
   return {
     meta, feito, falta: Math.max(0, meta - feito), pct: meta > 0 ? (100 * feito) / meta : null, hoje: soma(fs, (f) => f.hoje), ontem: soma(fs, (f) => f.ontem),
-    hojeTerceiros: dia ? soma(Object.entries(dia.porFazenda).filter(([f]) => !fazenda || f === fazenda), ([, v]) => v.terceiros) : 0,
+    hojeTerceiros: soma(hojeFaz, (v) => v.terceiros), hojeGms: soma(hojeFaz, (v) => v.ha - v.terceiros - v.sem),
     ritmo: soma(colhendo, (f) => f.ritmo ?? 0), talhoes: soma(fs, (f) => f.talhoes), concluidos: soma(fs, (f) => f.concluidos), andamento: soma(fs, (f) => f.andamento),
     inicio: menor(fs.map((f) => f.inicio)), previsto: menor(fs.map((f) => f.previsto)), termino: terminos[terminos.length - 1] ?? null, fazendas: fs, colhendo,
   };
 }
 
-export type Grupo = "GMS" | "TERCEIROS";
-export const NOME_GRUPO: Record<Grupo, string> = { GMS: "GMS", TERCEIROS: "Terceiros" };
-export const COR_GRUPO: Record<Grupo, string> = { GMS: "#A0C64B", TERCEIROS: "#E1B75A" };
-/** Área colhida sem máquina conhecida entra no total, mas não tem eficiência. */
+export const NOME_GRUPO: Record<Grupo, string> = { GMS: "GMS", TERCEIROS: "Terceiros", SEM_MAQUINA: "Sem identificação" };
+export const COR_GRUPO: Record<Grupo, string> = { GMS: "#A0C64B", TERCEIROS: "#E1B75A", SEM_MAQUINA: "#9A968A" };
+/** Lançamento à mão sem máquina, ou área que a John Deere mandou sem dizer a máquina: entra na área, não na contagem de máquinas. */
 export const semMaquina = (m: Pick<MaquinaColheita, "serial">) => m.serial === "";
-export const grupoDe = (m: Pick<MaquinaColheita, "parceiro">): Grupo => (m.parceiro ? "TERCEIROS" : "GMS");
 
 export interface TotalColheita { ha: number; horas: number; litros: number; haHora: number | null; lHa: number | null; maquinas: number; diasMaquina: number; haDiaMaquina: number | null }
 export function totalizar(ms: MaquinaColheita[], periodo: PeriodoColheita): TotalColheita {
@@ -100,7 +105,8 @@ export function totalizar(ms: MaquinaColheita[], periodo: PeriodoColheita): Tota
 }
 export function porGrupo(p: PainelColheita, cultura: string, periodo: PeriodoColheita, fazenda = ""): Record<Grupo, TotalColheita> {
   const ms = p.maquinas.filter((m) => m.cultura === cultura && (!fazenda || m.fazenda === fazenda));
-  return { GMS: totalizar(ms.filter((m) => grupoDe(m) === "GMS"), periodo), TERCEIROS: totalizar(ms.filter((m) => grupoDe(m) === "TERCEIROS"), periodo) };
+  const de = (g: Grupo) => totalizar(ms.filter((m) => m.grupo === g), periodo);
+  return { GMS: de("GMS"), TERCEIROS: de("TERCEIROS"), SEM_MAQUINA: de("SEM_MAQUINA") };
 }
 
 export interface LinhaMaquina extends TotalColheita { serial: string; maquina: string; modelo: string; grupo: Grupo; parceiroNome: string; fazendas: string[]; ultimo: string; dias: number }
@@ -109,11 +115,11 @@ export function linhasMaquina(p: PainelColheita, cultura: string, periodo: Perio
   const por = new Map<string, MaquinaColheita[]>();
   for (const m of p.maquinas) {
     if (m.cultura !== cultura || (fazenda && m.fazenda !== fazenda) || m.ha[IDX[periodo]] <= 0) continue;
-    const k = m.serial || m.maquina; por.set(k, [...(por.get(k) ?? []), m]);
+    const k = m.serial || `${m.grupo}|${m.maquina}`; por.set(k, [...(por.get(k) ?? []), m]);
   }
   return [...por.values()].map((ms) => {
     const a = ms[0]!, t = totalizar(ms, periodo);
-    return { ...t, serial: a.serial, maquina: a.maquina, modelo: a.modelo, grupo: grupoDe(a), parceiroNome: a.parceiroNome, fazendas: [...new Set(ms.map((m) => m.fazenda))].sort(), ultimo: ms.map((m) => m.ultimo).sort().pop() ?? "", dias: t.diasMaquina };
+    return { ...t, serial: a.serial, maquina: a.maquina, modelo: a.modelo, grupo: a.grupo, parceiroNome: a.parceiroNome, fazendas: [...new Set(ms.map((m) => m.fazenda))].sort(), ultimo: ms.map((m) => m.ultimo).sort().pop() ?? "", dias: t.diasMaquina };
   }).sort((x, y) => y.ha - x.ha);
 }
 export interface LinhaParceiro extends TotalColheita { parceiro: string; nome: string }

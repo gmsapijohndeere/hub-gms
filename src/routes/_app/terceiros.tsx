@@ -18,6 +18,8 @@ export const Route = createFileRoute("/_app/terceiros")({
   component: Terceiros,
 });
 
+const frotaDe = (m: LinhaMaquina) => (m.grupo === "TERCEIROS" ? m.parceiroNome || "Terceiros" : NOME_GRUPO[m.grupo]);
+
 function CartaoGrupo({ g, t, total, m }: { g: Grupo; t: TotalColheita; total: number; m: ReturnType<typeof motorDe> }) {
   const uso = m.uso ? pctUso(m.uso) : null;
   const itens: [string, string][] = [["Eficiência", t.haHora == null ? "—" : `${fmt(t.haHora)} ha/h`], ["Consumo", t.lHa == null ? "—" : `${fmt(t.lHa)} l/ha`], ["Por máquina no dia", t.haDiaMaquina == null ? "—" : `${fmt(t.haDiaMaquina, 0)} ha`], ["Colheitadeiras", String(t.maquinas)]];
@@ -52,7 +54,7 @@ function Terceiros() {
   const cultura = culturas.includes(escolha) ? escolha : culturas[0] ?? "SOYBEANS";
   const r = p ? resumirPainel(p, cultura, f.fazenda) : null;
   const g = p ? porGrupo(p, cultura, periodo, f.fazenda) : null;
-  const total = g ? g.GMS.ha + g.TERCEIROS.ha : 0;
+  const total = g ? g.GMS.ha + g.TERCEIROS.ha + g.SEM_MAQUINA.ha : 0;
   const maquinas = useMemo(() => (p ? linhasMaquina(p, cultura, periodo, f.fazenda).filter((m) => !frota || m.grupo === frota) : []), [p, cultura, periodo, f.fazenda, frota]);
   const parceiros = p ? porParceiro(p, cultura, periodo, f.fazenda) : [];
   const alertasDe = useMemo(() => {
@@ -65,16 +67,16 @@ function Terceiros() {
   }, [alertas.data, agora]);
   const porDia = useMemo(() => (p?.dias ?? []).filter((d) => d.cultura === cultura).map((d) => {
     const v = f.fazenda ? d.porFazenda[f.fazenda] : null;
-    return { dia: dm(d.dia), GMS: Math.round(f.fazenda ? (v ? v.ha - v.terceiros : 0) : d.gms), Terceiros: Math.round(f.fazenda ? v?.terceiros ?? 0 : d.terceiros) };
+    return { dia: dm(d.dia), GMS: Math.round(f.fazenda ? (v ? v.ha - v.terceiros - v.sem : 0) : d.gms), Terceiros: Math.round(f.fazenda ? v?.terceiros ?? 0 : d.terceiros), "Sem identificação": Math.round(f.fazenda ? v?.sem ?? 0 : d.sem) };
   }), [p, cultura, f.fazenda]);
-  const porFaz = useMemo(() => (p ? FAZENDAS.map((fz) => ({ fz, g: porGrupo(p, cultura, periodo, fz.codigo) })).filter((x) => x.g.GMS.ha + x.g.TERCEIROS.ha > 0) : []), [p, cultura, periodo]);
+  const porFaz = useMemo(() => (p ? FAZENDAS.map((fz) => ({ fz, g: porGrupo(p, cultura, periodo, fz.codigo) })).filter((x) => x.g.GMS.ha + x.g.TERCEIROS.ha + x.g.SEM_MAQUINA.ha > 0) : []), [p, cultura, periodo]);
   const usoMotor = (m: LinhaMaquina) => { const u = fr.porMaquina.get(m.serial) ?? fr.porMaquinaTerceira.get(m.serial); return u ? pctUso(u) : null; };
   // o motor é o das máquinas que colheram nos últimos 7 dias
   const motor = (x: Grupo) => motorDe(p ? linhasMaquina(p, cultura, "7d", f.fazenda).filter((m) => m.grupo === x).map((m) => m.serial) : [], [fr.porMaquina, fr.porMaquinaTerceira], fr.colhMaquina);
 
   const colunas: Coluna<LinhaMaquina>[] = [
     { id: "maq", titulo: "Máquina", valor: (m) => m.maquina, celula: (m) => <b className="whitespace-nowrap text-secondary">{m.maquina}</b> },
-    { id: "frota", titulo: "Frota", valor: (m) => (m.grupo === "GMS" ? "GMS" : m.parceiroNome || "Terceiros"), celula: (m) => <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: COR_GRUPO[m.grupo] }} />{m.grupo === "GMS" ? "GMS" : m.parceiroNome || "Terceiros"}</span> },
+    { id: "frota", titulo: "Frota", valor: frotaDe, celula: (m) => <span className="inline-flex items-center gap-1.5"><i className="size-2 shrink-0 rounded-full" style={{ background: COR_GRUPO[m.grupo] }} />{frotaDe(m)}</span> },
     { id: "faz", titulo: "Fazenda", valor: (m) => m.fazendas.join(", ") },
     { id: "ha", titulo: "ha", alinhar: "right", valor: (m) => m.ha, celula: (m) => <b>{fmt(m.ha)}</b> },
     { id: "ef", titulo: "ha/h", alinhar: "right", valor: (m) => m.haHora, celula: (m) => fmt(m.haHora) },
@@ -108,13 +110,15 @@ function Terceiros() {
             <CartaoGrupo g="TERCEIROS" t={g.TERCEIROS} total={total} m={motor("TERCEIROS")} />
           </div>
 
+          {g.SEM_MAQUINA.ha >= 1 && <p className="text-sm text-muted-foreground"><i className="mr-1.5 inline-block size-2 rounded-full" style={{ background: COR_GRUPO.SEM_MAQUINA }} />Mais <b className="text-foreground">{fmt(g.SEM_MAQUINA.ha, 0)} ha</b> colhidos sem máquina identificada ({fmt((100 * g.SEM_MAQUINA.ha) / total, 0)}% da área).</p>}
+
           <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
             <Painel titulo="Hectares colhidos por dia">
               <div style={{ height: 260 }}>
                 <ResponsiveContainer>
                   <BarChart data={porDia}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis width={44} /><Tooltip formatter={(v) => `${fmt(Number(v), 0)} ha`} /><Legend formatter={(v) => <span style={{ color: "#222" }}>{v}</span>} />
-                    <Bar dataKey="GMS" stackId="a" fill={COR_GRUPO.GMS} isAnimationActive={false} /><Bar dataKey="Terceiros" stackId="a" fill={COR_GRUPO.TERCEIROS} isAnimationActive={false} />
+                    <Bar dataKey="GMS" stackId="a" fill={COR_GRUPO.GMS} isAnimationActive={false} /><Bar dataKey="Terceiros" stackId="a" fill={COR_GRUPO.TERCEIROS} isAnimationActive={false} />{porDia.some((d) => d["Sem identificação"] > 0) && <Bar dataKey="Sem identificação" stackId="a" fill={COR_GRUPO.SEM_MAQUINA} isAnimationActive={false} />}
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -122,7 +126,7 @@ function Terceiros() {
             <Painel titulo="Por fazenda e por parceiro">
               <table className="w-full text-sm">
                 <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left font-medium">Fazenda</th><th className="text-right font-medium">GMS (ha)</th><th className="text-right font-medium">Terceiros (ha)</th><th className="text-right font-medium">% terceiros</th></tr></thead>
-                <tbody>{porFaz.map(({ fz, g: x }) => <tr key={fz.codigo} className="border-t"><td className="py-1.5 font-medium text-secondary">{fz.nome}</td><td className="text-right tabular-nums">{fmt(x.GMS.ha, 0)}</td><td className="text-right tabular-nums">{fmt(x.TERCEIROS.ha, 0)}</td><td className="text-right tabular-nums">{fmt((100 * x.TERCEIROS.ha) / (x.GMS.ha + x.TERCEIROS.ha), 0)}%</td></tr>)}</tbody>
+                <tbody>{porFaz.map(({ fz, g: x }) => <tr key={fz.codigo} className="border-t"><td className="py-1.5 font-medium text-secondary">{fz.nome}</td><td className="text-right tabular-nums">{fmt(x.GMS.ha, 0)}</td><td className="text-right tabular-nums">{fmt(x.TERCEIROS.ha, 0)}</td><td className="text-right tabular-nums">{fmt((100 * x.TERCEIROS.ha) / (x.GMS.ha + x.TERCEIROS.ha + x.SEM_MAQUINA.ha), 0)}%</td></tr>)}</tbody>
               </table>
               {parceiros.length > 0 && (
                 <table className="mt-4 w-full text-sm">

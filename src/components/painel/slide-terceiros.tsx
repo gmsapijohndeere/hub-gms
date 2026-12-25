@@ -8,10 +8,11 @@ import { BarraPartes, Cartao, LARANJA, VERDE, dm, fmt, nomeFaz } from "./pecas-t
 export function SlideTerceiros({ p, cultura, fr }: { p: PainelColheita; cultura: string; fr: ReturnType<typeof useFrota> }) {
   const r = resumirPainel(p, cultura);
   const safra = porGrupo(p, cultura, "safra"), sem = porGrupo(p, cultura, "7d"), hoje = porGrupo(p, cultura, "hoje");
-  const total = safra.GMS.ha + safra.TERCEIROS.ha;
+  const total = safra.GMS.ha + safra.TERCEIROS.ha + safra.SEM_MAQUINA.ha;
+  const semMaq = safra.SEM_MAQUINA.ha;
   const maquinas = linhasMaquina(p, cultura, "7d");
   const parceiros = porParceiro(p, cultura, "safra");
-  const lado = (g: Grupo) => {
+  const lado = (g: Exclude<Grupo, "SEM_MAQUINA">) => {
     const s7 = sem[g], motor = motorDe(maquinas.filter((m) => m.grupo === g).map((m) => m.serial), [fr.porMaquina, fr.porMaquinaTerceira], fr.colhMaquina), est = motor.colheita, pu = motor.uso ? pctUso(motor.uso) : null;
     const nums: [string, string, string][] = [["Eficiência", fmt(s7.haHora, 1), "ha/h"], ["Consumo", fmt(s7.lHa, 1), "l/ha"], ["Por máquina no dia", fmt(s7.haDiaMaquina), "ha"], ["Colheitadeiras", String(s7.maquinas), ""]];
     return (
@@ -29,7 +30,7 @@ export function SlideTerceiros({ p, cultura, fr }: { p: PainelColheita; cultura:
         <div className="mt-2 flex flex-wrap gap-x-5 text-[17px] opacity-85">{est && totalColheita(est) > 0 ? ESTADOS_COLHEITA.map((x) => <span key={x.chave}><i className="mr-1.5 inline-block size-3 rounded-sm" style={{ background: x.cor }} />{x.nome} <b>{fmt(pctEstado(est, x.chave))}%</b></span>) : <span className="opacity-70">Sem dados de motor no período.</span>}</div>
         <div className="mt-5 text-[18px] font-semibold uppercase tracking-wide opacity-60">Máquinas que mais colheram</div>
         <table className="mt-1 w-full text-[22px]"><tbody>
-          {maquinas.filter((m) => m.grupo === g && m.serial).slice(0, 7).map((m) => (
+          {maquinas.filter((m) => m.grupo === g && m.serial).slice(0, semMaq >= 1 ? 6 : 7).map((m) => (
             <tr key={m.serial} className="border-t first:border-0" style={{ borderColor: "rgba(255,255,255,0.1)" }}><td className="py-2 font-bold">{m.maquina}</td><td className="text-[18px] opacity-70">{m.fazendas.map(nomeFaz).join(", ")}</td><td className="text-right font-extrabold tabular-nums">{fmt(m.ha)} ha</td><td className="w-32 text-right text-[19px] tabular-nums opacity-80">{m.haHora == null ? "—" : `${fmt(m.haHora, 1)} ha/h`}</td></tr>
           ))}
           {!maquinas.some((m) => m.grupo === g && m.serial) && <tr><td className="py-2 text-[20px] opacity-60">{r.inicio ? "Sem colheita nos últimos 7 dias." : `A colheita começa${r.previsto ? ` em ${dm(r.previsto)}` : " em breve"}.`}</td></tr>}
@@ -37,5 +38,10 @@ export function SlideTerceiros({ p, cultura, fr }: { p: PainelColheita; cultura:
       </Cartao>
     );
   };
-  return <div className="grid h-full grid-cols-2 gap-6">{lado("GMS")}{lado("TERCEIROS")}</div>;
+  return (
+    <div className="flex h-full flex-col gap-3">
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-6">{lado("GMS")}{lado("TERCEIROS")}</div>
+      {semMaq >= 1 && <p className="text-[19px] opacity-75"><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.SEM_MAQUINA }} />Mais {fmt(semMaq)} ha colhidos sem máquina identificada ({fmt((100 * semMaq) / total)}% da área)</p>}
+    </div>
+  );
 }

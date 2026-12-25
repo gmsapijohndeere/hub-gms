@@ -36,7 +36,7 @@ export const addDias = (d: string, n: number) => iso(t12(d) + n * DIA_MS);
 export function segunda(d: string): string { const w = new Date(t12(d)).getUTCDay(); return addDias(d, -((w + 6) % 7)); }
 const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
-export function montarPrevisao(soja: Pick<Andamento, "fazenda" | "talhao" | "meta" | "ultimoDia" | "tipo" | "cultura">[], previstas: Prevista[]): PrevisaoColheita {
+export function montarPrevisao(soja: (Pick<Andamento, "fazenda" | "talhao" | "meta" | "ultimoDia" | "tipo" | "cultura"> & { janelaIni?: string })[], previstas: Prevista[]): PrevisaoColheita {
   const norm = (t: string) => t.replace(/\s+/g, "");
   const prev = new Map(previstas.map((p) => [`${p.fazenda}|${p.talhao}`, p.colheita]));
   const por = new Map<string, { fazenda: string; talhao: string; ha: number; plantio: string }>();
@@ -48,6 +48,17 @@ export function montarPrevisao(soja: Pick<Andamento, "fazenda" | "talhao" | "met
   }
   const difs = [...por.entries()].filter(([k, x]) => prev.has(k) && x.plantio).map(([k, x]) => Math.round((t12(prev.get(k)!) - t12(x.plantio)) / DIA_MS)).sort((a, b) => a - b);
   const mediana = difs.length ? difs[Math.floor(difs.length / 2)]! : null;
+  // com plano de colheita, os talhões e as áreas são os dele (os mesmos do Andamento e do painel de colheita)
+  const plano = soja.filter((a) => a.tipo === "COLHEITA" && a.cultura === "SOYBEANS" && a.meta > 0);
+  if (plano.length) {
+    const plantio = new Map([...por].map(([k, x]) => [k, x.plantio]));
+    por.clear();
+    for (const a of plano) {
+      const k = `${a.fazenda}|${norm(a.talhao)}`;
+      if (a.janelaIni && !prev.has(k)) prev.set(k, a.janelaIni);
+      por.set(k, { fazenda: a.fazenda, talhao: a.talhao, ha: a.meta, plantio: plantio.get(k) ?? "" });
+    }
+  }
   const talhoes: TalhaoColheita[] = [];
   for (const [k, x] of por) {
     const d = prev.get(k);

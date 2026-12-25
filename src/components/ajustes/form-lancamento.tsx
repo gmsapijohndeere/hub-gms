@@ -14,10 +14,11 @@ import { listProdutosRows, listVariedadesRows } from "@/lib/cadastros";
 import { FAZENDAS } from "@/lib/filtros";
 import { listOperadores } from "@/lib/operadores";
 import { talhoesQuery } from "@/lib/queries";
+import { QK_PARCEIROS, listParceiros } from "@/lib/terceiras";
 import { CampoMaquina } from "./campo-maquina";
 import { Campo, Pilulas, hojeCuiaba, somaDiasIso } from "./comum";
 
-const NENHUMA = "__nenhuma__";
+const NENHUMA = "__nenhuma__", GMS = "__gms__";
 
 /** Lançamento à mão em uma folha lateral (no celular ocupa a tela). `inicial` nulo = fechado. */
 export function FormLancamento({ inicial, onFechar }: { inicial: LancamentoForm | null; onFechar: () => void }) {
@@ -42,6 +43,7 @@ function Conteudo({ inicial, onFechar }: { inicial: LancamentoForm; onFechar: ()
   const variedades = useQuery({ queryKey: ["variedades-rows"], queryFn: listVariedadesRows, enabled: pedeCultura(f.atividade), staleTime: 5 * 60_000, retry: false });
   const produtos = useQuery({ queryKey: ["produtos-rows"], queryFn: listProdutosRows, enabled: pedeProduto(f.atividade), staleTime: 5 * 60_000, retry: false });
   const operadores = useQuery({ queryKey: ["operadores-rows"], queryFn: listOperadores, staleTime: 5 * 60_000, retry: false });
+  const parceiros = useQuery({ queryKey: QK_PARCEIROS, queryFn: listParceiros, enabled: f.atividade === "COLHEITA", retry: false });
   // o nome do produto na máquina (ex.: "KCL~17") vira o produto do cadastro pelo de-para já feito na adubação
   const depara = useQuery({ queryKey: ["produtos-jd"], queryFn: listProdutosJd, enabled: pedeProduto(f.atividade) && !!f.item && !f.produtoId, staleTime: 5 * 60_000, retry: false });
 
@@ -103,10 +105,14 @@ function Conteudo({ inicial, onFechar }: { inicial: LancamentoForm; onFechar: ()
 
         <Campo rotulo="Máquina" htmlFor="lm-maq"
           dica={f.serial ? (corrigindo ? undefined : "Quando a máquina enviar o dado desse dia e talhão, ele entra no lugar deste lançamento.")
-            : <span className="font-medium text-[#8A5A00]">Sem máquina, o lançamento não é trocado sozinho quando o dado chegar. Se ele chegar depois, retire o lançamento para não contar duas vezes.</span>}>
+            : "Sem máquina: quando chegar dado de uma máquina nova desse dia e talhão, ele entra no lugar deste lançamento."}>
           <CampoMaquina id="lm-maq" valor={f.serial} nomeLivre={f.maquinaNome} rotuloVazio="Sem máquina definida" atividade={f.atividade} fazenda={f.fazenda} cultura={f.cultura}
             onChange={(serial) => mudar({ serial, maquinaNome: "" })} />
         </Campo>
+        {f.atividade === "COLHEITA" && !f.serial && (
+          <Lista id="lm-frota" rotulo="Quem colheu" valor={f.parceiro || GMS} onChange={(v) => mudar({ parceiro: v === GMS ? "" : v })} placeholder="Escolha"
+            opcoes={[{ id: GMS, nome: "Frota GMS" }, ...(parceiros.data ?? []).filter((x) => x.ativo || x.codigo === f.parceiro).map((x) => ({ id: x.codigo, nome: x.nome }))]} />
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <Numero id="lm-ha" rotulo="Hectares feitos" valor={f.ha} onChange={(v) => mudar({ ha: v })} erro={e.ha} sufixo="ha" obrigatorio />

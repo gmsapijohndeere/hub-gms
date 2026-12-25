@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { COR_GRUPO, resumirPainel, terminoDe, type PainelColheita } from "@/lib/colheita-painel";
+import { COR_GRUPO, dataPrevista, resumirPainel, terminoDe, type PainelColheita } from "@/lib/colheita-painel";
 import { FAZENDAS } from "@/lib/filtros";
 import { Barra, Cartao, Grande, OURO, VERDE, dm, fmt, nomeFaz } from "./pecas-tv";
 
@@ -12,14 +12,15 @@ export function SlideColheita({ p, cultura }: { p: PainelColheita; cultura: stri
   const emColheita = tal.filter((t) => t.situacao === "EM_ANDAMENTO").sort((a, b) => b.hoje - a.hoje || b.ultimo.localeCompare(a.ultimo));
   const proximos = tal.filter((t) => t.situacao === "NAO_INICIADO" && t.previsto).sort((a, b) => a.previsto.localeCompare(b.previsto));
   const linhas = (n: number) => { const a = emColheita.slice(0, n); return { a, b: proximos.slice(0, n - a.length) }; };
-  const dias = p.dias.filter((d) => d.cultura === cultura).slice(-14).map((d) => ({ dia: dm(d.dia), GMS: Math.round(d.gms), Terceiros: Math.round(d.terceiros) }));
+  const dias = p.dias.filter((d) => d.cultura === cultura).slice(-14).map((d) => ({ dia: dm(d.dia), GMS: Math.round(d.gms), Terceiros: Math.round(d.terceiros), Sem: Math.round(d.sem) }));
+  const temSem = dias.some((d) => d.Sem > 0);
   const fazendas = [...FAZENDAS].map((fz) => r.fazendas.find((f) => f.fazenda === fz.codigo)).filter((f) => f != null).sort((a, b) => Number(!!b.inicio) - Number(!!a.inicio) || (a.inicio || a.previsto || "9").localeCompare(b.inicio || b.previsto || "9"));
-  const { a: colhendo, b: aSeguir } = linhas(dias.length ? 5 : 9);
+  const { a: colhendo, b: aSeguir } = linhas(dias.length ? 4 : 9);
   const ha = <span className="ml-2 text-[34px] font-bold opacity-70">ha</span>;
   return (
     <div className="grid h-full grid-rows-[auto_1fr] gap-6">
       <div className="grid grid-cols-4 gap-6">
-        <Grande titulo="Colhido hoje" valor={<>{fmt(r.hoje)}{ha}</>} sub={r.inicio ? `GMS ${fmt(r.hoje - r.hojeTerceiros)} · terceiros ${fmt(r.hojeTerceiros)} · ontem ${fmt(r.ontem)}` : r.previsto ? `começa em ${dm(r.previsto)}` : undefined} cor={VERDE} />
+        <Grande titulo="Colhido hoje" valor={<>{fmt(r.hoje)}{ha}</>} sub={r.inicio ? `GMS ${fmt(r.hojeGms)} · terceiros ${fmt(r.hojeTerceiros)} · ontem ${fmt(r.ontem)}` : r.previsto ? `começa em ${dm(r.previsto)}` : undefined} cor={VERDE} />
         <Grande titulo="Colhido na safra" valor={`${fmt(r.pct, 1)}%`} sub={`${fmt(r.feito)} de ${fmt(r.meta)} ha`} />
         <Grande titulo="Falta colher" valor={<>{fmt(r.falta)}{ha}</>} sub={r.ritmo > 0 ? `ritmo de ${fmt(r.ritmo)} ha por dia` : `${r.talhoes} talhões`} cor={OURO} />
         <Grande titulo="Talhões" valor={<>{r.concluidos}<span className="ml-2 text-[34px] font-bold opacity-70">/ {r.talhoes}</span></>} sub={`concluídos · ${r.andamento} em colheita`} />
@@ -38,7 +39,7 @@ export function SlideColheita({ p, cultura }: { p: PainelColheita; cultura: stri
                     <td className="text-right text-[20px] tabular-nums opacity-85">{f.inicio ? `${fmt(f.feito)} de ` : ""}{fmt(f.meta)} ha</td>
                     <td className="text-right font-extrabold tabular-nums" style={{ color: f.hoje > 0 ? VERDE : undefined }}>{f.inicio ? `${fmt(f.hoje)} ha` : "—"}</td>
                     <td className="text-right text-[20px] tabular-nums opacity-85">{f.ritmo ? `${fmt(f.ritmo)} ha/dia` : "—"}</td>
-                    <td className="text-right font-bold tabular-nums">{fim ? dm(fim) : f.inicio && f.meta - f.feito <= 0.5 ? "concluída" : "—"}</td>
+                    <td className="text-right font-bold tabular-nums">{fim ? dataPrevista(fim, p.hoje) : f.inicio && f.meta - f.feito <= 0.5 ? "concluída" : "—"}</td>
                   </tr>
                 );
               })}
@@ -61,12 +62,12 @@ export function SlideColheita({ p, cultura }: { p: PainelColheita; cultura: stri
             </tbody></table>
           </Cartao>
           {dias.length > 0 && (
-            <Cartao titulo={<span className="flex items-baseline justify-between">Hectares por dia<span className="flex gap-5 text-[18px] font-semibold normal-case tracking-normal text-[#F1F0E7] opacity-85"><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.GMS }} />GMS</span><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.TERCEIROS }} />Terceiros</span></span></span>}>
+            <Cartao titulo={<span className="flex items-baseline justify-between">Hectares por dia<span className="flex gap-5 text-[18px] font-semibold normal-case tracking-normal text-[#F1F0E7] opacity-85"><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.GMS }} />GMS</span><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.TERCEIROS }} />Terceiros</span>{temSem && <span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.SEM_MAQUINA }} />Sem identificação</span>}</span></span>}>
               <BarChart width={730} height={190} data={dias} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="rgba(255,255,255,0.12)" vertical={false} />
                 <XAxis dataKey="dia" tick={{ fill: "#F1F0E7", fontSize: 17 }} stroke="rgba(255,255,255,0.3)" />
                 <YAxis tick={{ fill: "#F1F0E7", fontSize: 17 }} stroke="rgba(255,255,255,0.3)" width={58} />
-                <Bar dataKey="GMS" stackId="a" fill={COR_GRUPO.GMS} isAnimationActive={false} maxBarSize={70} /><Bar dataKey="Terceiros" stackId="a" fill={COR_GRUPO.TERCEIROS} isAnimationActive={false} maxBarSize={70} />
+                <Bar dataKey="GMS" stackId="a" fill={COR_GRUPO.GMS} isAnimationActive={false} maxBarSize={70} /><Bar dataKey="Terceiros" stackId="a" fill={COR_GRUPO.TERCEIROS} isAnimationActive={false} maxBarSize={70} />{temSem && <Bar dataKey="Sem" stackId="a" fill={COR_GRUPO.SEM_MAQUINA} isAnimationActive={false} maxBarSize={70} />}
               </BarChart>
             </Cartao>
           )}

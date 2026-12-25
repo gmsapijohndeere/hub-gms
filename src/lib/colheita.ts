@@ -1,5 +1,6 @@
 import { cabecalhoGms } from "./brand";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
+import { DIAS_PARA_TERMINO } from "./colheita-painel";
 import { CSS_ADUBACAO, type GeoTalhao } from "./adubacao";
 import { ehColheitadeira, linhaPlausivel, type Andamento as AndamentoRel, type LinhaOp } from "./relatorio-operacional";
 import type { Andamento } from "./andamento";
@@ -119,7 +120,9 @@ export function resumirColheita(talhoes: TalhaoColh[], rows: LinhaOp[], base: st
       const nos14 = marcados.filter((d) => ms(base) - ms(d) < 14 * DIA_MS).length;
       const corridos = Math.max(1, Math.min(14, Math.round((ms(base) - ms(marcados[0]!)) / DIA_MS) + 1)); // no começo da colheita ainda não há 14 dias
       const frac = Math.min(1, Math.max(0.35, nos14 / corridos));
-      if (r7 > 0) { ritmo = r7; diasRest = Math.ceil(restante / r7 / frac); projecao = iso(ms(base) + diasRest * DIA_MS); }
+      const inteiros = marcados[marcados.length - 1] === hoje ? marcados.length - 1 : marcados.length;
+      if (r7 > 0) ritmo = r7;
+      if (r7 > 0 && inteiros >= DIAS_PARA_TERMINO) { diasRest = Math.ceil(restante / r7 / frac); projecao = iso(ms(base) + diasRest * DIA_MS); }
     }
     out.set(f, {
       fazenda: f, area, colhido, restante, pct, talhoes: ts.length, concluidos: ts.filter((t) => t.situacao === "CONCLUIDO").length,
@@ -206,7 +209,7 @@ function graficoAcumulado(rows: LinhaOp[], res: Map<string, ResumoColh>, fazenda
 function termino(r: ResumoColh, base: string): { rot: string; data: string; det: string } {
   if (r.status === "CONCLUIDO") return { rot: "COLHEITA CONCLUÍDA EM", data: dmyFull(r.ultimo), det: `${r.diasEfetivos} dias de colheita` };
   if (r.status === "NAO_INICIADO") return { rot: "TÉRMINO ESTIMADO", data: "—", det: "Colheita não iniciada" };
-  if (!r.projecao) return { rot: "TÉRMINO ESTIMADO", data: "—", det: "Sem ritmo recente para estimar" };
+  if (!r.projecao) return { rot: "TÉRMINO ESTIMADO", data: "—", det: r.diasEfetivos <= DIAS_PARA_TERMINO ? `A partir do ${DIAS_PARA_TERMINO}º dia inteiro de colheita` : "Sem ritmo recente para estimar" };
   return { rot: "TÉRMINO ESTIMADO", data: dmyFull(r.projecao), det: `${fmt(r.ritmo, 0)} ha/dia · cerca de ${r.diasRest} dias a partir de ${dmy(base)}` };
 }
 

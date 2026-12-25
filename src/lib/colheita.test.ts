@@ -34,11 +34,11 @@ describe("colheita", () => {
     expect(ts).toHaveLength(2);
     expect(andamentoColheita(ts).total).toMatchObject({ plan: 300, feito: 50, rest: 250 });
   });
-  it("no primeiro dia o término usa os dias desde o começo, e o dia de hoje pela metade não derruba o ritmo", () => {
+  it("o término aparece do 3º dia inteiro em diante, com os dias desde o começo, e hoje pela metade não derruba o ritmo", () => {
     const base = [{ fazenda: "UI", talhao: "UI 01", area: 1000 }];
-    const um = [L({ ha: 100, dia: "2026-01-10" })];
-    expect(resumirColheita(montarTalhoesColheita(um, geo, base), um, "2026-01-10", "2026-01-10").get("UI")!).toMatchObject({ ritmo: 100, diasRest: 9, projecao: "2026-01-19" });
-    const dois = [L({ ha: 100, dia: "2026-01-10" }), L({ ha: 20, dia: "2026-01-11" })];
-    expect(resumirColheita(montarTalhoesColheita(dois, geo, base), dois, "2026-01-11", "2026-01-11").get("UI")!.ritmo).toBe(100);
+    const dias = (...xs: [string, number][]) => xs.map(([dia, ha]) => L({ dia, ha }));
+    const r = (rows: LinhaOp[], b: string, hoje: string) => resumirColheita(montarTalhoesColheita(rows, geo, base), rows, b, hoje).get("UI")!;
+    expect(r(dias(["2026-01-10", 100]), "2026-01-10", "2026-01-10")).toMatchObject({ ritmo: 100, projecao: "" });
+    expect(r(dias(["2026-01-10", 100], ["2026-01-11", 100], ["2026-01-12", 100], ["2026-01-13", 20]), "2026-01-13", "2026-01-13")).toMatchObject({ ritmo: 100, diasRest: 7, projecao: "2026-01-20" });
   });
 });

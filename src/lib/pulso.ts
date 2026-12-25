@@ -78,7 +78,7 @@ export function usePulso() {
 /** Um só por página (fica no layout): transforma o pulso em buscas. */
 export function useSincronia(): void {
   const qc = useQueryClient();
-  const { data } = usePulso();
+  const { data, dataUpdatedAt } = usePulso();
   const antes = useRef<Pulso | null>(null);
   const pendentes = useRef(new Set<string>());
   const ultima = useRef(new Map<string, number>());
@@ -91,5 +91,5 @@ export function useSincronia(): void {
       pendentes.current.delete(k); ultima.current.set(k, agora);
       void qc.invalidateQueries({ queryKey: [k] });
     }
-  }, [data, qc]);
+  }, [data, dataUpdatedAt, qc]); // dataUpdatedAt: resposta igual à anterior também precisa soltar o que estava esperando o intervalo mínimo
 }

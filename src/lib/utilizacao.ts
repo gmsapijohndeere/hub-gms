@@ -16,7 +16,7 @@ export async function listUtilizacao(ini: string, fim: string): Promise<Utilizac
   if (!sb) throw new Error("não conectado");
   const out: Record<string, unknown>[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const { data, error } = await sb.rpc("app_utilizacao_dia_rpc", { p_ini: ini, p_fim: fim }).range(from, from + 999);
+    const { data, error } = await sb.rpc("app_utilizacao_dia_rpc", { p_ini: ini, p_fim: fim }).order("dia").order("principal_id").range(from, from + 999);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Record<string, unknown>[];
     out.push(...rows);
@@ -43,7 +43,7 @@ export async function listUtilizacaoColheita(ini: string, fim: string): Promise<
   if (!sb) throw new Error("não conectado");
   const out: Record<string, unknown>[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const { data, error } = await sb.rpc("app_utilizacao_colheita_rpc", { p_ini: ini, p_fim: fim }).range(from, from + 999);
+    const { data, error } = await sb.rpc("app_utilizacao_colheita_rpc", { p_ini: ini, p_fim: fim }).order("dia").order("principal_id").range(from, from + 999);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Record<string, unknown>[];
     out.push(...rows);

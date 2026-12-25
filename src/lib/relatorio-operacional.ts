@@ -85,7 +85,7 @@ export function filtrarLinhas(rows: LinhaOp[], atividade: Atividade): LinhaOp[] 
   return rows.filter((r) => (r.serial !== "" || semNome(r)) && (atividade === "COLHEITA" || !r.serial.startsWith(PREFIXO_NOME)) && r.fazenda !== "" && r.ha > 0 && linhaPlausivel(r) && (atividade === "PLANTIO" || ehColheitadeira(r) || semNome(r)));
 }
 const SEM_MAQUINA = "SEM MÁQUINA IDENTIFICADA";
-export const semMaquina = (r: Pick<LinhaOp, "serial">) => r.serial === "" || r.serial === `${PREFIXO_NOME}Lançamento manual`;
+export const semMaquina = (r: Pick<LinhaOp, "serial">) => r.serial === "" || r.serial.startsWith(`${PREFIXO_NOME}Lançamento manual`);
 
 function rotuloGrupo(atividade: Atividade, r: LinhaOp): { rotulo: string; linhas: number | null } {
   if (atividade === "PLANTIO") {
