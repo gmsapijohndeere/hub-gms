@@ -281,7 +281,7 @@ function AnalisarMaquina() {
     <div ref={areaRef}>
       <PageHeader grupo="Analisar" title="Máquinas" description={`Dados John Deere · ${f.rotuloPeriodo}`}>
         {aba === "utilizacao" && <ExportarPdf titulo="Analisar Máquinas" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual} gerar={aba === "utilizacao" ? gerarPdfUtilizacao : undefined}
-          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...tiposU.map((x) => ({ value: `t:${x}`, label: `Tipo ${x}` })), ...maquinasU.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />}
+          opcoes={[...f.fazendas.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...tiposU.map((x) => ({ value: `t:${x}`, label: `Tipo ${x}` })), ...maquinasU.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />}
       </PageHeader>
       <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "utilizacao" ? {} : { aba: v }, replace: true })}
         abas={[{ id: "utilizacao", titulo: "Utilização e operação" }, { id: "relatorio", titulo: "Relatórios (PDF)" }]} />

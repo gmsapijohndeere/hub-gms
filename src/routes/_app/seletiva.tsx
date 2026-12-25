@@ -73,7 +73,7 @@ function Seletiva() {
 
   return (
     <div>
-      <PageHeader grupo="Analisar" title="Pulverização seletiva" description={`Safra ${f.safra}${f.fazenda ? ` · ${nomeFaz(f.fazenda)}` : " · todas as fazendas"} · ${ini.split("-").reverse().join("/")} a ${fim.split("-").reverse().join("/")}`}>
+      <PageHeader grupo="Analisar" title="Pulverização seletiva" description={`Safra ${f.safra} · ${f.rotuloFazenda} · ${ini.split("-").reverse().join("/")} a ${fim.split("-").reverse().join("/")}`}>
         <FiltroSelect valor={janela} onChange={setJanela} opcoes={PERIODOS} todos="Safra inteira (desde 01/09)" />
       </PageHeader>
 

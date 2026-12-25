@@ -1,3 +1,4 @@
+import { useFiltros } from "@/lib/filtros";
 import { useRef, useState, type RefObject } from "react";
 import { abrirJanelaImpressao, escreverJanelaImpressao, imprimirHtml } from "@/lib/relatorio-html";
 import { CSS_CABECALHO_GMS, cabecalhoGms, dataHoje, imprimirComNome, nomeArquivoPdf } from "@/lib/brand";
@@ -59,6 +60,7 @@ interface Props {
 export function ExportarPdf({ titulo, areaRef, opcoes, aplicar, descricaoAtual, gerar }: Props) {
   const gerarRef = useRef(gerar);
   gerarRef.current = gerar;
+  const { limitado, fazendas } = useFiltros();
   const [escopo, setEscopo] = useState("atual");
   const [busy, setBusy] = useState(false);
 
@@ -68,7 +70,7 @@ export function ExportarPdf({ titulo, areaRef, opcoes, aplicar, descricaoAtual, 
     setBusy(true);
     const janela = abrirJanelaImpressao(); // no celular precisa abrir dentro do clique
     const restaura = escopo === "atual" ? () => {} : aplicar(escopo);
-    const desc = escopo === "atual" ? descricaoAtual : escopo === "todos" ? "Completo (todas as fazendas)" : opcoes.find((o) => o.value === escopo)?.label ?? escopo;
+    const desc = escopo === "atual" ? descricaoAtual : escopo === "todos" ? `Completo (${limitado ? fazendas.map((x) => x.nome).join(", ") : "todas as fazendas"})` : opcoes.find((o) => o.value === escopo)?.label ?? escopo;
     setTimeout(() => {
       const proprio = gerarRef.current?.(desc);
       if (proprio) imprimirHtml(proprio.html, proprio.nome, proprio.css, janela);

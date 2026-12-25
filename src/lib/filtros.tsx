@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { format, subDays } from "date-fns";
+import { useAuth } from "@/hooks/use-auth";
 
 /** Filtros globais do Hub (barra superior): safra, fazenda e período. Ficam salvos no navegador. */
 export type Periodo = "hoje" | "7d" | "14d" | "30d" | "safra" | "custom";
@@ -26,6 +27,16 @@ export const PERIODOS: { value: Periodo; label: string }[] = [
 interface Estado { safra: string; fazenda: string; periodo: Periodo; de: string; ate: string }
 interface Ctx extends Estado {
   ini: string; fim: string; set: (p: Partial<Estado>) => void; rotuloPeriodo: string;
+  /** fazendas que a pessoa pode ver (todas, ou só as dela) */ fazendas: { codigo: string; nome: string }[];
+  /** acesso limitado a algumas fazendas */ limitado: boolean;
+  /** "Vale do Sol", "todas as fazendas" ou "suas fazendas" */ rotuloFazenda: string;
+}
+
+/** Fazendas visíveis e a escolhida: quem tem uma só fica sempre nela; escolha guardada de outro acesso não vale. */
+export function aplicarAcesso(permitidas: string[] | null | undefined, escolhida: string): { fazendas: { codigo: string; nome: string }[]; fazenda: string } {
+  if (!permitidas) return { fazendas: FAZENDAS, fazenda: escolhida };
+  const fazendas = FAZENDAS.filter((x) => permitidas.includes(x.codigo));
+  return { fazendas, fazenda: fazendas.length === 1 ? fazendas[0]!.codigo : fazendas.some((x) => x.codigo === escolhida) ? escolhida : "" };
 }
 
 const ymd = (d: Date) => format(d, "yyyy-MM-dd");
@@ -35,6 +46,7 @@ const F = createContext<Ctx | null>(null);
 
 export function FiltrosProvider({ children }: { children: ReactNode }) {
   const [e, setE] = useState<Estado>(padrao);
+  const permitidas = useAuth().user?.fazendas ?? null;
   useEffect(() => {
     try { const raw = localStorage.getItem(CHAVE); if (raw) setE({ ...padrao(), ...(JSON.parse(raw) as Partial<Estado>) }); } catch { /* sem armazenamento */ }
   }, []);
@@ -48,8 +60,9 @@ export function FiltrosProvider({ children }: { children: ReactNode }) {
     else if (e.periodo === "30d") { ini = ymd(subDays(hoje, 29)); fim = ymd(hoje); }
     else if (e.periodo === "safra") { const j = janelaSafra(e.safra, hoje); ini = j.ini; fim = j.fim; }
     const dm = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
-    return { ...e, ini, fim, set, rotuloPeriodo: ini === fim ? dm(ini) : `${dm(ini)} a ${dm(fim)}` };
-  }, [e]);
+    const { fazendas, fazenda } = aplicarAcesso(permitidas, e.fazenda);
+    return { ...e, fazenda, fazendas, limitado: permitidas != null, rotuloFazenda: fazenda ? nomeFazenda(fazenda) : permitidas ? "suas fazendas" : "todas as fazendas", ini, fim, set, rotuloPeriodo: ini === fim ? dm(ini) : `${dm(ini)} a ${dm(fim)}` };
+  }, [e, permitidas]);
   return <F.Provider value={v}>{children}</F.Provider>;
 }
 

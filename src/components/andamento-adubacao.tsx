@@ -112,7 +112,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
         <PreviaPaginas css={CSS_ADUBACAO} html={html} />
       )}
 
-      {planejados > 0 && (
+      {podeEditar && planejados > 0 && (
         <div className="no-print space-y-2 rounded-lg border p-3 text-sm">
           <div className="flex flex-wrap items-center gap-3">
             <b style={{ color: "#3E5923" }}>Lançar aplicação manual</b>

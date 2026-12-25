@@ -125,7 +125,7 @@ function Andamento() {
       <PageHeader grupo="Planejar" title="Andamento" description={`Safra ${safra} · planejado × realizado com dados John Deere`}>
         {(aba === "plano" || aba === "fora") && (
           <ExportarPdf titulo="Andamento da Atividade" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
-            opcoes={FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` }))} />
+            opcoes={f.fazendas.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` }))} />
         )}
       </PageHeader>
 

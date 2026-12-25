@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/use-auth";
-import { FAZENDAS, PERIODOS, SAFRAS, useFiltros, type Periodo } from "@/lib/filtros";
+import { PERIODOS, SAFRAS, useFiltros, type Periodo } from "@/lib/filtros";
 import { useEstadoDado } from "@/lib/pulso";
 
 const roleLabel = { admin: "Admin", editor: "Editor", leitor: "Leitor" } as const;
@@ -46,12 +46,13 @@ export function AppHeader() {
           <SelectContent>{SAFRAS.map((s) => <SelectItem key={s} value={s}>Safra {s}</SelectItem>)}</SelectContent>
         </Select>
       )}
-      {uso.fazenda && (
+      {uso.fazenda && f.fazendas.length === 1 && <span className="inline-flex h-9 items-center rounded-full border border-white/25 bg-white/10 px-3 text-xs font-medium md:h-8">Fazenda {f.fazendas[0]!.nome}</span>}
+      {uso.fazenda && f.fazendas.length > 1 && (
         <Select value={f.fazenda || "todas"} onValueChange={(v) => f.set({ fazenda: v === "todas" ? "" : v })}>
           <SelectTrigger className={`${trig} w-auto`}><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="todas">Todas as fazendas</SelectItem>
-            {FAZENDAS.map((x) => <SelectItem key={x.codigo} value={x.codigo}>{x.nome}</SelectItem>)}
+            <SelectItem value="todas">{f.limitado ? "Minhas fazendas" : "Todas as fazendas"}</SelectItem>
+            {f.fazendas.map((x) => <SelectItem key={x.codigo} value={x.codigo}>{x.nome}</SelectItem>)}
           </SelectContent>
         </Select>
       )}
@@ -80,7 +81,7 @@ export function AppHeader() {
         )}
         <div className="hidden min-w-0 text-right leading-tight sm:block">
           <div className="truncate text-sm font-medium">{user?.email}</div>
-          {user && <div className="text-xs opacity-80">{roleLabel[user.role]}</div>}
+          {user && <div className="text-xs opacity-80">{user.fazendas ? "Fazenda" : roleLabel[user.role]}</div>}
         </div>
         <Button variant="ghost" size="icon" aria-label="Sair" className="size-9 text-secondary-foreground hover:bg-white/15 hover:text-secondary-foreground"
           onClick={async () => { await signOut(); void navigate({ to: "/login" }); }}>

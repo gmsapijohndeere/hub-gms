@@ -136,13 +136,17 @@ export async function savePlanejamento(input: PlanejamentoInput): Promise<{ ok: 
  * Papel do usuário logado, ou null quando o e-mail não está cadastrado no HUB.
  * Se o banco não responder (cota, queda, sem rede), lança HubIndisponivelError: ninguém é deslogado por isso.
  */
-export async function getUserRole(_userId: string): Promise<Role | null> {
+export interface Acesso { papel: Role; fazendas: string[] | null }
+/** Papel e fazendas de quem está logado; nulo quando o e-mail não tem acesso ao Hub. */
+export async function getAcesso(): Promise<Acesso | null> {
   const sb = db();
-  if (!sb) return "admin";
-  const { data, error, status } = await sb.rpc("app_meu_papel");
+  if (!sb) return { papel: "admin", fazendas: null };
+  const { data, error, status } = await sb.rpc("app_meu_acesso");
   if (error) {
     if (servicoIndisponivel({ status, code: error.code, message: error.message })) throw new HubIndisponivelError(error.message);
     return null;
   }
-  return data === "admin" || data === "editor" || data === "leitor" ? data : null;
+  const r = (data ?? {}) as { papel?: unknown; fazendas?: unknown };
+  if (r.papel !== "admin" && r.papel !== "editor" && r.papel !== "leitor") return null;
+  return { papel: r.papel, fazendas: Array.isArray(r.fazendas) ? r.fazendas.map(String) : null };
 }

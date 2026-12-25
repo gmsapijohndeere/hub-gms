@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Painel } from "@/components/gms/kit";
 import { haQuanto, tipoMaquina } from "@/lib/alertas";
-import { FAZENDAS, nomeFazenda, useFiltros } from "@/lib/filtros";
+import { nomeFazenda, useFiltros } from "@/lib/filtros";
 import { COR_ESTADO, NOME_ESTADO, estadoMaquina, monitoradas, type MaquinaStatus } from "@/lib/status-maquinas";
 import { useTerceiras } from "@/lib/terceiras";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ export function FazendasOnline({ maquinas, agora }: { maquinas: MaquinaStatus[];
   const [aberta, setAberta] = useState<string | null>(null);
   const lista = useMemo(() => monitoradas(maquinas, agora).map((m) => ({ ...m, estado: estadoMaquina(m.lidoEm, agora) })), [maquinas, agora]);
   const semFazenda = lista.some((m) => !m.fazenda);
-  const cartoes = [...FAZENDAS.filter((x) => !f.fazenda || x.codigo === f.fazenda).map((x) => x.codigo), ...(semFazenda ? [""] : [])];
+  const cartoes = [...f.fazendas.filter((x) => !f.fazenda || x.codigo === f.fazenda).map((x) => x.codigo), ...(semFazenda ? [""] : [])];
   const daAberta = aberta == null ? [] : lista.filter((m) => m.fazenda === aberta).sort((a, b) => ORDEM[a.estado] - ORDEM[b.estado] || a.lidoEm.localeCompare(b.lidoEm));
   return (
     <Painel titulo="Fazendas e máquinas online" acoes={<span className="text-xs text-muted-foreground">toque na fazenda para ver as máquinas</span>}>

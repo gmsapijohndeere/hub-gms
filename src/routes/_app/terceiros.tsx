@@ -7,7 +7,7 @@ import { Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { BarraEstadosColheita } from "@/components/colheita/estados";
 import { useAlertasPainel } from "@/lib/alertas";
 import { COR_GRUPO, CULTURA, NOME_GRUPO, PERIODOS_COLHEITA, culturasDe, linhasMaquina, porGrupo, porParceiro, resumirPainel, usePainelColheita, type Grupo, type LinhaMaquina, type PeriodoColheita, type TotalColheita } from "@/lib/colheita-painel";
-import { FAZENDAS, nomeFazenda, useFiltros } from "@/lib/filtros";
+import { nomeFazenda, useFiltros } from "@/lib/filtros";
 import { META_UTILIZACAO, motorDe, pctUso } from "@/lib/frota";
 import { useFrota } from "@/lib/frota-uso";
 import { QK_PARCEIROS, listParceiros } from "@/lib/terceiras";
@@ -69,7 +69,7 @@ function Terceiros() {
     const v = f.fazenda ? d.porFazenda[f.fazenda] : null;
     return { dia: dm(d.dia), GMS: Math.round(f.fazenda ? (v ? v.ha - v.terceiros - v.sem : 0) : d.gms), Terceiros: Math.round(f.fazenda ? v?.terceiros ?? 0 : d.terceiros), "Sem identificação": Math.round(f.fazenda ? v?.sem ?? 0 : d.sem) };
   }), [p, cultura, f.fazenda]);
-  const porFaz = useMemo(() => (p ? FAZENDAS.map((fz) => ({ fz, g: porGrupo(p, cultura, periodo, fz.codigo) })).filter((x) => x.g.GMS.ha + x.g.TERCEIROS.ha + x.g.SEM_MAQUINA.ha > 0) : []), [p, cultura, periodo]);
+  const porFaz = useMemo(() => (p ? f.fazendas.map((fz) => ({ fz, g: porGrupo(p, cultura, periodo, fz.codigo) })).filter((x) => x.g.GMS.ha + x.g.TERCEIROS.ha + x.g.SEM_MAQUINA.ha > 0) : []), [p, cultura, periodo, f.fazendas]);
   const usoMotor = (m: LinhaMaquina) => { const u = fr.porMaquina.get(m.serial) ?? fr.porMaquinaTerceira.get(m.serial); return u ? pctUso(u) : null; };
   // o motor é o das máquinas que colheram nos últimos 7 dias
   const motor = (x: Grupo) => motorDe(p ? linhasMaquina(p, cultura, "7d", f.fazenda).filter((m) => m.grupo === x).map((m) => m.serial) : [], [fr.porMaquina, fr.porMaquinaTerceira], fr.colhMaquina);
@@ -89,7 +89,7 @@ function Terceiros() {
 
   return (
     <div className="space-y-5">
-      <PageHeader grupo="Analisar" title="GMS × Terceiros" description={`Colheita de ${(CULTURA[cultura] ?? cultura).toLowerCase()} · safra ${f.safra} · ${f.fazenda ? nomeFazenda(f.fazenda) : "todas as fazendas"}`}>
+      <PageHeader grupo="Analisar" title="GMS × Terceiros" description={`Colheita de ${(CULTURA[cultura] ?? cultura).toLowerCase()} · safra ${f.safra} · ${f.rotuloFazenda}`}>
         <div className="flex flex-wrap items-center gap-2">
           {culturas.length > 1 && <select value={cultura} onChange={(e) => setEscolha(e.target.value)} className="h-9 rounded-md border bg-card px-2 text-sm" aria-label="Cultura">{culturas.map((c) => <option key={c} value={c}>{CULTURA[c] ?? c}</option>)}</select>}
           <div className="flex overflow-hidden rounded-md border bg-card text-sm">{PERIODOS_COLHEITA.map((x) => <button key={x.valor} onClick={() => setPeriodo(x.valor)} className={cn("h-9 px-3", periodo === x.valor ? "bg-secondary font-semibold text-secondary-foreground" : "hover:bg-muted")}>{x.nome}</button>)}</div>

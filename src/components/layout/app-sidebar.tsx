@@ -21,11 +21,11 @@ const grupos = [
     { title: "Seletiva", url: "/seletiva", icon: Target },
   ] },
   { titulo: "Planejar", itens: [
-    { title: "Planejamento", url: "/planejamento", icon: CalendarRange },
+    { title: "Planejamento", url: "/planejamento", icon: CalendarRange, interno: true },
     { title: "Andamento", url: "/andamento", icon: ListChecks },
   ] },
   { titulo: "Configurar", itens: [
-    { title: "Cadastros", url: "/cadastros", icon: Database },
+    { title: "Cadastros", url: "/cadastros", icon: Database, interno: true },
     { title: "Usuários", url: "/usuarios", icon: Users, admin: true },
     { title: "Sistema", url: "/sistema", icon: Gauge, gestao: true },
   ] },
@@ -37,7 +37,9 @@ export function AppSidebar() {
   const { user } = useAuth();
   const ehAdmin = user?.role === "admin";
   const ehGestao = ehAdmin || user?.role === "editor";
+  const daFazenda = user?.fazendas != null; // acesso limitado: planejamento e cadastros são da equipe
   const graves = useGravesRecentes();
+  const visiveis = grupos.map((g) => ({ ...g, itens: g.itens.filter((item) => (!("admin" in item && item.admin) || ehAdmin) && (!("gestao" in item && item.gestao) || ehGestao) && (!("interno" in item && item.interno) || !daFazenda)) })).filter((g) => g.itens.length);
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-14 justify-center border-b px-3 py-0">
@@ -48,12 +50,12 @@ export function AppSidebar() {
         )}
       </SidebarHeader>
       <SidebarContent className="gap-0 pt-2">
-        {grupos.map((g) => (
+        {visiveis.map((g) => (
           <SidebarGroup key={g.titulo || "topo"} className="py-1">
             {g.titulo && <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{g.titulo}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu>
-                {g.itens.filter((item) => (!("admin" in item && item.admin) || ehAdmin) && (!("gestao" in item && item.gestao) || ehGestao)).map((item) => (
+                {g.itens.map((item) => (
                   <SidebarMenuItem key={item.url}>
                     <SidebarMenuButton asChild isActive={path.startsWith(item.url)} tooltip={item.title}
                       className="data-[active=true]:bg-primary data-[active=true]:font-semibold data-[active=true]:text-foreground">

@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -19,8 +19,12 @@ export const Route = createFileRoute("/_app")({
 /** Pergunta ao banco o que mudou e atualiza só o que precisa, em todas as telas. */
 function Sincronia() { useSincronia(); return null; }
 
+/** Telas da equipe: quem entra só com as fazendas dele não usa. */
+const DA_EQUIPE = ["/planejamento", "/cadastros", "/usuarios", "/sistema"];
+
 function AppLayout() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
+  const path = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
   useEffect(() => {
     if (status === "signedOut") void navigate({ to: "/login" });
@@ -41,7 +45,7 @@ function AppLayout() {
             <FaixaAlertasGraves />
             <AlertaPendencias />
             <main className="flex-1 p-4 md:p-6">
-              <Outlet />
+              {user?.fazendas && DA_EQUIPE.some((x) => path.startsWith(x)) ? <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">Esta tela é da equipe de agricultura digital.</p> : <Outlet />}
             </main>
           </SidebarInset>
         </div>

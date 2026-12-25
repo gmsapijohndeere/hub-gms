@@ -9,13 +9,14 @@ import { KpiCard, Painel, Progresso, fmt, dm } from "@/components/gms/kit";
 import { listAndamento } from "@/lib/andamento";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
-import { FAZENDAS, nomeFazenda as nomeFaz, useFiltros } from "@/lib/filtros";
+import { useFiltros } from "@/lib/filtros";
 import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
 import { PainelTv } from "@/components/painel/painel-tv";
 import { useFrota } from "@/lib/frota-uso";
 import { CartaoColheita } from "@/components/colheita/cartao-colheita";
+import { QuadroAcao } from "@/components/colheita/quadro-acao";
 import { FazendasOnline } from "@/components/fazendas-online";
-import { COLHEITADEIRAS, DIAS_COLHEITA_SEMANA, HA_DIA_MAQUINA, capacidadeSemanal, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
+import { DIAS_COLHEITA_SEMANA, HA_DIA_MAQUINA, capacidadeSemanal, colheitadeirasDe, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
 import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
@@ -35,6 +36,7 @@ const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita",
 /** Falta menor que isto é sobra de bordadura ou de medida, não serviço por terminar. */
 const SOBRA_HA = 2;
 const LISTA_PARADOS = 8;
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 function VisaoGeral() {
   const f = useFiltros();
@@ -96,17 +98,18 @@ function VisaoGeral() {
   return (
     <div className="space-y-5">
       {tv && <PainelTv aoFechar={() => setTv(false)} />}
-      <PageHeader title="Visão geral" description={`Safra ${f.safra}${f.fazenda ? ` · ${nomeFaz(f.fazenda)}` : " · todas as fazendas"}`}>
-        <button onClick={() => setTv(true)} className="hidden h-9 items-center gap-2 rounded-md px-3 text-sm font-medium md:inline-flex" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" />Abrir painel (TV)</button>
+      <PageHeader title="Visão geral" description={`Safra ${f.safra} · ${f.rotuloFazenda}`}>
+        {!f.limitado && <button onClick={() => setTv(true)} className="hidden h-9 items-center gap-2 rounded-md px-3 text-sm font-medium md:inline-flex" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" />Abrir painel (TV)</button>}
       </PageHeader>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiCard titulo="Máquinas online agora" valor={!st.data || semHoje ? "—" : `${online}`} sub={semHoje ? semDado : !st.data ? (st.error ? "sem conexão com o banco" : "carregando") : `de ${monit.length} acompanhadas · leitura nas últimas 3 h`} tom={online && !semHoje ? "ok" : "neutro"} />
-        <KpiCard titulo="Área trabalhada hoje" valor={trab.data && !semHoje ? `${fmt(haHoje, 0)} ha` : "—"} sub={semHoje ? semDado : trab.data ? `${new Set(hojeT.map((d) => d.talhao)).size} talhões · ${new Set(hojeT.map((d) => d.maquina)).size} máquinas` : trab.error ? "sem conexão com o banco" : "carregando"} />
+        <KpiCard titulo="Área trabalhada hoje" valor={trab.data && !semHoje ? `${fmt(haHoje, 0)} ha` : "—"} sub={semHoje ? semDado : trab.data ? `${plural(new Set(hojeT.map((d) => d.talhao)).size, "talhão", "talhões")} · ${plural(new Set(hojeT.map((d) => d.maquina)).size, "máquina", "máquinas")}` : trab.error ? "sem conexão com o banco" : "carregando"} />
         <KpiCard titulo="Máquinas trabalhando hoje" valor={!uti.data || semHoje ? "—" : String(trabalhando.length)} sub={semHoje ? semDado : !uti.data ? (uti.error ? "sem conexão com o banco" : "carregando") : `de ${dUti.length} com sinal`} />
         <KpiCard titulo="Horas trabalhando hoje" valor={!uti.data || semHoje ? "—" : hhmm(dUti.reduce((s, d) => s + d.trabalhandoS, 0))} sub={semHoje ? semDado : "soma das máquinas, parcial do dia"} />
         <KpiCard titulo="Talhões parados" valor={and.data ? String(parados.length) : "—"} sub={parados.length ? `faltam ${fmt(parados.reduce((s, d) => s + d.restante, 0), 0)} ha, sem operação há 3+ dias` : "em andamento, sem operação há 3+ dias"} tom={!and.data ? "neutro" : parados.length ? "alerta" : "ok"} />
       </div>
 
+      <QuadroAcao agora={agoraMs} />
       <CartaoColheita />
       <PainelAlertasGraves />
       {st.data && <FazendasOnline maquinas={st.data} agora={agoraMs} />}
@@ -139,8 +142,7 @@ function VisaoGeral() {
         const ha20 = haAte(colh, corte);
         const dmx = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
         const mx = Math.max(1, ...colh.semanas.map((w) => w.total));
-        const cap = capacidadeSemanal(f.fazenda || undefined);
-        const maqs = f.fazenda ? COLHEITADEIRAS[f.fazenda] ?? 0 : Object.values(COLHEITADEIRAS).reduce((a, b) => a + b, 0);
+        const quais = f.fazenda || f.fazendas.map((x) => x.codigo), cap = capacidadeSemanal(quais), maqs = colheitadeirasDe(quais);
         return (
           <Painel titulo={`Previsão de colheita da soja ${f.safra}`}>
             <div className="grid gap-4 lg:grid-cols-[1fr_1.6fr]">
@@ -166,7 +168,7 @@ function VisaoGeral() {
       })()}
 
       {!fr.erroUso && (
-        <Painel titulo={`Eficiência da frota GMS · últimos 7 dias${f.fazenda ? " · todas as fazendas" : ""}`} acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
+        <Painel titulo={`Eficiência da frota GMS · últimos 7 dias${f.fazenda && !f.limitado ? " · todas as fazendas" : ""}`} acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
           <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
             <div className="grid grid-cols-2 gap-3">
               <KpiCard titulo="Utilização da frota" valor={fr.geral ? `${fmt(pctUso(fr.geral), 0)}%` : "—"} sub={`meta ${META_UTILIZACAO}% do tempo ligado`} tom={fr.geral && (pctUso(fr.geral) ?? 0) >= META_UTILIZACAO ? "ok" : "neutro"} />
@@ -175,7 +177,7 @@ function VisaoGeral() {
               <KpiCard titulo="Frota em risco" valor={String(fr.risco.length)} sub={`${fr.sem7.length} sem sinal há 7+ dias`} tom={fr.risco.length ? "alerta" : "ok"} />
             </div>
             <div className="space-y-2.5">
-              {FAZENDAS.map((fz) => {
+              {f.fazendas.map((fz) => {
                 const x = fr.porFazenda.get(fz.codigo);
                 const t = x ? x.trabalhando + x.transporte + x.ocioso : 0;
                 return (

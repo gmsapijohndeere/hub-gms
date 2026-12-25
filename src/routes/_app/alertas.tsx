@@ -4,7 +4,7 @@ import { CheckCircle2, Repeat, Search, Hourglass, Siren, Zap } from "lucide-reac
 import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, Painel, fmt } from "@/components/gms/kit";
 import { CatBadge, FazendaChip, GavetaAlerta, Selos, Serie, nomeFazenda } from "@/components/alertas/pecas";
-import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { useFiltros } from "@/lib/filtros";
 import { CAT, haQuanto, situacaoDe, tipoMaquina, tituloPt, useAlertasGrupos, type Cat, type GrupoAlerta } from "@/lib/alertas";
 import { cn } from "@/lib/utils";
 import { abrirJanelaImpressao, imprimirHtml } from "@/lib/relatorio-html";
@@ -21,6 +21,7 @@ const PERIODOS = [{ value: "1", label: "Últimas 24 h" }, { value: "7", label: "
 const LIMITE = 60;
 
 function GerarRelatorio({ todos, fazendaAtual }: { todos: GrupoAlerta[]; fazendaAtual: string }) {
+  const f = useFiltros();
   const [escopo, setEscopo] = useState<string>("");
   const [dias, setDias] = useState("7");
   const [usouAtual, setUsouAtual] = useState(false);
@@ -33,8 +34,8 @@ function GerarRelatorio({ todos, fazendaAtual }: { todos: GrupoAlerta[]; fazenda
   return (
     <div className="flex w-full flex-wrap items-center gap-2 text-sm sm:w-auto">
       <select value={escopoEf} onChange={(e) => { setEscopo(e.target.value); setUsouAtual(true); }} className="h-9 w-full min-w-0 rounded-md border bg-card px-2 sm:w-auto" aria-label="Escopo do relatório">
-        <option value="">Relatório geral (todas as fazendas)</option>
-        {FAZENDAS.map((fz) => <option key={fz.codigo} value={fz.codigo}>Relatório · {fz.nome}</option>)}
+        {f.fazendas.length > 1 && <option value="">Relatório geral ({f.limitado ? "suas fazendas" : "todas as fazendas"})</option>}
+        {f.fazendas.map((fz) => <option key={fz.codigo} value={fz.codigo}>Relatório · {fz.nome}</option>)}
       </select>
       <select value={dias} onChange={(e) => setDias(e.target.value)} className="h-9 min-w-0 flex-1 rounded-md border bg-card px-2 sm:flex-none" aria-label="Período do relatório">
         {PERIODOS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
@@ -113,13 +114,13 @@ function Alertas() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Alertas de máquinas" description={`${f.fazenda ? nomeFazenda(f.fazenda) : "Todas as fazendas"} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 15 minutos`}><GerarRelatorio todos={todos} fazendaAtual={f.fazenda} /></PageHeader>
+      <PageHeader title="Alertas de máquinas" description={`${f.rotuloFazenda.charAt(0).toUpperCase()}${f.rotuloFazenda.slice(1)} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 15 minutos`}><GerarRelatorio todos={todos} fazendaAtual={f.fazenda} /></PageHeader>
 
       {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora. O Hub tenta de novo sozinho.</div>}
 
       {/* Raio-X das fazendas */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        {[{ codigo: "", nome: "Todas" }, ...FAZENDAS].map((fz) => {
+        {(f.fazendas.length > 1 ? [{ codigo: "", nome: "Todas" }, ...f.fazendas] : f.fazendas).map((fz) => {
           const x = fz.codigo ? raioX.get(fz.codigo) : [...raioX.values()].reduce((s, v) => ({ GRAVE: s.GRAVE + v.GRAVE, MEDIO: s.MEDIO + v.MEDIO, INFO: s.INFO + v.INFO, ativos: s.ativos + v.ativos }), { GRAVE: 0, MEDIO: 0, INFO: 0, ativos: 0 });
           const t = (x?.GRAVE ?? 0) + (x?.MEDIO ?? 0) + (x?.INFO ?? 0);
           const sel = f.fazenda === fz.codigo;

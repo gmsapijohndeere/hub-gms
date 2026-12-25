@@ -112,7 +112,7 @@ function AnalisarTrabalho() {
     <div ref={areaRef}>
       <PageHeader grupo="Analisar" title="Trabalho" description={`Operações por talhão, máquina e operador · ${f.rotuloPeriodo}`}>
         <ExportarPdf titulo="Analisar Trabalho" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
-          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...maquinasTodas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
+          opcoes={[...f.fazendas.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...maquinasTodas.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
       </PageHeader>
 
       {q.isLoading && <p className="mb-3 text-sm text-muted-foreground">Carregando…</p>}

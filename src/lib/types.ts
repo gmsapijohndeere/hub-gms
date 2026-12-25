@@ -4,6 +4,8 @@ export interface AppUser {
   id: string;
   email: string;
   role: Role;
+  /** Fazendas que a pessoa pode ver; nulo = todas. Quem manda é o banco: ele só devolve os dados delas. */
+  fazendas: string[] | null;
   demo: boolean;
 }
 

@@ -7,7 +7,7 @@ import { Maximize2, Pause, Play, X } from "lucide-react";
 import { listAndamento } from "@/lib/andamento";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
-import { FAZENDAS, janelaSafra, useFiltros } from "@/lib/filtros";
+import { janelaSafra, useFiltros } from "@/lib/filtros";
 import { LISTA_SISTEMAS, SISTEMAS, resumir, useEconomiaSeletiva, type ResumoSeletiva, type Sistema } from "@/lib/seletiva";
 import { CAT, haQuanto, situacaoDe, tituloPt, useAlertasGraves, useAlertasPainel } from "@/lib/alertas";
 import { COR_JD } from "@/lib/brand";
@@ -19,6 +19,8 @@ import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasSt
 import { CULTURA, culturasDe, emEvidencia, resumirPainel, usePainelColheita } from "@/lib/colheita-painel";
 import { ESTADOS_COLHEITA, pctEstado } from "@/components/colheita/estados";
 import { useEstadoDado } from "@/lib/pulso";
+import { quadroEmUso, useQuadroAcao } from "@/lib/quadro-acao";
+import { SlideAcao } from "./slide-acao";
 import { Barra, BarraPartes, Cartao, Grande, LARANJA, OURO, VERDE, VERMELHO, dm, fmt, nomeFaz } from "./pecas-tv";
 import { SlideColheita } from "./slide-colheita";
 import { SlideTerceiros } from "./slide-terceiros";
@@ -39,6 +41,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const filtros = useFiltros();
   // o painel da TV sempre mostra a safra em andamento (01/09 a 31/08), seja qual for o filtro salvo no navegador
   const f = useMemo(() => { const h = new Date(); const a = h.getFullYear() % 100; const [x, y] = h.getMonth() >= 8 ? [a, a + 1] : [a - 1, a]; return { ...filtros, safra: `${String(x).padStart(2, "0")}/${String(y).padStart(2, "0")}` }; }, [filtros]);
+  const FAZENDAS = f.fazendas; // todas, ou só as de quem tem acesso limitado
   const [agora, setAgora] = useState(() => Date.now());
   const [idx, setIdx] = useState(0);
   const [pausa, setPausa] = useState(false);
@@ -56,6 +59,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const grupos = useAlertasPainel();
   const pc = usePainelColheita(f.safra);
   const dado = useEstadoDado();
+  const quadro = useQuadroAcao({ safra: f.safra, fazendas: FAZENDAS.map((x) => x.codigo), agora });
   const graves = useAlertasGraves(40, 30);
   const fr = useFrota(agora);
   const prazos = usePrazosPlantio(f.safra, and.data, hojeS);
@@ -371,7 +375,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     const rs = selRows.filter((r) => r.fazenda === fz.codigo);
     const ult = [...rs].sort((a, b) => b.dia.localeCompare(a.dia) || b.ha - a.ha).slice(0, 3);
     return { fz, r: resumir(rs), sf: resumir(rs.filter((r) => r.sistema === "SAVEFARM")), ss: resumir(rs.filter((r) => r.sistema === "SEA_SPRAY")), ult };
-  }), [selRows]);
+  }), [selRows, FAZENDAS]);
   const pctS = (v: number | null) => (v == null ? "—" : `${fmt(v, 0)}%`);
   const corEc = (v: number | null) => (v == null ? undefined : v >= 50 ? VERDE : OURO);
   const slideSeletiva = (
@@ -496,10 +500,10 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
               <CartesianGrid stroke="rgba(255,255,255,0.12)" vertical={false} />
               <XAxis dataKey="rotulo" tick={{ fill: "#F1F0E7", fontSize: 19 }} stroke="rgba(255,255,255,0.3)" />
               <YAxis tick={{ fill: "#F1F0E7", fontSize: 20 }} stroke="rgba(255,255,255,0.3)" width={80} />
-              <ReferenceLine y={capacidadeSemanal()} stroke={VERMELHO} strokeDasharray="8 6" strokeWidth={2} />
+              <ReferenceLine y={capacidadeSemanal(FAZENDAS.map((x) => x.codigo))} stroke={VERMELHO} strokeDasharray="8 6" strokeWidth={2} />
               {FAZENDAS.map((fz) => <Bar key={fz.codigo} dataKey={fz.codigo} name={fz.nome} stackId="c" fill={COR_FAZ[fz.codigo]} isAnimationActive={false} />)}
             </BarChart>
-            <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[20px] opacity-85">{FAZENDAS.map((fz) => <span key={fz.codigo} className="flex items-center gap-2"><i className="inline-block size-3.5 rounded-sm" style={{ background: COR_FAZ[fz.codigo] }} />{fz.nome}</span>)}<span style={{ color: VERMELHO }}>- - capacidade da frota na semana ({fmt(capacidadeSemanal())} ha)</span></div>
+            <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[20px] opacity-85">{FAZENDAS.map((fz) => <span key={fz.codigo} className="flex items-center gap-2"><i className="inline-block size-3.5 rounded-sm" style={{ background: COR_FAZ[fz.codigo] }} />{fz.nome}</span>)}<span style={{ color: VERMELHO }}>- - capacidade da frota na semana ({fmt(capacidadeSemanal(FAZENDAS.map((x) => x.codigo)))} ha)</span></div>
           </>
         )}
       </Cartao>
@@ -628,6 +632,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const cultColh = pc.data ? culturasDe(pc.data).find((c) => emEvidencia(pc.data!, c)) : undefined;
   const slides: { nome: string; titulo: string; el: ReactNode }[] = [
     { nome: "Resumo", titulo: "Resumo geral", el: slideResumo },
+    ...(quadroEmUso(quadro.linhas, quadro.hoje) ? [{ nome: "Ação", titulo: "O que pede ação", el: <SlideAcao linhas={quadro.linhas} hoje={quadro.hoje} hora={quadro.hora} /> }] : []),
     ...(pc.data && cultColh ? [
       { nome: "Colheita", titulo: `Colheita de ${(CULTURA[cultColh] ?? cultColh).toLowerCase()}`, el: <SlideColheita p={pc.data} cultura={cultColh} /> },
       ...(resumirPainel(pc.data, cultColh).inicio ? [{ nome: "Terceiros", titulo: "GMS × Terceiros", el: <SlideTerceiros p={pc.data} cultura={cultColh} fr={fr} /> }] : []),
