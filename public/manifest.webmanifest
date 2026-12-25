@@ -16,6 +16,6 @@
   ],
   "shortcuts": [
     { "name": "Notificações", "url": "/notificacoes" },
-    { "name": "Resumo diário", "url": "/resumo-diario" }
+    { "name": "Relatório diário", "url": "/resumo-diario" }
   ]
 }

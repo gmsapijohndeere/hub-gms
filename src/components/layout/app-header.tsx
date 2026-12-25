@@ -21,7 +21,6 @@ const USO: Record<string, { safra?: boolean; fazenda?: boolean; periodo?: boolea
   "/terceiros": { safra: true, fazenda: true },
   "/seletiva": { fazenda: true },
   "/alertas": { fazenda: true },
-  "/resumo-diario": { fazenda: true },
   "/notificacoes": { fazenda: true },
   "/analisar-maquina": { fazenda: true, periodo: true },
   "/analisar-trabalho": { fazenda: true, periodo: true },

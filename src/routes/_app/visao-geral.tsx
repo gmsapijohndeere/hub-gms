@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Tv } from "lucide-react";
+import { FileDown, Tv } from "lucide-react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
@@ -21,6 +21,7 @@ import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
 import { useEstadoDado } from "@/lib/pulso";
+import { hojeCuiaba } from "@/lib/resumo-dia";
 import { estadoMaquina, monitoradas, useMaquinasStatus } from "@/lib/status-maquinas";
 
 export const Route = createFileRoute("/_app/visao-geral")({
@@ -99,6 +100,7 @@ function VisaoGeral() {
     <div className="space-y-5">
       {tv && <PainelTv aoFechar={() => setTv(false)} />}
       <PageHeader title="Visão geral" description={`Safra ${f.safra} · ${f.rotuloFazenda}`}>
+        <Link to="/resumo-diario" search={{ dia: hojeCuiaba() }} className="inline-flex h-11 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-secondary md:h-9"><FileDown className="size-4" />Relatório do dia</Link>
         {!f.limitado && <button onClick={() => setTv(true)} className="hidden h-9 items-center gap-2 rounded-md px-3 text-sm font-medium md:inline-flex" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" />Abrir painel (TV)</button>}
       </PageHeader>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">

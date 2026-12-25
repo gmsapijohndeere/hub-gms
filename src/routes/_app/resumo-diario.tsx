@@ -1,16 +1,15 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { AlarmClock, Check, ChevronLeft, ChevronRight, FileDown, Siren } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlarmClock, CalendarDays, Check, ChevronLeft, ChevronRight, FileDown, Siren } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Painel, fmt } from "@/components/gms/kit";
-import { imprimirElemento } from "@/components/export-pdf";
-import { abrirJanelaImpressao } from "@/lib/relatorio-html";
-import { nomeCultura } from "@/lib/ajustes";
 import { tituloPt } from "@/lib/alertas";
 import { COR_JD } from "@/lib/brand";
 import { useFiltros } from "@/lib/filtros";
 import { useEstadoDado } from "@/lib/pulso";
+import { COR_OP, CSS_DIARIO, NOME_OP, ORDEM_OP, diaPorExtenso, horaCuiaba as hora, htmlRelatorioDiario, nomeOp, nomeRelatorioDiario } from "@/lib/relatorio-diario";
+import { imprimirHtml } from "@/lib/relatorio-html";
 import { META_USO, contraMedia, getResumoDia, hojeCuiaba, somaHa, somarDias, somarMotor, temDado, type MaquinaDia, type ResumoFazenda } from "@/lib/resumo-dia";
 import { hhmm } from "@/lib/utilizacao";
 import { cn } from "@/lib/utils";
@@ -21,28 +20,30 @@ export const Route = createFileRoute("/_app/resumo-diario")({
     ...(/^\d{4}-\d{2}-\d{2}$/.test(String(s["dia"] ?? "")) ? { dia: String(s["dia"]) } : {}),
     ...(/^[A-Z]{2}$/.test(String(s["fazenda"] ?? "")) ? { fazenda: String(s["fazenda"]) } : {}),
   }),
-  head: () => ({ meta: [{ title: "Resumo diário — HUB GMS" }, { name: "description", content: "O que cada fazenda fez no dia: área, talhões, máquinas e alertas." }] }),
-  component: ResumoDiario,
+  head: () => ({ meta: [{ title: "Relatório diário — HUB GMS" }, { name: "description", content: "O que cada fazenda fez no dia: área, talhões, máquinas e alertas." }] }),
+  component: RelatorioDiario,
 });
 
-const NOME: Record<string, string> = { COLHEITA: "Colheita", PLANTIO: "Plantio", PULVERIZACAO: "Pulverização", FERTILIZANTE: "Adubação", PREPARO_SOLO: "Preparo de solo" };
-const COR: Record<string, string> = { COLHEITA: "#E1B75A", PLANTIO: "#A0C64B", PULVERIZACAO: "#3E5923", FERTILIZANTE: "#6D4B16", PREPARO_SOLO: "#251C10" };
-const ORDEM = Object.keys(NOME);
-const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Cuiaba" }) : "—");
 const curto = (m: string) => m.split(" - ")[0]!;
-const porExtenso = (d: string) => { const t = new Date(`${d}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", timeZone: "UTC" }); return t[0]!.toUpperCase() + t.slice(1); };
-const abreviado = (d: string) => { const [sem, resto] = porExtenso(d).split(", "); return `${sem!.slice(0, 3)}, ${resto}`; };
+const abreviado = (d: string) => { const [sem, resto] = diaPorExtenso(d).split(", "); return `${sem!.slice(0, 3)}, ${resto}`; };
+/** Antes do fim do expediente o dia ainda está pela metade: comparar com a média enganaria. */
+const FIM_EXPEDIENTE = 18;
+const horaAgora = () => Number(new Date().toLocaleTimeString("sv-SE", { timeZone: "America/Cuiaba" }).slice(0, 2));
 
-function ResumoDiario() {
+function RelatorioDiario() {
   const { dia: pedido, fazenda: pedida } = Route.useSearch();
   const nav = useNavigate({ from: Route.fullPath });
   const f = useFiltros();
-  const area = useRef<HTMLDivElement>(null);
-  const hoje = hojeCuiaba(), dia = pedido && pedido <= hoje ? pedido : somarDias(hoje, -1);
+  const qc = useQueryClient();
+  const [gerando, setGerando] = useState(false);
+  const [erro, setErro] = useState(false);
+  const hoje = hojeCuiaba(), ontem = somarDias(hoje, -1), dia = pedido && pedido <= hoje ? pedido : ontem;
   const dado = useEstadoDado();
   const ultimo = dado.ate ? dado.ate.toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" }) : null;
+  const ate = dia === hoje && ultimo === hoje ? hora(dado.ate!.toISOString()) : null;
+  const comparar = dia < hoje || horaAgora() >= FIM_EXPEDIENTE;
 
-  // quem chega pela notificação cai na fazenda dela; depois disso vale o filtro do topo
+  // quem chega pela notificação cai na fazenda dela; depois disso vale a escolha da tela
   useEffect(() => {
     if (!pedida) return;
     if (f.fazendas.some((x) => x.codigo === pedida)) f.set({ fazenda: pedida });
@@ -50,37 +51,62 @@ function ResumoDiario() {
   }, [pedida]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = useQuery({ queryKey: ["resumo-dia", dia], queryFn: () => getResumoDia(dia), staleTime: dia < somarDias(hoje, -2) ? 3_600_000 : 300_000 });
-  const todas = (q.data ?? []).filter((r) => !f.fazenda || r.fazenda === f.fazenda), linhas = todas.filter(temDado);
-  const ir = (d: string) => void nav({ search: { dia: d } });
-  const pdf = () => { if (area.current) imprimirElemento(area.current, "Resumo diário", `${porExtenso(dia)} · ${f.fazenda ? f.rotuloFazenda : f.limitado ? "suas fazendas" : "todas as fazendas"}`, abrirJanelaImpressao()); };
+  const escolher = (rs: ResumoFazenda[]) => rs.filter((r) => (!f.fazenda || r.fazenda === f.fazenda) && temDado(r));
+  const linhas = escolher(q.data ?? []);
+  const ir = (d: string) => { setErro(false); void nav({ search: { dia: d } }); };
 
+  async function gerar() {
+    setGerando(true); setErro(false);
+    try {
+      // no próprio dia busca de novo, para sair com o que a máquina acabou de mandar
+      const rs = escolher(await qc.fetchQuery({ queryKey: ["resumo-dia", dia], queryFn: () => getResumoDia(dia), staleTime: dia === hoje ? 0 : 300_000 }));
+      if (!rs.length) return;
+      const escopo = rs.length === 1 ? `Fazenda ${rs[0]!.nome}` : f.limitado ? "Suas fazendas" : "Todas as fazendas";
+      const geradoEm = new Date().toLocaleString("pt-BR", { timeZone: "America/Cuiaba", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      imprimirHtml(htmlRelatorioDiario(rs, { dia, ate, comparar, geradoEm, escopo }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
+    } catch { setErro(true); } finally { setGerando(false); }
+  }
+
+  const pilula = (on: boolean) => cn("h-10 shrink-0 rounded-full border px-4 text-sm font-medium", on ? "border-secondary bg-secondary text-secondary-foreground" : "bg-background");
   return (
     <div>
-      <PageHeader title="Resumo diário" />
+      <PageHeader title="Relatório diário" />
 
-      <div className="no-print mb-4 flex items-stretch gap-2">
-      <div className="flex flex-1 items-center gap-1 rounded-xl border bg-card p-1 shadow-sm sm:flex-none">
-        <button onClick={() => ir(somarDias(dia, -1))} aria-label="Dia anterior" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted"><ChevronLeft className="size-5" /></button>
-        <label className="relative flex-1 cursor-pointer px-2 text-center text-sm font-semibold text-secondary sm:min-w-64">
-          <span className="hidden sm:inline">{porExtenso(dia)}</span><span className="sm:hidden">{abreviado(dia)}</span>
-          <input type="date" value={dia} max={hoje} min="2026-09-01" onChange={(e) => e.target.value && ir(e.target.value)} aria-label="Escolher o dia" className="absolute inset-0 size-full cursor-pointer opacity-0" />
-        </label>
-        <button onClick={() => ir(somarDias(dia, 1))} disabled={dia >= hoje} aria-label="Próximo dia" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted disabled:opacity-30"><ChevronRight className="size-5" /></button>
-      </div>
-      <button onClick={pdf} disabled={!linhas.length} aria-label="Exportar PDF" className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-secondary px-3.5 text-sm font-medium text-secondary-foreground shadow-sm disabled:opacity-50"><FileDown className="size-5" /><span className="hidden sm:inline">Exportar PDF</span></button>
-      </div>
+      <section className="no-print mb-4 rounded-xl border bg-card p-3 shadow-sm sm:p-4" aria-label="Escolher o dia e a fazenda">
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => ir(hoje)} aria-pressed={dia === hoje} className={pilula(dia === hoje)}>Hoje</button>
+          <button onClick={() => ir(ontem)} aria-pressed={dia === ontem} className={pilula(dia === ontem)}>Ontem</button>
+          <div className="flex min-w-0 flex-1 basis-52 items-center rounded-full border bg-background sm:max-w-xs">
+            <button onClick={() => ir(somarDias(dia, -1))} aria-label="Dia anterior" className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-muted"><ChevronLeft className="size-5" /></button>
+            <label className="relative flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 text-sm font-semibold text-secondary"><CalendarDays className="size-4 shrink-0 opacity-70" /><span className="truncate">{abreviado(dia)}</span>
+              <input type="date" value={dia} max={hoje} min="2026-09-01" onChange={(e) => e.target.value && ir(e.target.value)} aria-label="Escolher o dia" className="absolute inset-0 size-full cursor-pointer opacity-0" />
+            </label>
+            <button onClick={() => ir(somarDias(dia, 1))} disabled={dia >= hoje} aria-label="Próximo dia" className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-muted disabled:opacity-30"><ChevronRight className="size-5" /></button>
+          </div>
+        </div>
+        {f.fazendas.length > 1 && (
+          <div className="-mx-3 mt-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0">
+            {[{ codigo: "", nome: f.limitado ? "Minhas fazendas" : "Todas as fazendas" }, ...f.fazendas].map((x) => <button key={x.codigo} aria-pressed={f.fazenda === x.codigo} onClick={() => f.set({ fazenda: x.codigo })} className={pilula(f.fazenda === x.codigo)}>{x.nome}</button>)}
+          </div>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button onClick={() => void gerar()} disabled={!linhas.length || gerando} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 text-base font-semibold text-primary-foreground shadow-sm disabled:opacity-50 sm:w-auto"><FileDown className="size-5" />{gerando ? "Gerando…" : `Gerar relatório${f.fazenda ? ` da ${f.rotuloFazenda}` : ""}`}</button>
+          {ate && <span className="text-sm text-muted-foreground">Com dados até {ate}</span>}
+          {erro && <span className="text-sm text-destructive" role="alert">Não consegui gerar agora. Tente de novo em instantes.</span>}
+        </div>
+      </section>
 
       {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p>
-        : q.error ? <p className="text-sm text-destructive">Resumo indisponível agora. O Hub tenta de novo sozinho.</p>
+        : q.error ? <p className="text-sm text-destructive">Relatório indisponível agora. O Hub tenta de novo sozinho.</p>
         : !linhas.length ? (
           <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
             {ultimo && dia > ultimo ? "A John Deere ainda não enviou dados deste dia." : "Nenhuma operação registrada neste dia."}
             {ultimo && dia > ultimo && <button onClick={() => ir(ultimo)} className="mt-3 block h-10 rounded-md bg-secondary px-4 font-medium text-secondary-foreground">Ver {ultimo.split("-").reverse().slice(0, 2).join("/")}, último dia com dados</button>}
           </div>
         ) : (
-          <div ref={area} className="space-y-4">
+          <div className="space-y-4">
             {linhas.length > 1 && <Comparativo linhas={linhas} abrir={(z) => f.set({ fazenda: z })} />}
-            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} titulo={linhas.length > 1} />)}
+            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} titulo={linhas.length > 1} comparar={comparar} />)}
           </div>
         )}
     </div>
@@ -90,14 +116,14 @@ function ResumoDiario() {
 const corUso = (v: number | null) => (v == null ? undefined : Math.round(v) >= META_USO ? "#3E5923" : v >= 50 ? "#8A5A00" : "#C23B22");
 
 function Comparativo({ linhas, abrir }: { linhas: ResumoFazenda[]; abrir: (f: string) => void }) {
-  const ops = ORDEM.filter((o) => linhas.some((r) => somaHa(r, o) > 0));
+  const ops = ORDEM_OP.filter((o) => linhas.some((r) => somaHa(r, o) > 0));
   const total = somarMotor(linhas.flatMap((r) => r.maquinas)), graves = linhas.reduce((t, r) => t + r.alertas.length, 0);
   const td = "px-3 py-2.5 text-right tabular-nums";
   return (
     <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="bg-secondary text-xs text-secondary-foreground"><th className="px-3 py-2.5 text-left font-semibold">Fazenda</th>{ops.map((o) => <th key={o} className="px-3 py-2.5 text-right font-semibold">{NOME[o]} (ha)</th>)}<th className="px-3 py-2.5 text-right font-semibold">Utilização</th><th className="px-3 py-2.5 text-right font-semibold">Alertas graves</th></tr></thead>
+          <thead><tr className="bg-secondary text-xs text-secondary-foreground"><th className="px-3 py-2.5 text-left font-semibold">Fazenda</th>{ops.map((o) => <th key={o} className="px-3 py-2.5 text-right font-semibold">{NOME_OP[o]} (ha)</th>)}<th className="px-3 py-2.5 text-right font-semibold">Utilização</th><th className="px-3 py-2.5 text-right font-semibold">Alertas graves</th></tr></thead>
           <tbody>
             {linhas.map((r) => { const m = somarMotor(r.maquinas); return (
               <tr key={r.fazenda} onClick={() => abrir(r.fazenda)} className="cursor-pointer border-t hover:bg-muted/50">
@@ -114,7 +140,7 @@ function Comparativo({ linhas, abrir }: { linhas: ResumoFazenda[]; abrir: (f: st
   );
 }
 
-function Fazenda({ r, titulo }: { r: ResumoFazenda; titulo: boolean }) {
+function Fazenda({ r, titulo, comparar }: { r: ResumoFazenda; titulo: boolean; comparar: boolean }) {
   const m = somarMotor(r.maquinas);
   const ociosas = r.maquinas.filter((x) => x.ociosoS >= 1800).sort((a, b) => b.ociosoS - a.ociosoS).slice(0, 5);
   const tarde = r.colheita.filter((c) => c.ini != null).sort((a, b) => b.ini! - a.ini!);
@@ -122,10 +148,10 @@ function Fazenda({ r, titulo }: { r: ResumoFazenda; titulo: boolean }) {
     <section className="space-y-3">
       {titulo && <h2 className="pt-2 text-lg font-bold text-secondary">{r.nome}</h2>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {r.atividades.map((a) => { const d = contraMedia(a); return (
+        {r.atividades.map((a) => { const d = comparar ? contraMedia(a) : null; return (
           <div key={`${a.atividade}${a.cultura}`} className="relative overflow-hidden rounded-xl border bg-card p-4 pl-5 shadow-sm">
-            <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: COR[a.atividade] ?? "#7F7F7F" }} />
-            <div className="text-xs font-medium text-muted-foreground">{NOME[a.atividade] ?? a.atividade}{a.cultura ? ` de ${nomeCultura(a.cultura).toLowerCase()}` : ""}</div>
+            <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: COR_OP[a.atividade] ?? "#7F7F7F" }} />
+            <div className="text-xs font-medium text-muted-foreground">{nomeOp(a.atividade, a.cultura)}</div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2"><span className="text-2xl font-bold tracking-tight text-secondary">{fmt(a.ha, 0)} ha</span>
               {d != null && <span className="text-xs font-semibold" style={{ color: d >= 0 ? "#3E5923" : "#C23B22" }}>{d === 0 ? "igual à" : `${d > 0 ? "▲" : "▼"} ${Math.abs(d)}% ${d > 0 ? "acima" : "abaixo"} da`} média de 7 dias</span>}</div>
             <div className="mt-0.5 text-xs text-muted-foreground">{a.maquinas} {a.maquinas === 1 ? "máquina" : "máquinas"} · {hora(a.ini)} às {hora(a.fim)}</div>
@@ -153,8 +179,8 @@ function Fazenda({ r, titulo }: { r: ResumoFazenda; titulo: boolean }) {
             <ul className="-my-1.5 divide-y text-sm">
               {r.talhoes.map((t) => (
                 <li key={`${t.talhao}${t.atividade}${t.cultura}`} className="flex items-center gap-3 py-2">
-                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: COR[t.atividade] ?? "#7F7F7F" }} />
-                  <span className="min-w-0 flex-1"><b>{t.talhao}</b> <span className="text-muted-foreground">{NOME[t.atividade] ?? t.atividade}</span></span>
+                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: COR_OP[t.atividade] ?? "#7F7F7F" }} />
+                  <span className="min-w-0 flex-1"><b>{t.talhao}</b> <span className="text-muted-foreground">{NOME_OP[t.atividade] ?? t.atividade}</span></span>
                   {t.concluido ? <span className="inline-flex items-center gap-1 rounded-full bg-primary/25 px-2 py-0.5 text-xs font-semibold text-secondary"><Check className="size-3" />Concluído</span>
                     : t.falta != null && t.falta >= 2 ? <span className="text-xs text-muted-foreground">faltam {fmt(t.falta, 0)} ha</span> : null}
                   <span className="w-16 shrink-0 text-right font-semibold tabular-nums">{fmt(t.ha, 0)} ha</span>

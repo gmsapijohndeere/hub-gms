@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export const TIPOS: { id: "graves" | "andamento" | "resumo"; nome: string; desc: string }[] = [
   { id: "graves", nome: "Alertas vermelhos", desc: "Na hora, quando a máquina acusa um problema grave" },
   { id: "andamento", nome: "Andamento da atividade", desc: "Operação que começou, talhão parado, colheita sem início até as 11h" },
-  { id: "resumo", nome: "Resumo diário", desc: "Às 6h, com o que a fazenda fez no dia anterior" },
+  { id: "resumo", nome: "Relatório diário", desc: "Às 6h, com o que a fazenda fez no dia anterior" },
 ];
 
 function Passo({ n, icone, children }: { n: number; icone?: React.ReactNode; children: React.ReactNode }) {

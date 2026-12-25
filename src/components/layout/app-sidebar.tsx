@@ -12,7 +12,7 @@ import { useGravesRecentes } from "@/components/alertas/painel-graves";
 const grupos = [
   { titulo: "", itens: [
     { title: "Visão geral", url: "/visao-geral", icon: LayoutDashboard },
-    { title: "Resumo diário", url: "/resumo-diario", icon: ClipboardList },
+    { title: "Relatório diário", url: "/resumo-diario", icon: ClipboardList },
     { title: "Mapa", url: "/mapa", icon: MapIcon },
     { title: "Notificações", url: "/notificacoes", icon: Bell },
   ] },

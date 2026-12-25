@@ -6,7 +6,7 @@ import { listPessoasNotificadas, salvarPreferencias, type PessoaNotificada } fro
 import { cn } from "@/lib/utils";
 import { TIPOS } from "./aparelho";
 
-const CURTO = { graves: "Alertas", andamento: "Andamento", resumo: "Resumo" } as const;
+const CURTO = { graves: "Alertas", andamento: "Andamento", resumo: "Relatório" } as const;
 
 /** Só para o administrador: quem já ligou o celular e o que cada um recebe. */
 export function QuemRecebe() {

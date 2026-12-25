@@ -20,7 +20,7 @@ const VISUAL: Record<TipoNotificacao, { icone: typeof BellRing; fundo: string; c
   GRAVE: { icone: Siren, fundo: "#C23B22", cor: "#FFFFFF" }, ANDAMENTO: { icone: ListChecks, fundo: "#E1B75A", cor: "#251C10" },
   RESUMO: { icone: ClipboardList, fundo: "#3E5923", cor: "#F1F0E7" }, TESTE: { icone: BellRing, fundo: "#A0C64B", cor: "#222222" },
 };
-const FILTROS: { id: "" | TipoNotificacao; nome: string }[] = [{ id: "", nome: "Todas" }, { id: "GRAVE", nome: "Alertas vermelhos" }, { id: "ANDAMENTO", nome: "Andamento" }, { id: "RESUMO", nome: "Resumo diário" }];
+const FILTROS: { id: "" | TipoNotificacao; nome: string }[] = [{ id: "", nome: "Todas" }, { id: "GRAVE", nome: "Alertas vermelhos" }, { id: "ANDAMENTO", nome: "Andamento" }, { id: "RESUMO", nome: "Relatório diário" }];
 const titulo = (dia: string) => {
   const hoje = hojeCuiaba();
   if (dia === hoje) return "Hoje";

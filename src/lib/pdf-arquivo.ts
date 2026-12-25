@@ -32,6 +32,10 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
     doc.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=${LARGURA_PX}"><base href="${location.origin}/"><style>html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{margin:0;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222}${cssParaTela(css)}</style></head><body>${corpo}</body></html>`);
     doc.close();
     const raiz = doc.body;
+    // a biblioteca mede a altura da letra com uma imagem no documento do app; o CSS do app deixa imagem em bloco e o texto saía mais baixo que a linha
+    const medida = document.createElement("style");
+    medida.textContent = 'body > div > img[width="1"][height="1"] { display: inline !important; }';
+    document.head.appendChild(medida);
     try {
       // mesmas fontes da página (Google Fonts): se o iframe medir o texto com outra fonte, o desenho sai com palavras coladas
       etapa = "carregar fontes";
@@ -109,6 +113,7 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
       return new File([pdf.output("blob")], `${nome}.pdf`, { type: "application/pdf" });
     } finally {
       quadro.remove();
+      medida.remove();
     }
   } catch (e) {
     throw new Error(`Falhou ao ${etapa} (${msgErro(e)})`);
