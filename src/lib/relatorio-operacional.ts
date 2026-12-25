@@ -49,22 +49,23 @@ export const IMPLEMENTOS: { prefixo: string; rotulo: string; linhas: number }[] 
 export const implementoDe = (serial: string) => IMPLEMENTOS.find((i) => serial.startsWith(i.prefixo));
 
 export type MaqOp = {
-  grupo: string; fazenda: string; nome: string; serial: string; ha: number; horas: number; ef: number | null; vel: number | null; lha: number | null; rs: number | null;
+  grupo: string; fazenda: string; nome: string; serial: string; ha: number; /** hectares das linhas que têm horas: é a base da eficiência */ haH: number; horas: number; ef: number | null; vel: number | null; lha: number | null; rs: number | null;
   implementos: Set<string>;
 };
 export type GrupoOp = { rotulo: string; linhas: number | null; maqs: MaqOp[] };
-export type Tot = { ha: number; horas: number; ef: number | null; vel: number | null; lha: number | null; rs: number | null };
+export type Tot = { ha: number; haH: number; horas: number; ef: number | null; vel: number | null; lha: number | null; rs: number | null };
 
-type Acc = { ha: number; h: number; l: number; haL: number; velH: number; hV: number };
-const novo = (): Acc => ({ ha: 0, h: 0, l: 0, haL: 0, velH: 0, hV: 0 });
+type Acc = { ha: number; h: number; haH: number; l: number; haL: number; velH: number; hV: number };
+const novo = (): Acc => ({ ha: 0, h: 0, haH: 0, l: 0, haL: 0, velH: 0, hV: 0 });
 function somar(a: Acc, r: LinhaOp) {
   a.ha += r.ha; a.h += r.horas;
+  if (r.horas > 0) a.haH += r.ha; // área sem horas (lançada à mão) conta no total, mas não infla o ha/h
   if (r.litros != null) { a.l += r.litros; a.haL += r.ha; }
   if (r.vel != null && r.horas > 0) { a.velH += r.vel * r.horas; a.hV += r.horas; }
 }
 const fecha = (a: Acc, diesel: number): Tot => {
   const lha = a.haL > 0 ? a.l / a.haL : null;
-  return { ha: a.ha, horas: a.h, ef: a.h > 0 ? a.ha / a.h : null, vel: a.hV > 0 ? a.velH / a.hV : null, lha, rs: lha != null ? lha * diesel : null };
+  return { ha: a.ha, haH: a.haH, horas: a.h, ef: a.h > 0 ? a.haH / a.h : null, vel: a.hV > 0 ? a.velH / a.hV : null, lha, rs: lha != null ? lha * diesel : null };
 };
 
 /** Máquinas sem número de série na exportação (operações lançadas só com o nome) são identificadas pelo nome, com este prefixo no lugar do serial. */
@@ -97,7 +98,7 @@ export function montarGrupos(rows: LinhaOp[], atividade: Atividade, diesel: numb
     const grupo = mapa.get(g.rotulo) ?? { linhas: g.linhas, porMaq: new Map() };
     mapa.set(g.rotulo, grupo);
     const k = `${r.fazenda}|${r.serial}`;
-    const e = grupo.porMaq.get(k) ?? { m: { grupo: g.rotulo, fazenda: r.fazenda, nome: r.maquina || r.serial, serial: r.serial, ha: 0, horas: 0, ef: null, vel: null, lha: null, rs: null, implementos: new Set() }, a: novo() };
+    const e = grupo.porMaq.get(k) ?? { m: { grupo: g.rotulo, fazenda: r.fazenda, nome: r.maquina || r.serial, serial: r.serial, ha: 0, haH: 0, horas: 0, ef: null, vel: null, lha: null, rs: null, implementos: new Set() }, a: novo() };
     grupo.porMaq.set(k, e);
     somar(e.a, r);
     if (r.implSerial) e.m.implementos.add(r.implSerial);
@@ -105,7 +106,7 @@ export function montarGrupos(rows: LinhaOp[], atividade: Atividade, diesel: numb
   const ordemRotulo = (r: string) => { const i = IMPLEMENTOS.findIndex((x) => x.rotulo === r); return i < 0 ? 99 : i; };
   return [...mapa.entries()].sort((a, b) => ordemRotulo(a[0]) - ordemRotulo(b[0]) || a[0].localeCompare(b[0])).map(([rotulo, g]) => ({
     rotulo, linhas: g.linhas,
-    maqs: [...g.porMaq.values()].map(({ m, a }) => { const t = fecha(a, diesel); return { ...m, ha: t.ha, horas: t.horas, ef: t.ef, vel: t.vel, lha: t.lha, rs: t.rs }; })
+    maqs: [...g.porMaq.values()].map(({ m, a }) => { const t = fecha(a, diesel); return { ...m, ha: t.ha, haH: t.haH, horas: t.horas, ef: t.ef, vel: t.vel, lha: t.lha, rs: t.rs }; })
       .sort((x, y) => ORDEM.indexOf(x.fazenda) - ORDEM.indexOf(y.fazenda) || x.nome.localeCompare(y.nome, "pt-BR", { numeric: true })),
   }));
 }
@@ -297,14 +298,15 @@ function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], uti
   const ut = utilPorSerial(util);
   const utc = p.atividade === "COLHEITA" ? utilColheitaPorSerial(utilColh) : new Map<string, UtColh>();
   // uma linha por máquina (somando as fazendas em que trabalhou)
-  const porSerial = new Map<string, { nome: string; serial: string; ha: number; h: number }>();
-  for (const g of grupos) for (const m of g.maqs) { const e = porSerial.get(m.serial) ?? { nome: m.nome, serial: m.serial, ha: 0, h: 0 }; e.ha += m.ha; e.h += m.horas; porSerial.set(m.serial, e); }
-  const maqs = [...porSerial.values()].map((m) => ({ ...m, ef: m.h > 0 ? m.ha / m.h : null, u: ut.get(m.serial) ?? null, c: utc.get(m.serial) ?? null }))
+  const porSerial = new Map<string, { nome: string; serial: string; haH: number; h: number }>();
+  for (const g of grupos) for (const m of g.maqs) { const e = porSerial.get(m.serial) ?? { nome: m.nome, serial: m.serial, haH: 0, h: 0 }; e.haH += m.haH; e.h += m.horas; porSerial.set(m.serial, e); }
+  const maqs = [...porSerial.values()].map((m) => ({ ...m, ef: m.h > 0 ? m.haH / m.h : null, u: ut.get(m.serial) ?? null, c: utc.get(m.serial) ?? null }))
     .sort((a, b) => (b.c?.colhendo ?? b.u?.pT ?? -1) - (a.c?.colhendo ?? a.u?.pT ?? -1) || a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
   if (maqs.length === 0) return "";
   const efs = maqs.map((m) => m.ef).filter((v): v is number => v != null);
   const efMax = Math.max(...efs, 1);
-  const efMed = rows.reduce((s, r) => s + r.horas, 0) > 0 ? rows.reduce((s, r) => s + r.ha, 0) / rows.reduce((s, r) => s + r.horas, 0) : null;
+  const comHoras = rows.filter((r) => r.horas > 0), horasTot = comHoras.reduce((s, r) => s + r.horas, 0);
+  const efMed = horasTot > 0 ? comHoras.reduce((s, r) => s + r.ha, 0) / horasTot : null;
   const seg = (v: number, cor: string) => (v > 0 ? `<div style="width:${v}%;background:${cor};color:#fff">${v >= 6 ? `${f(v, 1)}%` : ""}</div>` : "");
   const POR = 22;
   const fatias: (typeof maqs)[] = [];

@@ -5,6 +5,7 @@
  * Em modo demonstração (ou sem Supabase) serve dados MOCK.
  */
 import { getSupabase } from "./supabase";
+import { HubIndisponivelError, servicoIndisponivel } from "./disponibilidade";
 import {
   mockCulturas,
   mockFazendas,
@@ -131,11 +132,17 @@ export async function savePlanejamento(input: PlanejamentoInput): Promise<{ ok: 
   return { ok: true, criados: Number(r.criados ?? input.talhaoIds.length), atualizados: Number(r.atualizados ?? 0) };
 }
 
-/** Papel do usuário logado, ou null quando o e-mail não está cadastrado no HUB. */
+/**
+ * Papel do usuário logado, ou null quando o e-mail não está cadastrado no HUB.
+ * Se o banco não responder (cota, queda, sem rede), lança HubIndisponivelError: ninguém é deslogado por isso.
+ */
 export async function getUserRole(_userId: string): Promise<Role | null> {
   const sb = db();
   if (!sb) return "admin";
-  const { data, error } = await sb.rpc("app_meu_papel");
-  if (error) return null;
+  const { data, error, status } = await sb.rpc("app_meu_papel");
+  if (error) {
+    if (servicoIndisponivel({ status, code: error.code, message: error.message })) throw new HubIndisponivelError(error.message);
+    return null;
+  }
   return data === "admin" || data === "editor" || data === "leitor" ? data : null;
 }

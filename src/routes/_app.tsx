@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { FiltrosProvider } from "@/lib/filtros";
 import { AlertaPendencias } from "@/components/alerta-pendencias";
 import { FaixaAlertasGraves } from "@/components/alertas/painel-graves";
+import { FaixaAvisos } from "@/components/sistema/faixa-avisos";
 
 // Session lives in browser storage, so the protected area renders client-side only.
 export const Route = createFileRoute("/_app")({
@@ -31,6 +32,7 @@ function AppLayout() {
           <AppSidebar />
           <SidebarInset className="min-w-0 bg-background">
             <AppHeader />
+            <FaixaAvisos />
             <FaixaAlertasGraves />
             <AlertaPendencias />
             <main className="flex-1 p-4 md:p-6">

@@ -6,7 +6,8 @@ import { ExportarPdf } from "@/components/export-pdf";
 import { AndamentoAdubacao } from "@/components/andamento-adubacao";
 import { AndamentoColheita } from "@/components/andamento-colheita";
 import { AndamentoPlantio } from "@/components/andamento-plantio";
-import { LancamentoManual } from "@/components/lancamento-manual";
+import { AjustesAba } from "@/components/ajustes/ajustes-aba";
+import { FormLancamento } from "@/components/ajustes/form-lancamento";
 import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Progresso, SITUACAO, StatusDot, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { Button } from "@/components/ui/button";
@@ -14,11 +15,17 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { useAuth } from "@/hooks/use-auth";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
+import { lancamentoVazio, type LancamentoForm } from "@/lib/ajustes";
 import { encerrarPlanejamento, listAndamento, listForaPlano, type Andamento as Item, type ForaPlano, type Situacao } from "@/lib/andamento";
 
-type Aba = "plano" | "plantio" | "colheita" | "adub" | "fora";
+type Aba = "plano" | "ajustes" | "plantio" | "colheita" | "adub" | "fora";
+const ABAS: Aba[] = ["ajustes", "plantio", "colheita", "adub", "fora"];
 export const Route = createFileRoute("/_app/andamento")({
-  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "adub" || s["aba"] === "fora" || s["aba"] === "plantio" || s["aba"] === "colheita" ? { aba: s["aba"] } : {}),
+  validateSearch: (s: Record<string, unknown>): { aba?: Aba; talhao?: string } => {
+    const aba = ABAS.find((a) => a === s["aba"]);
+    // o talhão só vale na aba Ajustes: abre a lista já filtrada nele
+    return { ...(aba ? { aba } : {}), ...(aba === "ajustes" && typeof s["talhao"] === "string" && s["talhao"] ? { talhao: s["talhao"] } : {}) };
+  },
   head: () => ({ meta: [{ title: "Andamento da Atividade — HUB GMS" }, { name: "description", content: "Planejado × realizado por talhão." }] }),
   component: Andamento,
 });
@@ -33,7 +40,7 @@ const CORES_PROG: Record<Situacao, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENT
 
 function Andamento() {
   const qc = useQueryClient();
-  const { aba = "plano" } = Route.useSearch();
+  const { aba = "plano", talhao = "" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const f = useFiltros();
   const safra = f.safra;
@@ -45,7 +52,7 @@ function Andamento() {
   const { user } = useAuth();
   const podeEditar = user?.role === "admin" || user?.role === "editor";
   const [sel, setSel] = useState<Item | null>(null);
-  const [lanc, setLanc] = useState<{ id: number; titulo: string; meta: number; maquina: number | null } | null>(null);
+  const [lanc, setLanc] = useState<LancamentoForm | null>(null);
 
   const a = useQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra) });
   const fp = useQuery({ queryKey: ["fora-plano", safra], queryFn: () => listForaPlano(safra) });
@@ -94,7 +101,7 @@ function Andamento() {
     { id: "variedade", titulo: "Variedade", valor: (d) => d.variedade, celula: (d) => d.variedade || "—" },
     { id: "meta", titulo: "Meta ha", alinhar: "right", valor: (d) => d.meta, celula: (d) => fmt(d.meta) },
     { id: "real", titulo: "Realizado ha", alinhar: "right", valor: (d) => d.realizado, celula: (d) => (
-      <span>{fmt(d.realizado)}{d.fonte === "MANUAL" && <span title="Valor lançado manualmente (maior que o da máquina)" className="ml-1 rounded bg-accent px-1 text-[10px] font-semibold text-accent-foreground">manual</span>}</span>) },
+      <span>{fmt(d.realizado)}{(d.manualHa ?? 0) > 0 && <span title={`${fmt(d.manualHa)} ha lançados à mão`} className="ml-1 rounded bg-accent px-1 text-[10px] font-semibold text-accent-foreground">manual</span>}</span>) },
     { id: "prog", titulo: "Avanço", valor: (d) => d.pct, largura: "170px", celula: (d) => <Progresso pct={d.pct} cor={CORES_PROG[d.situacao]} /> },
     { id: "restante", titulo: "Restante", alinhar: "right", valor: (d) => d.restante, celula: (d) => fmt(d.restante) },
     { id: "sobre", titulo: "Sobrepos.", alinhar: "right", valor: (d) => d.sobreposicao, celula: (d) => (d.sobreposicao > 0 ? fmt(d.sobreposicao) : "—") },
@@ -116,18 +123,20 @@ function Andamento() {
   return (
     <div ref={areaRef}>
       <PageHeader grupo="Planejar" title="Andamento" description={`Safra ${safra} · planejado × realizado com dados John Deere`}>
-        {aba !== "plantio" && aba !== "colheita" && aba !== "adub" && (
+        {(aba === "plano" || aba === "fora") && (
           <ExportarPdf titulo="Andamento da Atividade" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual}
             opcoes={FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` }))} />
         )}
       </PageHeader>
 
       <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "plano" ? {} : { aba: v }, replace: true })}
-        abas={[{ id: "plano", titulo: "Planejado × realizado" }, { id: "plantio", titulo: "Relatório de plantio" }, { id: "colheita", titulo: "Relatório de colheita" }, { id: "adub", titulo: "Adubação sólida" }, { id: "fora", titulo: "Fora do planejamento", contagem: fora.length }]} />
+        abas={[{ id: "plano", titulo: "Planejado × realizado" }, { id: "ajustes", titulo: "Ajustes" }, { id: "plantio", titulo: "Relatório de plantio" }, { id: "colheita", titulo: "Relatório de colheita" }, { id: "adub", titulo: "Adubação sólida" }, { id: "fora", titulo: "Fora do planejamento", contagem: fora.length }]} />
 
-      {(a.isLoading || fp.isLoading) && <p className="text-sm text-muted-foreground">Carregando…</p>}
-      {a.error && <p className="text-sm text-destructive">Erro: {(a.error as Error).message}</p>}
+      {aba !== "ajustes" && (a.isLoading || fp.isLoading) && <p className="text-sm text-muted-foreground">Carregando…</p>}
+      {aba !== "ajustes" && a.error && <p className="text-sm text-destructive">Erro: {(a.error as Error).message}</p>}
       {enc.error && <p className="text-sm text-destructive">Erro ao salvar: {(enc.error as Error).message}</p>}
+
+      {aba === "ajustes" && <AjustesAba safra={safra} talhao={talhao} onLimparTalhao={() => void navigate({ search: { aba: "ajustes" }, replace: true })} />}
 
       {aba === "plano" && (
         <div className="space-y-4">
@@ -151,9 +160,9 @@ function Andamento() {
           </BarraFiltros>
 
           <Tabela colunas={colunas} linhas={lista} chave={(d) => String(d.id)} onLinha={setSel} linhaAtiva={(d) => d.id === sel?.id} exportar={`andamento-${safra.replace("/", "-")}`} altura={620}
-            cartao={{ titulo: (d) => <>{d.fazenda} {d.talhao}</>, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["tipo", "cultura", "janela", "meta", "real", "prog", "restante"] }} />
+            cartao={{ titulo: (d) => d.talhao, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["tipo", "cultura", "janela", "meta", "real", "prog", "restante"] }} />
           <p className="text-xs text-muted-foreground">
-            Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. O realizado é o maior entre a máquina e o lançamento manual. Clique numa linha para ver detalhes, lançar área ou encerrar.
+            Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. Clique numa linha para ver detalhes, lançar área à mão ou encerrar. Para tirar testes da conta, use a aba Ajustes.
           </p>
         </div>
       )}
@@ -166,7 +175,7 @@ function Andamento() {
         <Painel titulo="Operações da máquina sem planejamento correspondente">
           <p className="mb-3 text-sm text-muted-foreground">Plantio e aplicação de sólidos registrados pela máquina em talhões sem planejamento.</p>
           <Tabela colunas={colunasFora} linhas={fora} chave={(d) => d.fazenda + d.talhao + d.atividade + d.cultura} exportar="fora-do-planejamento"
-            cartao={{ titulo: (d) => <>{d.fazenda} {d.talhao}</>, destaque: (d) => <span className="text-sm font-medium">{fmt(d.ha)} ha</span>, campos: ["atividade", "cultura", "produtos", "periodo"] }} />
+            cartao={{ titulo: (d) => d.talhao, destaque: (d) => <span className="text-sm font-medium">{fmt(d.ha)} ha</span>, campos: ["atividade", "cultura", "produtos", "periodo"] }} />
         </Painel>
       )}
 
@@ -174,39 +183,41 @@ function Andamento() {
         <SheetContent className="w-full overflow-y-auto sm:max-w-md">
           {sel && (
             <>
-              <SheetHeader>
-                <SheetTitle className="text-secondary">{sel.fazenda} {sel.talhao}</SheetTitle>
+              <SheetHeader className="pr-8 text-left">
+                <SheetTitle className="text-secondary">{sel.talhao}</SheetTitle>
                 <SheetDescription>{ATIV[sel.tipo] ?? sel.tipo} · {CULT[sel.cultura] ?? sel.cultura}{sel.variedade ? ` · ${sel.variedade}` : ""}</SheetDescription>
               </SheetHeader>
-              <div className="space-y-4 px-4 pb-6">
+              <div className="mt-5 space-y-4 pb-6">
                 <div className="flex items-center justify-between"><StatusDot situacao={sel.situacao} /><span className="text-xs text-muted-foreground">{sel.primeiroDia ? `${dm(sel.primeiroDia)} a ${dm(sel.ultimoDia)}` : "sem operação"}</span></div>
                 <Progresso pct={sel.pct} cor={CORES_PROG[sel.situacao]} />
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border bg-card p-3 text-sm">
                   {([["Meta", `${fmt(sel.meta)} ha`], ["Realizado", `${fmt(sel.realizado)} ha`], ["Máquina", sel.maquinaHa == null ? "—" : `${fmt(sel.maquinaHa)} ha`],
-                    ["Manual", sel.manualHa ? `${fmt(sel.manualHa)} ha` : "—"], ["Restante", `${fmt(sel.restante)} ha`], ["Sobreposição", sel.sobreposicao > 0 ? `${fmt(sel.sobreposicao)} ha` : "—"],
-                    ["Previsto", janelaTxt(sel)], ["Área real do talhão", sel.areaReal == null ? "—" : `${fmt(sel.areaReal)} ha`], ["Fonte do realizado", sel.fonte === "MANUAL" ? "Lançamento manual" : "Máquina"]] as const).map(([k, v]) => (
+                    ["Lançado à mão", sel.manualHa ? `${fmt(sel.manualHa)} ha` : "—"], ["Restante", `${fmt(sel.restante)} ha`], ["Sobreposição", sel.sobreposicao > 0 ? `${fmt(sel.sobreposicao)} ha` : "—"],
+                    ["Previsto", janelaTxt(sel)], ["Área real do talhão", sel.areaReal == null ? "—" : `${fmt(sel.areaReal)} ha`], ["De onde vem", sel.manualHa ? (sel.maquinaHa ? "Máquina e lançamento" : "Lançamento à mão") : "Máquina"]] as const).map(([k, v]) => (
                     <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
                   ))}
                 </dl>
-                {podeEditar ? (
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" onClick={() => setLanc({ id: sel.id, titulo: `${sel.fazenda} ${sel.talhao}`, meta: sel.meta, maquina: sel.maquinaHa })}>{sel.manualHa ? "Editar lançamento manual" : "Lançar área aplicada"}</Button>
-                    {sel.situacao !== "CONCLUIDO" && (
-                      <Button size="sm" variant="outline" disabled={enc.isPending} onClick={() => enc.mutate({ id: sel.id, concluir: !sel.encerradoManual })}>{sel.encerradoManual ? "Reabrir" : "Encerrar manualmente"}</Button>
-                    )}
-                  </div>
-                ) : <p className="text-xs text-muted-foreground">Seu perfil é de leitura: lançamentos e encerramentos ficam com editores e admins.</p>}
-                <p className="text-xs text-muted-foreground">O lançamento manual vale até a máquina sincronizar e alcançar o mesmo valor.</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {podeEditar && (
+                    <Button variant="secondary" className="h-10" onClick={() => {
+                      // o plano chama toda aplicação de "Aplicação"; aqui ela é adubação sólida, e o produto é escolhido no formulário
+                      setLanc(lancamentoVazio({ fazenda: sel.fazenda, talhao: sel.talhao, atividade: sel.tipo === "APLICACAO" ? "FERTILIZANTE" : sel.tipo, cultura: sel.tipo === "APLICACAO" ? "" : sel.cultura }));
+                      setSel(null);
+                    }}>Lançar área à mão</Button>
+                  )}
+                  <Button variant="outline" className="h-10" onClick={() => { const alvo = sel.talhao; setSel(null); void navigate({ search: { aba: "ajustes", talhao: alvo } }); }}>Ver dados da máquina</Button>
+                  {podeEditar && sel.situacao !== "CONCLUIDO" && (
+                    <Button variant="outline" className="h-10" disabled={enc.isPending} onClick={() => enc.mutate({ id: sel.id, concluir: !sel.encerradoManual })}>{sel.encerradoManual ? "Reabrir" : "Encerrar manualmente"}</Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">{podeEditar ? "Em Ver dados da máquina você tira da conta um teste ou registro errado deste talhão, corrige ou retira um lançamento." : "Seu perfil é de leitura: lançamentos e encerramentos ficam com editores e admins."}</p>
               </div>
             </>
           )}
         </SheetContent>
       </Sheet>
 
-      {lanc && (
-        <LancamentoManual planejamentoId={lanc.id} titulo={lanc.titulo} meta={lanc.meta} maquinaHa={lanc.maquina} podeEditar={podeEditar}
-          onClose={() => setLanc(null)} onMudou={() => { void qc.invalidateQueries({ queryKey: ["andamento", safra] }); void qc.invalidateQueries({ queryKey: ["adubacao"] }); setSel(null); }} />
-      )}
+      <FormLancamento inicial={lanc} onFechar={() => setLanc(null)} />
     </div>
   );
 }

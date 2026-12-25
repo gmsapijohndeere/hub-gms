@@ -21,6 +21,8 @@ import { Route as AppCadastrosRouteImport } from './routes/_app/cadastros'
 import { Route as AppMapaRouteImport } from './routes/_app/mapa'
 import { Route as AppPlanejamentoRouteImport } from './routes/_app/planejamento'
 import { Route as AppSeletivaRouteImport } from './routes/_app/seletiva'
+import { Route as AppSistemaRouteImport } from './routes/_app/sistema'
+import { Route as AppTerceirosRouteImport } from './routes/_app/terceiros'
 import { Route as AppUsuariosRouteImport } from './routes/_app/usuarios'
 import { Route as AppVisaoGeralRouteImport } from './routes/_app/visao-geral'
 
@@ -83,6 +85,16 @@ const AppSeletivaRoute = AppSeletivaRouteImport.update({
   path: '/seletiva',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSistemaRoute = AppSistemaRouteImport.update({
+  id: '/sistema',
+  path: '/sistema',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTerceirosRoute = AppTerceirosRouteImport.update({
+  id: '/terceiros',
+  path: '/terceiros',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppUsuariosRoute = AppUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -106,6 +118,8 @@ export interface FileRoutesByFullPath {
   '/mapa': typeof AppMapaRoute
   '/planejamento': typeof AppPlanejamentoRoute
   '/seletiva': typeof AppSeletivaRoute
+  '/sistema': typeof AppSistemaRoute
+  '/terceiros': typeof AppTerceirosRoute
   '/usuarios': typeof AppUsuariosRoute
   '/visao-geral': typeof AppVisaoGeralRoute
 }
@@ -121,6 +135,8 @@ export interface FileRoutesByTo {
   '/mapa': typeof AppMapaRoute
   '/planejamento': typeof AppPlanejamentoRoute
   '/seletiva': typeof AppSeletivaRoute
+  '/sistema': typeof AppSistemaRoute
+  '/terceiros': typeof AppTerceirosRoute
   '/usuarios': typeof AppUsuariosRoute
   '/visao-geral': typeof AppVisaoGeralRoute
 }
@@ -138,6 +154,8 @@ export interface FileRoutesById {
   '/_app/mapa': typeof AppMapaRoute
   '/_app/planejamento': typeof AppPlanejamentoRoute
   '/_app/seletiva': typeof AppSeletivaRoute
+  '/_app/sistema': typeof AppSistemaRoute
+  '/_app/terceiros': typeof AppTerceirosRoute
   '/_app/usuarios': typeof AppUsuariosRoute
   '/_app/visao-geral': typeof AppVisaoGeralRoute
 }
@@ -155,6 +173,8 @@ export interface FileRouteTypes {
     | '/mapa'
     | '/planejamento'
     | '/seletiva'
+    | '/sistema'
+    | '/terceiros'
     | '/usuarios'
     | '/visao-geral'
   fileRoutesByTo: FileRoutesByTo
@@ -170,6 +190,8 @@ export interface FileRouteTypes {
     | '/mapa'
     | '/planejamento'
     | '/seletiva'
+    | '/sistema'
+    | '/terceiros'
     | '/usuarios'
     | '/visao-geral'
   id:
@@ -186,6 +208,8 @@ export interface FileRouteTypes {
     | '/_app/mapa'
     | '/_app/planejamento'
     | '/_app/seletiva'
+    | '/_app/sistema'
+    | '/_app/terceiros'
     | '/_app/usuarios'
     | '/_app/visao-geral'
   fileRoutesById: FileRoutesById
@@ -283,6 +307,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSeletivaRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/sistema': {
+      id: '/_app/sistema'
+      path: '/sistema'
+      fullPath: '/sistema'
+      preLoaderRoute: typeof AppSistemaRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/terceiros': {
+      id: '/_app/terceiros'
+      path: '/terceiros'
+      fullPath: '/terceiros'
+      preLoaderRoute: typeof AppTerceirosRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/usuarios': {
       id: '/_app/usuarios'
       path: '/usuarios'
@@ -309,6 +347,8 @@ interface AppRouteChildren {
   AppMapaRoute: typeof AppMapaRoute
   AppPlanejamentoRoute: typeof AppPlanejamentoRoute
   AppSeletivaRoute: typeof AppSeletivaRoute
+  AppSistemaRoute: typeof AppSistemaRoute
+  AppTerceirosRoute: typeof AppTerceirosRoute
   AppUsuariosRoute: typeof AppUsuariosRoute
   AppVisaoGeralRoute: typeof AppVisaoGeralRoute
 }
@@ -322,6 +362,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppMapaRoute: AppMapaRoute,
   AppPlanejamentoRoute: AppPlanejamentoRoute,
   AppSeletivaRoute: AppSeletivaRoute,
+  AppSistemaRoute: AppSistemaRoute,
+  AppTerceirosRoute: AppTerceirosRoute,
   AppUsuariosRoute: AppUsuariosRoute,
   AppVisaoGeralRoute: AppVisaoGeralRoute,
 }

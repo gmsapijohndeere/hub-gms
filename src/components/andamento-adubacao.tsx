@@ -5,7 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CSS_ADUBACAO, htmlAdubacao, listAdubacao, listGeoTalhoes, listProdutosJd, salvarDepara } from "@/lib/adubacao";
 import { listProdutosRows, salvarProduto } from "@/lib/cadastros";
 import { imprimirHtml } from "@/lib/relatorio-html";
-import { LancamentoManual } from "@/components/lancamento-manual";
+import { Link } from "@tanstack/react-router";
+import { FormLancamento } from "@/components/ajustes/form-lancamento";
+import { lancamentoVazio, type LancamentoForm } from "@/lib/ajustes";
 import { useAuth } from "@/hooks/use-auth";
 
 const fmt = (v: number, d = 1) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -19,7 +21,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
   const [novoNome, setNovoNome] = useState("");
   const { user } = useAuth();
   const podeEditar = user?.role === "admin" || user?.role === "editor";
-  const [lanc, setLanc] = useState<{ id: number; titulo: string; meta: number; maquina: number | null } | null>(null);
+  const [lanc, setLanc] = useState<LancamentoForm | null>(null);
   const [fazFiltro, setFazFiltro] = useState("");
   const [soPend, setSoPend] = useState(true);
 
@@ -119,26 +121,25 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
               {fazendas.map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
             <label className="flex items-center gap-1"><input type="checkbox" checked={soPend} onChange={(e) => setSoPend(e.target.checked)} /> Ocultar concluídos</label>
-            <span className="text-xs text-muted-foreground">Vale até a máquina sincronizar (usa-se o maior valor entre máquina e manual).</span>
+            <span className="text-xs text-muted-foreground">Para o que foi aplicado e a máquina não enviou. Quando o dado dela chegar, ele entra no lugar do lançamento.</span>
           </div>
           <div className="max-h-96 overflow-auto">
             <table className="w-full">
-              <thead style={{ background: "#3E5923", color: "#F1F0E7" }}><tr>{["Faz.", "Talhão", "Meta ha", "Realizado ha", "%", "Situação", ""].map((h) => <th key={h} className="px-2 py-1 text-left">{h}</th>)}</tr></thead>
+              <thead style={{ background: "#3E5923", color: "#F1F0E7" }}><tr>{["Faz.", "Talhão", "Meta ha", "Realizado ha", "%", "Situação", ""].map((h) => <th key={h} className={`px-2 py-1 text-left ${h === "Faz." || h === "%" || h === "Situação" ? "hidden sm:table-cell" : ""}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {linhas.map((r) => (
                   <tr key={`${r.fazenda}-${r.talhao}`} className="border-t">
-                    <td className="px-2 py-1">{r.fazenda}</td>
+                    <td className="hidden px-2 py-1 sm:table-cell">{r.fazenda}</td>
                     <td className="px-2 py-1">{r.talhao}</td>
                     <td className="px-2 py-1">{fmt(r.meta)}</td>
-                    <td className="px-2 py-1">{fmt(r.realizado)}{r.fonte === "MANUAL" && <span title="Valor lançado manualmente (maior que o da máquina)" className="ml-1 rounded px-1 text-[10px] font-semibold" style={{ background: "#E1B75A", color: "#251C10" }}>manual</span>}</td>
-                    <td className="px-2 py-1">{r.pct == null ? "—" : fmt(r.pct)}</td>
-                    <td className="px-2 py-1 font-medium" style={{ color: COR[r.situacao] }}>{NOME[r.situacao] ?? r.situacao}</td>
+                    <td className="px-2 py-1">{fmt(r.realizado)}{(r.manualHa ?? 0) > 0 && <span title={`${fmt(r.manualHa ?? 0)} ha lançados à mão`} className="ml-1 rounded px-1 text-[10px] font-semibold" style={{ background: "#E1B75A", color: "#251C10" }}>manual</span>}</td>
+                    <td className="hidden px-2 py-1 sm:table-cell">{r.pct == null ? "—" : fmt(r.pct)}</td>
+                    <td className="hidden px-2 py-1 font-medium sm:table-cell" style={{ color: COR[r.situacao] }}>{NOME[r.situacao] ?? r.situacao}</td>
                     <td className="px-2 py-1">
-                      {r.planejamentoId != null && (
-                        <button onClick={() => setLanc({ id: r.planejamentoId!, titulo: `${r.fazenda} ${r.talhao} · ${produto?.nome ?? ""}`, meta: r.meta, maquina: r.maquinaHa })} className="rounded border px-2 py-0.5 text-xs">
-                          {r.manualHa ? "Manual ✎" : "Lançar"}
-                        </button>
-                      )}
+                      <div className="flex justify-end gap-2">
+                        {(r.manualHa ?? 0) > 0 && <Link to="/andamento" search={{ aba: "ajustes", talhao: r.talhao }} className="inline-flex min-h-10 items-center rounded border px-2.5 text-xs hover:bg-muted md:min-h-7">Ver lançamento</Link>}
+                        {podeEditar && <button onClick={() => setLanc(lancamentoVazio({ fazenda: r.fazenda, talhao: r.talhao, atividade: "FERTILIZANTE", produtoId: produtoId == null ? "" : String(produtoId) }))} className="min-h-10 rounded border px-2.5 text-xs hover:bg-muted md:min-h-7">Lançar</button>}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -148,10 +149,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
           </div>
         </div>
       )}
-      {lanc && (
-        <LancamentoManual planejamentoId={lanc.id} titulo={lanc.titulo} meta={lanc.meta} maquinaHa={lanc.maquina} podeEditar={podeEditar}
-          onClose={() => setLanc(null)} onMudou={() => { void qc.invalidateQueries({ queryKey: ["adubacao"] }); void qc.invalidateQueries({ queryKey: ["andamento"] }); }} />
-      )}
+      <FormLancamento inicial={lanc} onFechar={() => setLanc(null)} />
     </div>
   );
 }

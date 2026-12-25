@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, BellRing, CalendarRange, Database, LayoutDashboard, ListChecks, Map as MapIcon, Target, Tractor, Users } from "lucide-react";
+import { BarChart3, BellRing, CalendarRange, Database, Gauge, Handshake, LayoutDashboard, ListChecks, Map as MapIcon, Target, Tractor, Users } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, useSidebar,
@@ -16,6 +16,7 @@ const grupos = [
   { titulo: "Analisar", itens: [
     { title: "Máquinas", url: "/analisar-maquina", icon: Tractor },
     { title: "Trabalho", url: "/analisar-trabalho", icon: BarChart3 },
+    { title: "Terceiros", url: "/terceiros", icon: Handshake },
     { title: "Alertas", url: "/alertas", icon: BellRing },
     { title: "Seletiva", url: "/seletiva", icon: Target },
   ] },
@@ -26,6 +27,7 @@ const grupos = [
   { titulo: "Configurar", itens: [
     { title: "Cadastros", url: "/cadastros", icon: Database },
     { title: "Usuários", url: "/usuarios", icon: Users, admin: true },
+    { title: "Sistema", url: "/sistema", icon: Gauge, gestao: true },
   ] },
 ] as const;
 
@@ -34,6 +36,7 @@ export function AppSidebar() {
   const path = useRouterState({ select: (r) => r.location.pathname });
   const { user } = useAuth();
   const ehAdmin = user?.role === "admin";
+  const ehGestao = ehAdmin || user?.role === "editor";
   const graves = useGravesRecentes();
   return (
     <Sidebar collapsible="icon">
@@ -50,7 +53,7 @@ export function AppSidebar() {
             {g.titulo && <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{g.titulo}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu>
-                {g.itens.filter((item) => !("admin" in item && item.admin) || ehAdmin).map((item) => (
+                {g.itens.filter((item) => (!("admin" in item && item.admin) || ehAdmin) && (!("gestao" in item && item.gestao) || ehGestao)).map((item) => (
                   <SidebarMenuItem key={item.url}>
                     <SidebarMenuButton asChild isActive={path.startsWith(item.url)} tooltip={item.title}
                       className="data-[active=true]:bg-primary data-[active=true]:font-semibold data-[active=true]:text-foreground">

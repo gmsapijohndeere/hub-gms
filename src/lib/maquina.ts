@@ -55,6 +55,13 @@ export type Maquina = {
   modelo: string;
   arquivada: boolean;
   fazenda: string;
+  /** Código do parceiro quando a máquina é de terceiro; vazio = frota GMS. */
+  parceiro: string;
+  /** Nome que veio da John Deere (o `nome` pode ter sido trocado no Hub). */
+  nomeOriginal: string;
+  emUso: boolean;
+  /** Fazenda escolhida à mão (terceiros); null = o banco ainda não informa. */
+  fazendaManual: boolean | null;
 };
 
 export async function listMaquinas(): Promise<Maquina[]> {
@@ -69,6 +76,10 @@ export async function listMaquinas(): Promise<Maquina[]> {
     modelo: String(r["modelo"] ?? ""),
     arquivada: Boolean(r["arquivada"]),
     fazenda: String(r["fazenda_codigo"] ?? ""),
+    parceiro: String(r["parceiro"] ?? ""),
+    nomeOriginal: String(r["nome_original"] ?? ""),
+    emUso: r["em_uso"] == null ? true : Boolean(r["em_uso"]),
+    fazendaManual: r["fazenda_manual"] == null ? null : Boolean(r["fazenda_manual"]),
   }));
 }
 
