@@ -14,7 +14,6 @@ interface AuthValue {
   status: Status;
   user: AppUser | null;
   signIn: (email: string, password: string) => Promise<string | null>;
-  signInDemo: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -23,7 +22,6 @@ const AuthContext = createContext<AuthValue | null>(null);
 // Link do e-mail de convite/redefinição traz "#...&type=invite|recovery". Guardado aqui porque o cliente Supabase limpa o hash.
 const TIPO_LINK = typeof window !== "undefined" ? new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type") : null;
 const VEIO_DE_CONVITE = TIPO_LINK === "invite" || TIPO_LINK === "recovery";
-const DEMO_USER: AppUser = { id: "demo", email: "demo@gmsagro.com.br", role: "admin", fazendas: null, demo: true };
 /** Sem resposta depois disso e com sessão guardada, mostra o aviso em vez de "Carregando…" para sempre. */
 const LIMITE_CARREGANDO_MS = 12_000;
 /** Muda quando troca a pessoa, o papel ou as fazendas. */
@@ -73,10 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [definir]);
 
   useEffect(() => {
-    if (isDemoMode()) {
-      definir(DEMO_USER, "signedIn");
-      return;
-    }
+    if (isDemoMode()) setDemoMode(false); // o modo demonstração saiu do Hub: solta quem ficou nele neste navegador
     const sb = getSupabase();
     if (!sb) {
       setStatus("signedOut");
@@ -108,24 +103,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const sb = getSupabase();
-    if (!sb) return "Banco de dados não conectado. Use o modo demonstração.";
+    if (!sb) return "Banco de dados não conectado.";
     const { error } = await sb.auth.signInWithPassword({ email, password });
     return mensagemLogin(error);
   }, []);
 
-  const signInDemo = useCallback(() => {
-    setDemoMode(true);
-    definir(DEMO_USER, "signedIn");
-  }, [definir]);
-
   const signOut = useCallback(async () => {
-    if (isDemoMode()) setDemoMode(false);
-    else await getSupabase()?.auth.signOut();
+    await getSupabase()?.auth.signOut();
     void limparCache();
     definir(null, "signedOut");
   }, [definir]);
 
-  const value = useMemo(() => ({ status, user, signIn, signInDemo, signOut }), [status, user, signIn, signInDemo, signOut]);
+  const value = useMemo(() => ({ status, user, signIn, signOut }), [status, user, signIn, signOut]);
   return (
     <AuthContext.Provider value={value}>
       {status === "unavailable" ? <ForaDoAr tentando={tentando} onTentar={() => void tentarDeNovo()} /> : children}

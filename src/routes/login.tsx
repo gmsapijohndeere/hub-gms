@@ -22,7 +22,7 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
-  const { status, signIn, signInDemo } = useAuth();
+  const { status, signIn } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -60,14 +60,7 @@ function LoginPage() {
             {busy ? "Entrando…" : "Entrar"}
           </Button>
         </form>
-        <div className="mt-6 border-t pt-4">
-          {!isSupabaseConfigured && (
-            <p className="mb-3 text-xs text-muted-foreground">Banco de dados ainda não conectado.</p>
-          )}
-          <Button variant="secondary" className="w-full" onClick={signInDemo}>
-            Entrar em modo demonstração
-          </Button>
-        </div>
+        {!isSupabaseConfigured && <p className="mt-4 text-xs text-muted-foreground">Banco de dados ainda não conectado.</p>}
       </div>
     </div>
   );
