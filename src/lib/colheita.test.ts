@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { andamentoColheita, baseDeColheita, montarTalhoesColheita, resumirColheita } from "./colheita";
+import { andamentoColheita, baseDeColheita, montarTalhoesColheita, posicaoDaColheita, resumirColheita } from "./colheita";
 import type { TalhaoPlantio } from "./plantio";
 import type { LinhaOp } from "./relatorio-operacional";
 
@@ -39,6 +39,10 @@ describe("colheita", () => {
     const dias = (...xs: [string, number][]) => xs.map(([dia, ha]) => L({ dia, ha }));
     const r = (rows: LinhaOp[], b: string, hoje: string) => resumirColheita(montarTalhoesColheita(rows, geo, base), rows, b, hoje).get("UI")!;
     expect(r(dias(["2026-01-10", 100]), "2026-01-10", "2026-01-10")).toMatchObject({ ritmo: 100, projecao: "" });
-    expect(r(dias(["2026-01-10", 100], ["2026-01-11", 100], ["2026-01-12", 100], ["2026-01-13", 20]), "2026-01-13", "2026-01-13")).toMatchObject({ ritmo: 100, diasRest: 7, projecao: "2026-01-20" });
+    expect(r(dias(["2026-01-10", 100], ["2026-01-11", 100], ["2026-01-12", 100], ["2026-01-13", 20]), "2026-01-13", "2026-01-13")).toMatchObject({ ritmo: 100, diasRest: 6, projecao: "2026-01-19" }); // 700 ha no fim do dia 12 = 7 dias
+    const tres = dias(["2026-01-10", 100], ["2026-01-11", 100], ["2026-01-12", 100]);
+    expect(posicaoDaColheita(tres, "2026-01-20")).toBe("2026-01-12"); // sem dado novo, a posição e a previsão ficam no último dia colhido
+    expect(r(tres, "2026-01-12", "2026-01-20").projecao).toBe("2026-01-19");
+    expect(posicaoDaColheita([], "2026-01-20")).toBe("2026-01-20");
   });
 });

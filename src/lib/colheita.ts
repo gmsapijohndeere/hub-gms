@@ -96,6 +96,8 @@ export function andamentoColheita(talhoes: TalhaoColh[]): AndamentoRel {
   return { linhas: fs.map((f) => mk(f, talhoes.filter((t) => t.fazenda === f))), total: mk("", talhoes) };
 }
 
+/** Posição do andamento: o último dia com colheita no período (o mesmo do relatório), para a previsão não mudar em dia sem dado. */
+export const posicaoDaColheita = (rows: LinhaOp[], fim: string) => rows.filter(linhaDeColheita).reduce((u, r) => (r.dia > u ? r.dia : u), "") || fim;
 const hojeCuiaba = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" });
 export function resumirColheita(talhoes: TalhaoColh[], rows: LinhaOp[], base: string, hoje = hojeCuiaba()): Map<string, ResumoColh> {
   const out = new Map<string, ResumoColh>();
@@ -117,12 +119,18 @@ export function resumirColheita(talhoes: TalhaoColh[], rows: LinhaOp[], base: st
       const ult7 = completos.slice(-7);
       const escala = haBruto > 0 ? colhido / haBruto : 1; // tira a sobreposição que a máquina soma duas vezes
       const r7 = (soma(ult7.map((d) => porDia.get(d) ?? 0)) / ult7.length) * escala;
-      const nos14 = marcados.filter((d) => ms(base) - ms(d) < 14 * DIA_MS).length;
-      const corridos = Math.max(1, Math.min(14, Math.round((ms(base) - ms(marcados[0]!)) / DIA_MS) + 1)); // no começo da colheita ainda não há 14 dias
+      const parcial = marcados[marcados.length - 1] === hoje && base === hoje;
+      const ref = parcial ? iso(ms(hoje) - DIA_MS) : base; // último dia inteiro
+      const nos14 = marcados.filter((d) => d <= ref && ms(ref) - ms(d) < 14 * DIA_MS).length;
+      const corridos = Math.max(1, Math.min(14, Math.round((ms(ref) - ms(marcados[0]!)) / DIA_MS) + 1)); // no começo da colheita ainda não há 14 dias
       const frac = Math.min(1, Math.max(0.35, nos14 / corridos));
       const inteiros = marcados[marcados.length - 1] === hoje ? marcados.length - 1 : marcados.length;
       if (r7 > 0) ritmo = r7;
-      if (r7 > 0 && inteiros >= DIAS_PARA_TERMINO) { diasRest = Math.ceil(restante / r7 / frac); projecao = iso(ms(base) + diasRest * DIA_MS); }
+      if (r7 > 0 && inteiros >= DIAS_PARA_TERMINO) {
+        const falta = restante + (parcial ? (porDia.get(hoje) ?? 0) * escala : 0); // o que faltava no fim do último dia inteiro
+        projecao = iso(ms(ref) + Math.ceil(falta / r7 / frac) * DIA_MS);
+        diasRest = Math.max(1, Math.round((ms(projecao) - ms(base)) / DIA_MS));
+      }
     }
     out.set(f, {
       fazenda: f, area, colhido, restante, pct, talhoes: ts.length, concluidos: ts.filter((t) => t.situacao === "CONCLUIDO").length,
@@ -226,7 +234,7 @@ export function montarRelatorioColheita(e: EntradaColheita): PaginaColh[] {
   const rodape = `<div class="rod">Mecanização Agrícola GMS</div>`;
   const topo = (destaque = "") => cabecalhoGms({ titulo, destaque });
   const lin = e.rows.filter(linhaDeColheita);
-  const base = lin.map((r) => r.dia).sort().pop() ?? e.fim;
+  const base = posicaoDaColheita(e.rows, e.fim);
   const res = resumirColheita(e.talhoes, e.rows, base);
   const lista = Object.keys(NOME_FAZENDA).filter((f) => res.has(f));
   if (!lista.length) return [{ id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo()}<div class="corpo"><h2>Sem colheita de ${esc(nomeCultura.toLowerCase())} registrada no período</h2><div class="sub">${dmyFull(e.ini)} a ${dmyFull(e.fim)}</div></div>${rodape}</div>` }];

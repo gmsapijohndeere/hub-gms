@@ -13,7 +13,7 @@ type Tres = [number, number, number];
 export type Grupo = "GMS" | "TERCEIROS" | "SEM_MAQUINA";
 export interface MaquinaColheita { cultura: string; grupo: Grupo; serial: string; maquina: string; modelo: string; parceiro: string; parceiroNome: string; fazenda: string; ultimo: string; dias: Tres; ha: Tres; haH: Tres; horas: Tres; haL: Tres; litros: Tres }
 export interface TalhaoAtual { cultura: string; fazenda: string; talhao: string; meta: number; feito: number; pct: number; situacao: string; inicio: string; ultimo: string; previsto: string; hoje: number; maquinas: number }
-export interface PainelColheita { hoje: string; ultimoPonto: string; fazendas: FazendaColheita[]; dias: DiaColheita[]; maquinas: MaquinaColheita[]; talhoes: TalhaoAtual[] }
+export interface PainelColheita { hoje: string; /** último dia com dado de máquina recebido */ dadosAte: string; ultimoPonto: string; fazendas: FazendaColheita[]; dias: DiaColheita[]; maquinas: MaquinaColheita[]; talhoes: TalhaoAtual[] }
 
 type J = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -23,7 +23,7 @@ const tres = (v: unknown): Tres => { const a = Array.isArray(v) ? v.map(Number) 
 
 export function lerPainelColheita(d: J): PainelColheita {
   return {
-    hoje: s(d["hoje"]), ultimoPonto: s(d["ultimo_ponto"]),
+    hoje: s(d["hoje"]), dadosAte: s(d["dados_ate"]), ultimoPonto: s(d["ultimo_ponto"]),
     fazendas: l(d["fazendas"]).map((r) => ({ cultura: s(r["c"]), fazenda: s(r["f"]), meta: n(r["meta"]), feito: n(r["feito"]), talhoes: n(r["tal"]), concluidos: n(r["conc"]), andamento: n(r["and"]), inicio: s(r["ini"]), ultimo: s(r["ult"]), previsto: s(r["prev"]), hoje: n(r["hoje"]), ontem: n(r["ontem"]), ritmo: r["ritmo"] == null ? null : n(r["ritmo"]), dias: n(r["dias"]) })),
     dias: l(d["dias"]).map((r) => ({ cultura: s(r["c"]), dia: s(r["d"]), gms: n(r["gms"]), terceiros: n(r["ter"]), sem: n(r["sem"]), porFazenda: Object.fromEntries(Object.entries((r["faz"] ?? {}) as Record<string, number[]>).map(([f, v]) => [f, { ha: n(v[0]), terceiros: n(v[1]), sem: n(v[2]) }])) })),
     maquinas: l(d["maquinas"]).map((r) => ({ cultura: s(r["c"]), grupo: r["g"] === "S" ? "SEM_MAQUINA" as const : r["p"] ? "TERCEIROS" as const : "GMS" as const, serial: s(r["s"]), maquina: s(r["n"]) || "Sem identificação", modelo: s(r["mod"]), parceiro: s(r["p"]), parceiroNome: s(r["pn"]), fazenda: s(r["f"]), ultimo: s(r["ult"]), dias: tres(r["dias"]), ha: tres(r["ha"]), haH: tres(r["hah"]), horas: tres(r["h"]), haL: tres(r["hal"]), litros: tres(r["l"]) })),
@@ -57,14 +57,23 @@ export function culturasDe(p: PainelColheita): string[] {
 
 /** Dias inteiros de colheita antes de estimar o término: com 1 ou 2 dias, um talhão só dá um ritmo que não vale para a fazenda. */
 export const DIAS_PARA_TERMINO = 3;
-/** Data em que a fazenda termina, no ritmo dos últimos dias colhidos e na proporção de dias trabalhados desde o começo (até 14 dias). */
+/** Último dia inteiro que os dados cobrem: ontem ou, se a coleta parou antes, o último dia recebido. */
+export const ultimoDiaInteiro = (hoje: string, dadosAte: string) => (dadosAte && dadosAte < hoje ? dadosAte : mais(hoje, -1));
+/**
+ * Data em que a fazenda termina, no ritmo dos últimos dias colhidos e na proporção de dias trabalhados desde o começo (até 14 dias).
+ * Conta só dias inteiros com dado: a data não muda de manhã, antes de a colheita começar, nem quando a John Deere para de mandar.
+ */
 export function terminoDe(p: PainelColheita, f: FazendaColheita): string | null {
   const falta = f.meta - f.feito, inteiros = f.dias - (f.hoje >= 1 ? 1 : 0);
   if (!f.inicio || !f.ritmo || f.ritmo <= 0 || falta <= 0.5 || inteiros < DIAS_PARA_TERMINO) return null;
-  const corridos = Math.max(1, Math.min(14, Math.round((ms(p.hoje) - ms(f.inicio)) / DIA) + 1));
-  const uteis = p.dias.filter((d) => d.cultura === f.cultura && (d.porFazenda[f.fazenda]?.ha ?? 0) >= 1 && ms(p.hoje) - ms(d.dia) < 14 * DIA).length;
-  return mais(p.hoje, Math.ceil(falta / f.ritmo / Math.min(1, Math.max(0.35, uteis / corridos))));
+  const base = ultimoDiaInteiro(p.hoje, p.dadosAte);
+  const corridos = Math.max(1, Math.min(14, Math.round((ms(base) - ms(f.inicio)) / DIA) + 1));
+  const uteis = p.dias.filter((d) => d.cultura === f.cultura && d.dia <= base && (d.porFazenda[f.fazenda]?.ha ?? 0) >= 1 && ms(base) - ms(d.dia) < 14 * DIA).length;
+  return mais(base, Math.ceil((falta + f.hoje) / f.ritmo / Math.min(1, Math.max(0.35, uteis / corridos))));
 }
+
+/** Os dados pararam antes de hoje: "colhido hoje" não é zero, é sem dado. */
+export const semDadoDeHoje = (p: Pick<PainelColheita, "hoje" | "dadosAte">, coletaParada: boolean) => coletaParada && !!p.dadosAte && p.dadosAte < p.hoje;
 
 /** dd/mm, com o ano quando a data está a mais de seis meses. */
 export const dataPrevista = (d: string | null, hoje: string) => (!d ? "—" : `${d.slice(8, 10)}/${d.slice(5, 7)}${ms(d) - ms(hoje) > 180 * DIA ? `/${d.slice(0, 4)}` : ""}`);

@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { FAZENDAS, PERIODOS, SAFRAS, useFiltros, type Periodo } from "@/lib/filtros";
-import { usePulso } from "@/lib/pulso";
+import { useEstadoDado } from "@/lib/pulso";
 
 const roleLabel = { admin: "Admin", editor: "Editor", leitor: "Leitor" } as const;
 /** Quais filtros globais cada tela usa (o que não se aplica fica escondido). */
@@ -31,8 +31,7 @@ export function AppHeader() {
   const f = useFiltros();
   const uso = USO[Object.keys(USO).find((k) => path.startsWith(k)) ?? ""] ?? {};
 
-  const ultimo = usePulso().data?.ultimoDado;
-  const ult = ultimo ? new Date(ultimo) : null;
+  const { ate: ult, parado } = useEstadoDado();
   const deHoje = ult ? format(ult, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd") : false;
 
   return (
@@ -75,8 +74,8 @@ export function AppHeader() {
       )}
       <div className="ml-auto flex min-w-0 items-center gap-3">
         {ult && (
-          <span className="flex items-center gap-1.5 whitespace-nowrap text-xs opacity-90" title="Hora do último dado de máquina recebido da John Deere">
-            <RefreshCw className="size-3.5" /><span className="hidden lg:inline">Dados até</span> {format(ult, deHoje ? "HH:mm" : "dd/MM HH:mm")}
+          <span className="flex items-center gap-1.5 whitespace-nowrap text-xs opacity-90" style={parado ? { color: "#F2D08A", fontWeight: 600 } : undefined} title="Hora do último dado de máquina recebido da John Deere">
+            <RefreshCw className="size-3.5" /><span className="md:hidden lg:inline">Dados até</span> {format(ult, deHoje ? "HH:mm" : "dd/MM HH:mm")}
           </span>
         )}
         <div className="hidden min-w-0 text-right leading-tight sm:block">

@@ -18,7 +18,13 @@ export interface PrevisaoColheita {
 /** Colheitadeiras próprias por fazenda e rendimento por máquina (4,5 ha/h × 5 h/dia) — premissas informadas pela GMS. */
 export const COLHEITADEIRAS: Record<string, number> = { SM: 10, VS: 6, AL: 5, UI: 11, MJ: 13, CR: 15 };
 export const HA_DIA_MAQUINA = 22.5;
+/** Parte dos dias em que deu para colher, do primeiro ao último dia da colheita de 2026: de 53% a 64%, conforme a fazenda. */
+export const PARTE_DIAS_COLHEITA = 0.6;
+export const DIAS_COLHEITA_SEMANA = 7 * PARTE_DIAS_COLHEITA;
 export const capacidadeDiaria = (fazenda?: string) => (fazenda ? COLHEITADEIRAS[fazenda] ?? 0 : Object.values(COLHEITADEIRAS).reduce((a, b) => a + b, 0)) * HA_DIA_MAQUINA;
+
+/** Hectares que a frota colhe numa semana normal de janeiro ou fevereiro. */
+export const capacidadeSemanal = (fazenda?: string) => capacidadeDiaria(fazenda) * DIAS_COLHEITA_SEMANA;
 
 export async function listColheitaPrevista(): Promise<Prevista[]> {
   const c = getSupabase();

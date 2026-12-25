@@ -27,7 +27,15 @@ describe("painel de colheita", () => {
   });
   it("dias parados empurram o término", () => {
     const q = { ...p, dias: p.dias.slice(0, 2) }; // só 2 de 4 dias colhidos
-    expect(terminoDe(q, q.fazendas[0]!)).toBe("2027-01-10");
+    expect(terminoDe(q, q.fazendas[0]!)).toBe("2027-01-07"); // 660 ha no fim do dia 28, a 100 ha/dia em 2 de cada 3 dias = 10 dias
+  });
+  it("o término não muda na manhã seguinte nem quando a coleta para", () => {
+    const noite = { ...p, dadosAte: "2026-12-29", fazendas: [{ ...p.fazendas[0]!, feito: 440, hoje: 100 }] };
+    const fim = terminoDe(noite, noite.fazendas[0]!);
+    const manha = { ...noite, hoje: "2026-12-30", dadosAte: "2026-12-30" }, f = { ...noite.fazendas[0]!, hoje: 0 };
+    expect(fim).toBe("2027-01-04");
+    expect(terminoDe(manha, f)).toBe(fim);
+    expect(terminoDe({ ...manha, hoje: "2027-01-03", dadosAte: "2026-12-29" }, f)).toBe(fim); // cinco dias sem dado
   });
   it("não estima o término com menos de três dias inteiros de colheita", () => {
     expect(terminoDe(p, { ...p.fazendas[0]!, dias: 1 })).toBeNull();

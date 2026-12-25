@@ -4,6 +4,7 @@ import { Painel } from "@/components/gms/kit";
 import { CartaoGrave } from "./pecas";
 import { useFiltros } from "@/lib/filtros";
 import { tituloPt, useAlertasGraves } from "@/lib/alertas";
+import { useEstadoDado } from "@/lib/pulso";
 
 const DIA = 86400000;
 
@@ -12,6 +13,7 @@ export function PainelAlertasGraves() {
   const f = useFiltros();
   const q = useAlertasGraves(40, 30);
   const nav = useNavigate();
+  const dado = useEstadoDado();
   if (q.error) return null; // sem a coleta de alertas instalada, o painel some em vez de quebrar a tela
   const todos = (q.data ?? []).filter((a) => !f.fazenda || !a.fazenda || a.fazenda === f.fazenda); // máquina sem fazenda no cadastro aparece sempre
   const h24 = todos.filter((a) => Date.now() - new Date(a.inicio).getTime() <= DIA).length;
@@ -33,7 +35,7 @@ export function PainelAlertasGraves() {
       </header>
       <div className="p-4">
         {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : lista.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum alerta vermelho nas últimas 72 horas{f.fazenda ? " nesta fazenda" : ""}.</p>
+          <p className="text-sm text-muted-foreground">{dado.parado ? `Sem alerta novo${dado.ate ? ` desde ${dado.ate.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}: a atualização da John Deere está parada.` : `Nenhum alerta vermelho nas últimas 72 horas${f.fazenda ? " nesta fazenda" : ""}.`}</p>
         ) : (
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {lista.map((a) => <CartaoGrave key={a.alertaId} a={a} onClick={ir} />)}

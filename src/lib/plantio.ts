@@ -167,7 +167,8 @@ export function resumirFazendas(talhoes: TalhaoPlantio[], dias: DiaPlantio[], ba
       const escala = haMaq > 0 ? plantado / haMaq : 1; // tira a sobreposição que a máquina soma duas vezes
       const ritmo = (soma(ult7.map((d) => mapa.get(d) ?? 0)) / ult7.length) * escala;
       const nos14 = marcados.filter((d) => ms(base) - ms(d) < 14 * DIA_MS).length;
-      const frac = Math.min(1, Math.max(0.35, nos14 / 14));
+      const corridos = Math.max(1, Math.min(14, Math.round((ms(base) - ms(inicio)) / DIA_MS) + 1)); // no começo do plantio ainda não há 14 dias
+      const frac = Math.min(1, Math.max(0.35, nos14 / corridos));
       if (ritmo > 0) {
         ritmoOut = ritmo; diasTrab = Math.ceil(restante / ritmo); diasRest = Math.ceil(restante / ritmo / frac);
         projecao = iso(ms(base) + diasRest * DIA_MS);

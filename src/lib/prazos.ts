@@ -30,7 +30,7 @@ export interface AnalisePrazo {
 const DIA_MS = 86400000;
 const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / DIA_MS);
 
-/** Compara o plantio com o prazo-meta: ritmo necessário × ritmo atual (média dos dias com plantio nos últimos 14 dias). */
+/** Compara o plantio com o prazo-meta: ritmo necessário × ritmo atual (hectares por dia corrido nos últimos 14 dias). */
 export function analisarPrazo(o: { cultura: string; nome: string; prazo: string; meta: number; realizado: number; dias: Pick<DiaPlantio, "dia" | "ha">[]; hoje: string }): AnalisePrazo {
   const { prazo, meta, hoje } = o;
   const realizado = Math.min(o.realizado, meta);
@@ -43,8 +43,11 @@ export function analisarPrazo(o: { cultura: string; nome: string; prazo: string;
   const haAtePrazo = [...porDia.entries()].filter(([d]) => d <= prazo).reduce((s, [, v]) => s + v, 0);
   const pctAtePrazo = o.dias.length === 0 ? pct : meta > 0 ? Math.min(100, (100 * haAtePrazo) / meta) : 0; // sem dias carregados: usa o % atual
   const lim = diasEntre(hoje, "2000-01-01") * -1 - 14; // dias desde 2000 até 14 dias atrás
-  const recentes = [...porDia.entries()].filter(([d, v]) => v > 0 && diasEntre("2000-01-01", d) >= lim && d <= hoje).map(([, v]) => v);
-  const ritmoAtual = recentes.length ? recentes.reduce((a, b) => a + b, 0) / recentes.length : null;
+  // ritmo por dia corrido (conta os dias parados), para comparar com o que falta por dia até o prazo; hoje fica de fora porque ainda não terminou
+  const plantados = [...porDia.entries()].filter(([d, v]) => v > 0 && diasEntre("2000-01-01", d) >= lim && d <= hoje);
+  const primeiro = [...porDia.entries()].filter(([, v]) => v > 0).map(([d]) => d).sort()[0];
+  const inteiros = plantados.filter(([d]) => d < hoje);
+  const ritmoAtual = inteiros.length && primeiro ? inteiros.reduce((a, [, v]) => a + v, 0) / Math.max(1, Math.min(14, diasEntre(primeiro, hoje))) : plantados.length ? plantados[0]![1] : null;
   const haPorDiaNecessario = restante > 0 && diasRestantes > 0 ? restante / diasRestantes : null;
   const diasParaTerminar = restante > 0 && ritmoAtual ? restante / ritmoAtual : null;
   let status: StatusPrazo;

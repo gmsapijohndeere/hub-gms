@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { Tractor } from "lucide-react";
 import { KpiCard, Painel, Progresso, dm, fmt } from "@/components/gms/kit";
-import { CULTURA, DIAS_PARA_TERMINO, culturasDe, dataPrevista, emEvidencia, resumirPainel, terminoDe, usePainelColheita, type PainelColheita } from "@/lib/colheita-painel";
+import { CULTURA, DIAS_PARA_TERMINO, culturasDe, dataPrevista, emEvidencia, resumirPainel, semDadoDeHoje, terminoDe, usePainelColheita, type PainelColheita } from "@/lib/colheita-painel";
 import { nomeFazenda, useFiltros } from "@/lib/filtros";
+import { useEstadoDado } from "@/lib/pulso";
 
 function Cultura({ p, cultura, fazenda }: { p: PainelColheita; cultura: string; fazenda: string }) {
   const r = resumirPainel(p, cultura, fazenda);
+  const semHoje = semDadoDeHoje(p, useEstadoDado().parado);
   if (!r.fazendas.length) return null;
   const nome = (CULTURA[cultura] ?? cultura).toLowerCase();
   const tal = p.talhoes.filter((t) => t.cultura === cultura && (!fazenda || t.fazenda === fazenda));
@@ -20,7 +22,7 @@ function Cultura({ p, cultura, fazenda }: { p: PainelColheita; cultura: string; 
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard titulo="Colhido hoje" valor={`${fmt(r.hoje, 0)} ha`} sub={`GMS ${fmt(r.hojeGms, 0)} · terceiros ${fmt(r.hojeTerceiros, 0)} · ontem ${fmt(r.ontem, 0)}`} tom={r.hoje > 0 ? "ok" : "neutro"} />
+            <KpiCard titulo="Colhido hoje" valor={semHoje ? "—" : `${fmt(r.hoje, 0)} ha`} sub={semHoje ? `sem dado novo desde ${dm(p.dadosAte)}` : `GMS ${fmt(r.hojeGms, 0)} · terceiros ${fmt(r.hojeTerceiros, 0)} · ontem ${fmt(r.ontem, 0)}`} tom={r.hoje > 0 ? "ok" : "neutro"} />
             <KpiCard titulo="Colhido na safra" valor={`${fmt(r.pct, 1)}%`} sub={`${fmt(r.feito, 0)} de ${fmt(r.meta, 0)} ha`} />
             <KpiCard titulo="Falta colher" valor={`${fmt(r.falta, 0)} ha`} sub={r.ritmo > 0 ? `ritmo de ${fmt(r.ritmo, 0)} ha por dia` : `${r.talhoes - r.concluidos} talhões`} />
             <KpiCard titulo="Término previsto" valor={dataPrevista(r.termino, p.hoje)} sub={!r.termino && r.falta > 0.5 ? `a partir do ${DIAS_PARA_TERMINO}º dia inteiro de colheita` : r.colhendo.length < r.fazendas.length && !fazenda ? "das fazendas que já começaram" : `${r.concluidos} de ${r.talhoes} talhões concluídos`} />

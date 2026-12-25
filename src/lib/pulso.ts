@@ -75,6 +75,15 @@ export function usePulso() {
   });
 }
 
+/** Horas sem coleta a partir das quais "sem dado" deixa de querer dizer "sem trabalho". */
+const HORAS_SEM_COLETA = 3;
+export interface EstadoDado { /** último dado de máquina recebido */ ate: Date | null; /** a coleta da John Deere parou */ parado: boolean }
+export function estadoDoDado(p: Pick<Pulso, "utilizacao" | "ultimoDado"> | undefined, agora: number): EstadoDado {
+  const coleta = Number(p?.utilizacao || 0) * 1000;
+  return { ate: p?.ultimoDado ? new Date(p.ultimoDado) : null, parado: coleta > 0 && agora - coleta > HORAS_SEM_COLETA * 3_600_000 };
+}
+export const useEstadoDado = (): EstadoDado => estadoDoDado(usePulso().data, Date.now());
+
 /** Um só por página (fica no layout): transforma o pulso em buscas. */
 export function useSincronia(): void {
   const qc = useQueryClient();

@@ -15,10 +15,11 @@ import { PainelTv } from "@/components/painel/painel-tv";
 import { useFrota } from "@/lib/frota-uso";
 import { CartaoColheita } from "@/components/colheita/cartao-colheita";
 import { FazendasOnline } from "@/components/fazendas-online";
-import { COLHEITADEIRAS, HA_DIA_MAQUINA, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
+import { COLHEITADEIRAS, DIAS_COLHEITA_SEMANA, HA_DIA_MAQUINA, capacidadeSemanal, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
 import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
+import { useEstadoDado } from "@/lib/pulso";
 import { estadoMaquina, monitoradas, useMaquinasStatus } from "@/lib/status-maquinas";
 
 export const Route = createFileRoute("/_app/visao-geral")({
@@ -30,6 +31,10 @@ const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZA
 const COR: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#6D4B16", PLANTIO: "#A0C64B", COLHEITA: "#3E5923" };
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
 const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
+
+/** Falta menor que isto é sobra de bordadura ou de medida, não serviço por terminar. */
+const SOBRA_HA = 2;
+const LISTA_PARADOS = 8;
 
 function VisaoGeral() {
   const f = useFiltros();
@@ -77,11 +82,16 @@ function VisaoGeral() {
   }, [dTrab]);
   const ativs = [...new Set(dTrab.map((d) => d.atividade))];
 
-  // talhões "em andamento" sem operação há 3 dias ou mais
+  const dado = useEstadoDado();
+  const diaDado = dado.ate ? format(dado.ate, "yyyy-MM-dd") : "";
+  const semHoje = dado.parado && diaDado < hoje; // a coleta parou: hoje não é zero, é sem dado
+  const semDado = `sem dado novo desde ${dm(diaDado)}`;
+
+  // serviço começado e sem operação de 3 a 30 dias antes do último dado; sobra de medida e talhão largado há meses ficam só no Andamento
   const parados = useMemo(() => {
-    const lim = format(subDays(new Date(), 3), "yyyy-MM-dd");
-    return dAnd.filter((d) => d.situacao === "EM_ANDAMENTO" && d.ultimoDia && d.ultimoDia <= lim).sort((a, b) => a.ultimoDia.localeCompare(b.ultimoDia)).slice(0, 8);
-  }, [dAnd]);
+    const ref = new Date(`${diaDado && diaDado < hoje ? diaDado : hoje}T12:00:00`), ate = format(subDays(ref, 3), "yyyy-MM-dd"), de = format(subDays(ref, 30), "yyyy-MM-dd");
+    return dAnd.filter((d) => d.situacao === "EM_ANDAMENTO" && d.restante >= SOBRA_HA && d.ultimoDia >= de && d.ultimoDia <= ate).sort((a, b) => b.restante - a.restante);
+  }, [dAnd, diaDado, hoje]);
 
   return (
     <div className="space-y-5">
@@ -90,11 +100,11 @@ function VisaoGeral() {
         <button onClick={() => setTv(true)} className="hidden h-9 items-center gap-2 rounded-md px-3 text-sm font-medium md:inline-flex" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" />Abrir painel (TV)</button>
       </PageHeader>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiCard titulo="Máquinas online agora" valor={!st.data ? "—" : `${online}`} sub={!st.data ? (st.error ? "sem conexão com o banco" : "carregando") : `de ${monit.length} acompanhadas · leitura nas últimas 3 h`} tom={online ? "ok" : "neutro"} />
-        <KpiCard titulo="Área trabalhada hoje" valor={trab.data ? `${fmt(haHoje, 0)} ha` : "—"} sub={trab.data ? `${new Set(hojeT.map((d) => d.talhao)).size} talhões · ${new Set(hojeT.map((d) => d.maquina)).size} máquinas` : trab.error ? "sem conexão com o banco" : "carregando"} />
-        <KpiCard titulo="Máquinas trabalhando hoje" valor={!uti.data ? "—" : String(trabalhando.length)} sub={!uti.data ? (uti.error ? "sem conexão com o banco" : "carregando") : `de ${dUti.length} com sinal`} />
-        <KpiCard titulo="Horas trabalhando hoje" valor={!uti.data ? "—" : hhmm(dUti.reduce((s, d) => s + d.trabalhandoS, 0))} sub="soma das máquinas, parcial do dia" />
-        <KpiCard titulo="Talhões parados" valor={and.data ? String(parados.length) : "—"} sub="em andamento, sem operação há 3+ dias" tom={!and.data ? "neutro" : parados.length ? "alerta" : "ok"} />
+        <KpiCard titulo="Máquinas online agora" valor={!st.data || semHoje ? "—" : `${online}`} sub={semHoje ? semDado : !st.data ? (st.error ? "sem conexão com o banco" : "carregando") : `de ${monit.length} acompanhadas · leitura nas últimas 3 h`} tom={online && !semHoje ? "ok" : "neutro"} />
+        <KpiCard titulo="Área trabalhada hoje" valor={trab.data && !semHoje ? `${fmt(haHoje, 0)} ha` : "—"} sub={semHoje ? semDado : trab.data ? `${new Set(hojeT.map((d) => d.talhao)).size} talhões · ${new Set(hojeT.map((d) => d.maquina)).size} máquinas` : trab.error ? "sem conexão com o banco" : "carregando"} />
+        <KpiCard titulo="Máquinas trabalhando hoje" valor={!uti.data || semHoje ? "—" : String(trabalhando.length)} sub={semHoje ? semDado : !uti.data ? (uti.error ? "sem conexão com o banco" : "carregando") : `de ${dUti.length} com sinal`} />
+        <KpiCard titulo="Horas trabalhando hoje" valor={!uti.data || semHoje ? "—" : hhmm(dUti.reduce((s, d) => s + d.trabalhandoS, 0))} sub={semHoje ? semDado : "soma das máquinas, parcial do dia"} />
+        <KpiCard titulo="Talhões parados" valor={and.data ? String(parados.length) : "—"} sub={parados.length ? `faltam ${fmt(parados.reduce((s, d) => s + d.restante, 0), 0)} ha, sem operação há 3+ dias` : "em andamento, sem operação há 3+ dias"} tom={!and.data ? "neutro" : parados.length ? "alerta" : "ok"} />
       </div>
 
       <CartaoColheita />
@@ -129,7 +139,8 @@ function VisaoGeral() {
         const ha20 = haAte(colh, corte);
         const dmx = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
         const mx = Math.max(1, ...colh.semanas.map((w) => w.total));
-        const cap = (f.fazenda ? (COLHEITADEIRAS[f.fazenda] ?? 0) : Object.values(COLHEITADEIRAS).reduce((a, b) => a + b, 0)) * HA_DIA_MAQUINA * 7;
+        const cap = capacidadeSemanal(f.fazenda || undefined);
+        const maqs = f.fazenda ? COLHEITADEIRAS[f.fazenda] ?? 0 : Object.values(COLHEITADEIRAS).reduce((a, b) => a + b, 0);
         return (
           <Painel titulo={`Previsão de colheita da soja ${f.safra}`}>
             <div className="grid gap-4 lg:grid-cols-[1fr_1.6fr]">
@@ -147,7 +158,7 @@ function VisaoGeral() {
                     <span className="w-28 shrink-0 text-right tabular-nums"><b>{fmt(w.total, 0)}</b> ha · {fmt((100 * w.acum) / Math.max(1, colh.totalHa), 0)}%</span>
                   </div>
                 ))}
-                <div className="pt-1 text-[11px] text-muted-foreground">Barra vermelha = semana acima da capacidade das colheitadeiras próprias ({fmt(cap, 0)} ha). Datas por talhão vêm das planilhas de semente{colh.haEstimada > 0 ? `; ${fmt(colh.haEstimada, 0)} ha fora das planilhas foram estimados pelo plantio` : ""}.</div>
+                <div className="pt-1 text-[11px] text-muted-foreground">Barra vermelha = semana acima da capacidade de {fmt(cap, 0)} ha ({maqs} colheitadeiras × {fmt(HA_DIA_MAQUINA)} ha × {fmt(DIAS_COLHEITA_SEMANA)} dias de colheita por semana). Datas por talhão vêm das planilhas de semente{colh.haEstimada > 0 ? `; ${fmt(colh.haEstimada, 0)} ha fora das planilhas foram estimados pelo plantio` : ""}.</div>
               </div>
             </div>
           </Painel>
@@ -214,13 +225,16 @@ function VisaoGeral() {
           </div>
         </Painel>
 
-        <Painel titulo="Atenção" acoes={<Link to="/mapa" className="text-xs text-secondary underline">Ver no mapa</Link>}>
+        <Painel titulo="Talhões parados" acoes={<Link to="/andamento" className="text-xs text-secondary underline">Abrir andamento</Link>}>
           {!and.data ? <p className="text-sm text-muted-foreground">{and.error ? "Sem conexão com o banco." : "Carregando…"}</p> : parados.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum talhão parado no momento.</p> : (
+            <>
             <ul className="divide-y text-sm">
-              {parados.map((d) => (
-                <li key={d.id} className="flex items-center justify-between py-1.5"><span><b>{d.talhao}</b> <span className="text-xs text-muted-foreground">{TIPO[d.tipo] ?? d.tipo} · {CULT[d.cultura] ?? d.cultura}</span></span><span className="text-xs text-muted-foreground">{fmt(d.pct, 0)}% · última op. {dm(d.ultimoDia)}</span></li>
+              {parados.slice(0, LISTA_PARADOS).map((d) => (
+                <li key={d.id} className="flex items-center justify-between py-1.5"><span><b>{d.talhao}</b> <span className="text-xs text-muted-foreground">{TIPO[d.tipo] ?? d.tipo} · {CULT[d.cultura] ?? d.cultura}</span></span><span className="text-right text-xs text-muted-foreground">faltam <b className="text-foreground">{fmt(d.restante, 0)} ha</b> · parado desde {dm(d.ultimoDia)}</span></li>
               ))}
             </ul>
+            {parados.length > LISTA_PARADOS && <p className="mt-2 text-xs text-muted-foreground">+ {parados.length - LISTA_PARADOS} talhões</p>}
+            </>
           )}
         </Painel>
       </div>

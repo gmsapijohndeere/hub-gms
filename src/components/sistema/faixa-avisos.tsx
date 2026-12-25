@@ -2,15 +2,28 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Gauge, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useEstadoDado } from "@/lib/pulso";
 import { useAvisosSistema } from "@/lib/uso";
 
 // avisos fechados nesta sessão (volta a aparecer ao recarregar ou quando surge outro aviso)
 const fechados = new Set<number>();
 
-/** Faixa para admin e editor quando algum limite do banco ou coleta pede atenção. */
+/** Admin e editor veem limites do banco e coletas; quem só consulta vê apenas quando os dados param de chegar. */
 export function FaixaAvisos() {
   const { user } = useAuth();
-  return user?.role === "admin" || user?.role === "editor" ? <Faixa /> : null;
+  if (!user) return null;
+  return user.role === "admin" || user.role === "editor" ? <Faixa /> : <FaixaDadoParado />;
+}
+
+function FaixaDadoParado() {
+  const { ate, parado } = useEstadoDado();
+  if (!parado) return null;
+  return (
+    <div className="no-print flex items-center gap-x-3 border-b px-4 py-2 text-sm" style={{ background: "#FFF4D6", borderColor: "#E1B75A", color: "#6D4B16" }} role="status">
+      <Gauge className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1">Sem dados novos da John Deere{ate ? ` desde ${ate.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}. O trabalho feito depois ainda não aparece aqui.</span>
+    </div>
+  );
 }
 
 function Faixa() {

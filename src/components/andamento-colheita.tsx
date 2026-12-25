@@ -5,7 +5,7 @@ import { listGeoTalhoes } from "@/lib/adubacao";
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
 import { SAFRAS, janelaSafra, nomeFazenda, useFiltros } from "@/lib/filtros";
 import { listAndamento } from "@/lib/andamento";
-import { CSS_COLHEITA, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, nomeArquivoColheita, resumirColheita, type SitColh, type TalhaoColh } from "@/lib/colheita";
+import { CSS_COLHEITA, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, nomeArquivoColheita, posicaoDaColheita, resumirColheita, type SitColh, type TalhaoColh } from "@/lib/colheita";
 import { Progresso, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CULTURAS_PLANTIO, listTalhoesPlantio } from "@/lib/plantio";
@@ -112,7 +112,7 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
       {erro && <p className="text-sm text-red-600">Não foi possível carregar agora. O Hub tenta de novo sozinho.</p>}
       {celular && talhoes && linhas.data && (
         <>
-          <ColheitaNoCelular talhoes={talhoes} rows={linhas.data} base={fim} fazenda={fazenda} />
+          <ColheitaNoCelular talhoes={talhoes} rows={linhas.data} base={posicaoDaColheita(linhas.data, fim)} fazenda={fazenda} />
           <button className="no-print w-full rounded-md border bg-card py-2 text-sm" onClick={() => setFolha((v) => !v)}>{folha ? "Esconder a folha do relatório" : "Ver a folha do relatório"}</button>
         </>
       )}

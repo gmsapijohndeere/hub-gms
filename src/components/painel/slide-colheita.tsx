@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { COR_GRUPO, dataPrevista, resumirPainel, terminoDe, type PainelColheita } from "@/lib/colheita-painel";
+import { COR_GRUPO, dataPrevista, resumirPainel, semDadoDeHoje, terminoDe, type PainelColheita } from "@/lib/colheita-painel";
+import { useEstadoDado } from "@/lib/pulso";
 import { FAZENDAS } from "@/lib/filtros";
 import { Barra, Cartao, Grande, OURO, VERDE, dm, fmt, nomeFaz } from "./pecas-tv";
 
@@ -11,6 +12,7 @@ export function SlideColheita({ p, cultura }: { p: PainelColheita; cultura: stri
   const tal = p.talhoes.filter((t) => t.cultura === cultura);
   const emColheita = tal.filter((t) => t.situacao === "EM_ANDAMENTO").sort((a, b) => b.hoje - a.hoje || b.ultimo.localeCompare(a.ultimo));
   const proximos = tal.filter((t) => t.situacao === "NAO_INICIADO" && t.previsto).sort((a, b) => a.previsto.localeCompare(b.previsto));
+  const semHoje = semDadoDeHoje(p, useEstadoDado().parado);
   const linhas = (n: number) => { const a = emColheita.slice(0, n); return { a, b: proximos.slice(0, n - a.length) }; };
   const dias = p.dias.filter((d) => d.cultura === cultura).slice(-14).map((d) => ({ dia: dm(d.dia), GMS: Math.round(d.gms), Terceiros: Math.round(d.terceiros), Sem: Math.round(d.sem) }));
   const temSem = dias.some((d) => d.Sem > 0);
@@ -20,7 +22,7 @@ export function SlideColheita({ p, cultura }: { p: PainelColheita; cultura: stri
   return (
     <div className="grid h-full grid-rows-[auto_1fr] gap-6">
       <div className="grid grid-cols-4 gap-6">
-        <Grande titulo="Colhido hoje" valor={<>{fmt(r.hoje)}{ha}</>} sub={r.inicio ? `GMS ${fmt(r.hojeGms)} · terceiros ${fmt(r.hojeTerceiros)} · ontem ${fmt(r.ontem)}` : r.previsto ? `começa em ${dm(r.previsto)}` : undefined} cor={VERDE} />
+        <Grande titulo="Colhido hoje" valor={semHoje ? "—" : <>{fmt(r.hoje)}{ha}</>} sub={semHoje ? `sem dado novo desde ${dm(p.dadosAte)}` : r.inicio ? `GMS ${fmt(r.hojeGms)} · terceiros ${fmt(r.hojeTerceiros)} · ontem ${fmt(r.ontem)}` : r.previsto ? `começa em ${dm(r.previsto)}` : undefined} cor={VERDE} />
         <Grande titulo="Colhido na safra" valor={`${fmt(r.pct, 1)}%`} sub={`${fmt(r.feito)} de ${fmt(r.meta)} ha`} />
         <Grande titulo="Falta colher" valor={<>{fmt(r.falta)}{ha}</>} sub={r.ritmo > 0 ? `ritmo de ${fmt(r.ritmo)} ha por dia` : `${r.talhoes} talhões`} cor={OURO} />
         <Grande titulo="Talhões" valor={<>{r.concluidos}<span className="ml-2 text-[34px] font-bold opacity-70">/ {r.talhoes}</span></>} sub={`concluídos · ${r.andamento} em colheita`} />
