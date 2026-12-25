@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { BrandMark } from "@/components/layout/brand";
+import { TelaEntrada } from "@/components/layout/tela-entrada";
 import { useAuth } from "@/hooks/use-auth";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
@@ -41,27 +41,24 @@ function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-background px-4">
-      <div className="w-full max-w-sm rounded-2xl border bg-card p-8 shadow-brand">
-        <BrandMark className="mb-6" />
+    <TelaEntrada>
         <h1 className="mb-1 text-xl font-bold text-secondary">Entrar</h1>
         <p className="mb-6 text-sm text-muted-foreground">Use seu e-mail corporativo.</p>
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">E-mail</Label>
-            <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input id="email" type="email" autoComplete="username" className="h-11" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="password">Senha</Label>
-            <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Input id="password" type="password" autoComplete="current-password" className="h-11" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" className="w-full" disabled={busy || !isSupabaseConfigured}>
+          <Button type="submit" className="h-11 w-full" disabled={busy || !isSupabaseConfigured}>
             {busy ? "Entrando…" : "Entrar"}
           </Button>
         </form>
         {!isSupabaseConfigured && <p className="mt-4 text-xs text-muted-foreground">Banco de dados ainda não conectado.</p>}
-      </div>
-    </div>
+    </TelaEntrada>
   );
 }

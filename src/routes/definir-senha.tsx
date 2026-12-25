@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { BrandMark } from "@/components/layout/brand";
+import { TelaEntrada } from "@/components/layout/tela-entrada";
 import { useAuth } from "@/hooks/use-auth";
 import { getSupabase } from "@/lib/supabase";
 
@@ -60,9 +60,7 @@ function DefinirSenha() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-background px-4">
-      <div className="w-full max-w-sm rounded-2xl border bg-card p-8 shadow-brand">
-        <BrandMark className="mb-6" />
+    <TelaEntrada>
         <h1 className="mb-1 text-xl font-bold text-secondary">Criar sua senha</h1>
         {status !== "signedIn" && tokenHash && !semLink ? (
           <>
@@ -94,7 +92,6 @@ function DefinirSenha() {
             </form>
           </>
         )}
-      </div>
-    </div>
+    </TelaEntrada>
   );
 }

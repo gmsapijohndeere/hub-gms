@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decidir, estadoDoDado, mudancas, type Pulso } from "./pulso";
 
-const p = (x: Partial<Pulso> = {}): Pulso => ({ operacoes: "1", utilizacao: "1", alertas: "1", status: "1", plano: "1", ajustes: "1", cadastro: "1", mapa: "1", ultimoDado: "", avisos: 0, economia: false, ...x });
+const p = (x: Partial<Pulso> = {}): Pulso => ({ operacoes: "1", utilizacao: "1", alertas: "1", status: "1", plano: "1", ajustes: "1", cadastro: "1", mapa: "1", ultimoDado: "", avisos: 0, economia: false, notificacoes: "0-0", ...x });
 
 describe("pulso", () => {
   it("só aponta as fontes que mudaram", () => {

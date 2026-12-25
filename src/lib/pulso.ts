@@ -12,8 +12,9 @@ export interface Pulso {
   operacoes: string; utilizacao: string; alertas: string; status: string; plano: string; ajustes: string; cadastro: string; mapa: string;
   /** hora do último dado de máquina recebido da John Deere */
   ultimoDado: string; avisos: number; economia: boolean;
+  /** "última-não lidas" das notificações que a pessoa pode ver */ notificacoes: string;
 }
-export type Fonte = "operacoes" | "utilizacao" | "alertas" | "status" | "plano" | "ajustes" | "cadastro" | "mapa" | "avisos";
+export type Fonte = "operacoes" | "utilizacao" | "alertas" | "status" | "plano" | "ajustes" | "cadastro" | "mapa" | "avisos" | "notificacoes";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 let recente: Pulso | null = null;
@@ -27,7 +28,7 @@ export async function buscarPulso(): Promise<Pulso> {
   const r = data as Record<string, unknown>;
   recente = {
     operacoes: s(r["operacoes"]), utilizacao: s(r["utilizacao"]), alertas: s(r["alertas"]), status: s(r["status"]), plano: s(r["plano"]), ajustes: s(r["ajustes"]),
-    cadastro: s(r["cadastro"]), mapa: s(r["mapa"]), ultimoDado: s(r["ultimo_dado"]), avisos: Number(r["avisos"] ?? 0), economia: Boolean(r["economia"]),
+    cadastro: s(r["cadastro"]), mapa: s(r["mapa"]), ultimoDado: s(r["ultimo_dado"]), avisos: Number(r["avisos"] ?? 0), economia: Boolean(r["economia"]), notificacoes: s(r["notificacoes"]),
   };
   return recente;
 }
@@ -41,7 +42,7 @@ export async function versaoMapa(): Promise<string | null> {
 
 /** Que telas dependem de cada fonte (primeiro item da chave da consulta). */
 export const CONSULTAS: Record<Fonte, string[]> = {
-  operacoes: ["andamento", "colheita-painel", "inicio-colheita", "trabalho-dia", "fora-plano", "plantio-talhoes", "plantio-dias", "prazos-plantio-dias", "plantio-turnos", "colheita-op", "op-maq", "adubacao", "maquina-dia", "rel-maquinas", "economia-seletiva", "ajustes-linhas", "ajustes-regras", "ajuste-previa", "terceiras", "operacao-linhas", "pendencias"],
+  operacoes: ["resumo-dia", "andamento", "colheita-painel", "inicio-colheita", "trabalho-dia", "fora-plano", "plantio-talhoes", "plantio-dias", "prazos-plantio-dias", "plantio-turnos", "colheita-op", "op-maq", "adubacao", "maquina-dia", "rel-maquinas", "economia-seletiva", "ajustes-linhas", "ajustes-regras", "ajuste-previa", "terceiras", "operacao-linhas", "pendencias"],
   utilizacao: ["utilizacao", "utilizacao-colheita", "util-op", "util-colh", "util-semanal", "horas-operacao"],
   alertas: ["alertas-grupos", "alertas-graves", "alertas-painel", "alertas-eventos"],
   status: ["maquinas-status", "terceiras"],
@@ -50,10 +51,11 @@ export const CONSULTAS: Record<Fonte, string[]> = {
   cadastro: ["maquinas", "terceiras", "parceiros", "maquinas-status", "colheita-painel", "utilizacao", "utilizacao-colheita", "alertas-painel", "trabalho-dia", "pendencias", "variedades-rows", "produtos-rows", "nomes-maquina"],
   mapa: ["plantio-poligonos", "geo-talhoes", "talhoes"],
   avisos: ["avisos-sistema", "uso", "uso-dias", "frescor"],
+  notificacoes: ["notificacoes"],
 };
 /** Minutos mínimos entre duas buscas da mesma consulta (as pesadas esperam mais). */
 const MINIMO: Record<string, number> = {
-  andamento: 10, "inicio-colheita": 10, "fora-plano": 10, "trabalho-dia": 8, utilizacao: 8, "utilizacao-colheita": 8, "maquina-dia": 10, "alertas-painel": 6, "alertas-grupos": 10, "economia-seletiva": 15,
+  andamento: 10, "inicio-colheita": 10, "fora-plano": 10, "trabalho-dia": 8, utilizacao: 8, "utilizacao-colheita": 8, "maquina-dia": 10, "alertas-painel": 6, "alertas-grupos": 10, "economia-seletiva": 15, "resumo-dia": 15, notificacoes: 0,
   "plantio-talhoes": 15, "plantio-dias": 30, "prazos-plantio-dias": 30, "plantio-poligonos": 60, "geo-talhoes": 60, "colheita-op": 6, "op-maq": 6, terceiras: 10, pendencias: 15,
 };
 const PADRAO = 4;

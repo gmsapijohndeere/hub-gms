@@ -1,17 +1,20 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, BellRing, CalendarRange, Database, Gauge, Handshake, LayoutDashboard, ListChecks, Map as MapIcon, Target, Tractor, Users } from "lucide-react";
+import { BarChart3, Bell, BellRing, CalendarRange, ClipboardList, Database, Gauge, Handshake, LayoutDashboard, ListChecks, Map as MapIcon, Target, Tractor, Users } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
-import { BrandMark } from "./brand";
+import { BrandMark, Simbolo } from "./brand";
 import { useAuth } from "@/hooks/use-auth";
+import { useNaoLidas } from "@/lib/notificacoes";
 import { useGravesRecentes } from "@/components/alertas/painel-graves";
 
 const grupos = [
   { titulo: "", itens: [
     { title: "Visão geral", url: "/visao-geral", icon: LayoutDashboard },
+    { title: "Resumo diário", url: "/resumo-diario", icon: ClipboardList },
     { title: "Mapa", url: "/mapa", icon: MapIcon },
+    { title: "Notificações", url: "/notificacoes", icon: Bell },
   ] },
   { titulo: "Analisar", itens: [
     { title: "Máquinas", url: "/analisar-maquina", icon: Tractor },
@@ -38,15 +41,15 @@ export function AppSidebar() {
   const ehAdmin = user?.role === "admin";
   const ehGestao = ehAdmin || user?.role === "editor";
   const daFazenda = user?.fazendas != null; // acesso limitado: planejamento e cadastros são da equipe
-  const graves = useGravesRecentes();
+  const graves = useGravesRecentes(), naoLidas = useNaoLidas();
   const visiveis = grupos.map((g) => ({ ...g, itens: g.itens.filter((item) => (!("admin" in item && item.admin) || ehAdmin) && (!("gestao" in item && item.gestao) || ehGestao) && (!("interno" in item && item.interno) || !daFazenda)) })).filter((g) => g.itens.length);
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="h-14 justify-center border-b px-3 py-0">
+      <SidebarHeader className={state === "collapsed" ? "h-14 items-center justify-center border-b p-0" : "h-24 items-center justify-center border-b p-0"}>
         {state === "collapsed" ? (
-          <div className="grid size-8 place-items-center rounded-md bg-primary font-bold text-foreground">G</div>
+          <Simbolo className="h-9" />
         ) : (
-          <BrandMark />
+          <BrandMark altura="h-[68px]" />
         )}
       </SidebarHeader>
       <SidebarContent className="gap-0 pt-2">
@@ -64,7 +67,8 @@ export function AppSidebar() {
                         <span>{item.title}</span>
                       </Link>
                     </SidebarMenuButton>
-                    {item.url === "/alertas" && graves > 0 && <SidebarMenuBadge className="bg-[#C23B22] text-white">{graves}</SidebarMenuBadge>}
+                    {item.url === "/notificacoes" && naoLidas > 0 && <SidebarMenuBadge className="bg-[#C23B22] !text-white">{naoLidas > 99 ? "99+" : naoLidas}</SidebarMenuBadge>}
+                    {item.url === "/alertas" && graves > 0 && <SidebarMenuBadge className="bg-[#C23B22] !text-white">{graves}</SidebarMenuBadge>}
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>

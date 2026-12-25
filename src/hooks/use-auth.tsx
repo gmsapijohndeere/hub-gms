@@ -4,6 +4,7 @@ import { ForaDoAr } from "@/components/sistema/fora-do-ar";
 import { getSupabase } from "@/lib/supabase";
 import { getAcesso, isDemoMode, setDemoMode } from "@/lib/api";
 import { definirEscopoCache, limparCache } from "@/lib/cache-local";
+import { desligarAparelho } from "@/lib/aparelho";
 import { mensagemLogin, servicoIndisponivel, temSessaoGuardada } from "@/lib/disponibilidade";
 import type { AppUser } from "@/lib/types";
 
@@ -109,6 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // quem sai para de receber os avisos neste aparelho: outra pessoa pode entrar nele
+    await Promise.race([desligarAparelho().catch(() => undefined), new Promise((r) => setTimeout(r, 4000))]);
     await getSupabase()?.auth.signOut();
     void limparCache();
     definir(null, "signedOut");

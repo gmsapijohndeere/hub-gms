@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DatabaseZap, RefreshCw } from "lucide-react";
-import { BrandMark } from "@/components/layout/brand";
+import { TelaEntrada } from "@/components/layout/tela-entrada";
 import { Button } from "@/components/ui/button";
 
 const ESPERA_S = 60;
@@ -26,9 +26,8 @@ export function ForaDoAr({ tentando, onTentar }: { tentando: boolean; onTentar: 
   }, [tentando]);
 
   return (
-    <div className="grid min-h-screen place-items-center bg-background px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-brand sm:p-8" role="status">
-        <BrandMark className="mb-6" />
+    <TelaEntrada>
+      <div role="status">
         <span className="mb-4 grid size-12 place-items-center rounded-full bg-accent/30 text-earth"><DatabaseZap className="size-6" /></span>
         <h1 className="mb-2 text-xl font-bold text-secondary">Hub temporariamente indisponível</h1>
         <p className="text-sm text-muted-foreground">
@@ -39,6 +38,6 @@ export function ForaDoAr({ tentando, onTentar }: { tentando: boolean; onTentar: 
         </Button>
         <p className="mt-3 text-center text-xs text-muted-foreground">{tentando ? "Falando com o banco de dados…" : `Nova tentativa automática em ${falta} s`}</p>
       </div>
-    </div>
+    </TelaEntrada>
   );
 }

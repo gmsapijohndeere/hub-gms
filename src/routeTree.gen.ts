@@ -19,7 +19,9 @@ import { Route as AppAnalisarTrabalhoRouteImport } from './routes/_app/analisar-
 import { Route as AppAndamentoRouteImport } from './routes/_app/andamento'
 import { Route as AppCadastrosRouteImport } from './routes/_app/cadastros'
 import { Route as AppMapaRouteImport } from './routes/_app/mapa'
+import { Route as AppNotificacoesRouteImport } from './routes/_app/notificacoes'
 import { Route as AppPlanejamentoRouteImport } from './routes/_app/planejamento'
+import { Route as AppResumoDiarioRouteImport } from './routes/_app/resumo-diario'
 import { Route as AppSeletivaRouteImport } from './routes/_app/seletiva'
 import { Route as AppSistemaRouteImport } from './routes/_app/sistema'
 import { Route as AppTerceirosRouteImport } from './routes/_app/terceiros'
@@ -75,9 +77,19 @@ const AppMapaRoute = AppMapaRouteImport.update({
   path: '/mapa',
   getParentRoute: () => AppRoute,
 } as any)
+const AppNotificacoesRoute = AppNotificacoesRouteImport.update({
+  id: '/notificacoes',
+  path: '/notificacoes',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPlanejamentoRoute = AppPlanejamentoRouteImport.update({
   id: '/planejamento',
   path: '/planejamento',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppResumoDiarioRoute = AppResumoDiarioRouteImport.update({
+  id: '/resumo-diario',
+  path: '/resumo-diario',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSeletivaRoute = AppSeletivaRouteImport.update({
@@ -116,7 +128,9 @@ export interface FileRoutesByFullPath {
   '/andamento': typeof AppAndamentoRoute
   '/cadastros': typeof AppCadastrosRoute
   '/mapa': typeof AppMapaRoute
+  '/notificacoes': typeof AppNotificacoesRoute
   '/planejamento': typeof AppPlanejamentoRoute
+  '/resumo-diario': typeof AppResumoDiarioRoute
   '/seletiva': typeof AppSeletivaRoute
   '/sistema': typeof AppSistemaRoute
   '/terceiros': typeof AppTerceirosRoute
@@ -133,7 +147,9 @@ export interface FileRoutesByTo {
   '/andamento': typeof AppAndamentoRoute
   '/cadastros': typeof AppCadastrosRoute
   '/mapa': typeof AppMapaRoute
+  '/notificacoes': typeof AppNotificacoesRoute
   '/planejamento': typeof AppPlanejamentoRoute
+  '/resumo-diario': typeof AppResumoDiarioRoute
   '/seletiva': typeof AppSeletivaRoute
   '/sistema': typeof AppSistemaRoute
   '/terceiros': typeof AppTerceirosRoute
@@ -152,7 +168,9 @@ export interface FileRoutesById {
   '/_app/andamento': typeof AppAndamentoRoute
   '/_app/cadastros': typeof AppCadastrosRoute
   '/_app/mapa': typeof AppMapaRoute
+  '/_app/notificacoes': typeof AppNotificacoesRoute
   '/_app/planejamento': typeof AppPlanejamentoRoute
+  '/_app/resumo-diario': typeof AppResumoDiarioRoute
   '/_app/seletiva': typeof AppSeletivaRoute
   '/_app/sistema': typeof AppSistemaRoute
   '/_app/terceiros': typeof AppTerceirosRoute
@@ -171,7 +189,9 @@ export interface FileRouteTypes {
     | '/andamento'
     | '/cadastros'
     | '/mapa'
+    | '/notificacoes'
     | '/planejamento'
+    | '/resumo-diario'
     | '/seletiva'
     | '/sistema'
     | '/terceiros'
@@ -188,7 +208,9 @@ export interface FileRouteTypes {
     | '/andamento'
     | '/cadastros'
     | '/mapa'
+    | '/notificacoes'
     | '/planejamento'
+    | '/resumo-diario'
     | '/seletiva'
     | '/sistema'
     | '/terceiros'
@@ -206,7 +228,9 @@ export interface FileRouteTypes {
     | '/_app/andamento'
     | '/_app/cadastros'
     | '/_app/mapa'
+    | '/_app/notificacoes'
     | '/_app/planejamento'
+    | '/_app/resumo-diario'
     | '/_app/seletiva'
     | '/_app/sistema'
     | '/_app/terceiros'
@@ -293,11 +317,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMapaRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/notificacoes': {
+      id: '/_app/notificacoes'
+      path: '/notificacoes'
+      fullPath: '/notificacoes'
+      preLoaderRoute: typeof AppNotificacoesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/planejamento': {
       id: '/_app/planejamento'
       path: '/planejamento'
       fullPath: '/planejamento'
       preLoaderRoute: typeof AppPlanejamentoRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/resumo-diario': {
+      id: '/_app/resumo-diario'
+      path: '/resumo-diario'
+      fullPath: '/resumo-diario'
+      preLoaderRoute: typeof AppResumoDiarioRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/seletiva': {
@@ -345,7 +383,9 @@ interface AppRouteChildren {
   AppAndamentoRoute: typeof AppAndamentoRoute
   AppCadastrosRoute: typeof AppCadastrosRoute
   AppMapaRoute: typeof AppMapaRoute
+  AppNotificacoesRoute: typeof AppNotificacoesRoute
   AppPlanejamentoRoute: typeof AppPlanejamentoRoute
+  AppResumoDiarioRoute: typeof AppResumoDiarioRoute
   AppSeletivaRoute: typeof AppSeletivaRoute
   AppSistemaRoute: typeof AppSistemaRoute
   AppTerceirosRoute: typeof AppTerceirosRoute
@@ -360,7 +400,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppAndamentoRoute: AppAndamentoRoute,
   AppCadastrosRoute: AppCadastrosRoute,
   AppMapaRoute: AppMapaRoute,
+  AppNotificacoesRoute: AppNotificacoesRoute,
   AppPlanejamentoRoute: AppPlanejamentoRoute,
+  AppResumoDiarioRoute: AppResumoDiarioRoute,
   AppSeletivaRoute: AppSeletivaRoute,
   AppSistemaRoute: AppSistemaRoute,
   AppTerceirosRoute: AppTerceirosRoute,

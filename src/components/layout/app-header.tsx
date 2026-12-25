@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { BrandMark } from "./brand";
+import { Sino } from "@/components/notificacoes/sino";
 import { useAuth } from "@/hooks/use-auth";
 import { PERIODOS, SAFRAS, useFiltros, type Periodo } from "@/lib/filtros";
 import { useEstadoDado } from "@/lib/pulso";
@@ -19,6 +21,8 @@ const USO: Record<string, { safra?: boolean; fazenda?: boolean; periodo?: boolea
   "/terceiros": { safra: true, fazenda: true },
   "/seletiva": { fazenda: true },
   "/alertas": { fazenda: true },
+  "/resumo-diario": { fazenda: true },
+  "/notificacoes": { fazenda: true },
   "/analisar-maquina": { fazenda: true, periodo: true },
   "/analisar-trabalho": { fazenda: true, periodo: true },
 };
@@ -37,6 +41,7 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-10 flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1.5 bg-secondary px-3 py-2 text-secondary-foreground">
       <SidebarTrigger className="size-9 text-secondary-foreground hover:bg-white/15 hover:text-secondary-foreground" />
+      <BrandMark branca altura="h-9" className="md:hidden" />
       {user?.demo && <Badge className="bg-accent text-accent-foreground hover:bg-accent">Demonstração</Badge>}
       {(uso.safra || uso.fazenda || uso.periodo) && (
       <div className="order-last flex w-full items-center gap-2 overflow-x-auto pb-0.5 md:order-none md:w-auto md:overflow-visible md:pb-0 [&>*]:shrink-0">
@@ -73,12 +78,13 @@ export function AppHeader() {
       )}
       </div>
       )}
-      <div className="ml-auto flex min-w-0 items-center gap-3">
+      <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-3">
         {ult && (
           <span className="flex items-center gap-1.5 whitespace-nowrap text-xs opacity-90" style={parado ? { color: "#F2D08A", fontWeight: 600 } : undefined} title="Hora do último dado de máquina recebido da John Deere">
             <RefreshCw className="size-3.5" /><span className="md:hidden lg:inline">Dados até</span> {format(ult, deHoje ? "HH:mm" : "dd/MM HH:mm")}
           </span>
         )}
+        <Sino />
         <div className="hidden min-w-0 text-right leading-tight sm:block">
           <div className="truncate text-sm font-medium">{user?.email}</div>
           {user && <div className="text-xs opacity-80">{user.fazendas ? "Fazenda" : roleLabel[user.role]}</div>}

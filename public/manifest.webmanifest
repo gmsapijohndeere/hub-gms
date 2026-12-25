@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Hub GMS",
+  "short_name": "Hub GMS",
+  "description": "Operações das fazendas da GMS Agronegócios",
+  "lang": "pt-BR",
+  "start_url": "/visao-geral",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F1F0E7",
+  "theme_color": "#3E5923",
+  "icons": [
+    { "src": "/icones/hub-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/hub-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/hub-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Notificações", "url": "/notificacoes" },
+    { "name": "Resumo diário", "url": "/resumo-diario" }
+  ]
+}

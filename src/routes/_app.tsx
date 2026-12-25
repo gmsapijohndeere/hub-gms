@@ -8,6 +8,8 @@ import { FiltrosProvider } from "@/lib/filtros";
 import { AlertaPendencias } from "@/components/alerta-pendencias";
 import { FaixaAlertasGraves } from "@/components/alertas/painel-graves";
 import { FaixaAvisos } from "@/components/sistema/faixa-avisos";
+import { OuvinteNotificacoes } from "@/components/notificacoes/sino";
+import { Simbolo } from "@/components/layout/brand";
 import { useSincronia } from "@/lib/pulso";
 
 // Session lives in browser storage, so the protected area renders client-side only.
@@ -31,11 +33,12 @@ function AppLayout() {
   }, [status, navigate]);
 
   if (status !== "signedIn") {
-    return <div className="grid min-h-screen place-items-center text-muted-foreground">Carregando…</div>;
+    return <div className="grid min-h-screen place-items-center content-center gap-4 text-sm text-muted-foreground"><Simbolo className="h-20 animate-pulse" />Carregando…</div>;
   }
   return (
     <FiltrosProvider>
       <Sincronia />
+      <OuvinteNotificacoes />
       <SidebarProvider>
         <div className="flex min-h-screen w-full">
           <AppSidebar />
