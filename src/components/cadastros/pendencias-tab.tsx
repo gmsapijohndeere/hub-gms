@@ -35,7 +35,7 @@ export function PendenciasTab() {
   const atualizar = useMutation({ mutationFn: atualizarPendencias, onSuccess: () => void qc.invalidateQueries({ queryKey: ["pendencias"] }) });
   const ignora = (p: Pendencia) => acao.mutate(() => conferirPendencia(p.tipo, p.chave));
 
-  if (q.error) return <p className="text-sm text-red-600">Pendências indisponíveis: {(q.error as Error).message}. Rode o SQL <b>pendencias_v1</b> no Supabase.</p>;
+  if (q.error) return <p className="text-sm text-red-600">Pendências indisponíveis agora. O Hub tenta de novo sozinho.</p>;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3 text-sm">

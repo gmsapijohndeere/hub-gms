@@ -46,7 +46,7 @@ export function OperadoresTab() {
         </div>
       )}
       {erro && <p className="text-sm text-red-600">Erro: {erro.message}</p>}
-      {ops.error && <p className="text-sm text-red-600">Operadores indisponíveis: {(ops.error as Error).message}. Rode o SQL <b>operadores_v1</b> no Supabase.</p>}
+      {ops.error && <p className="text-sm text-red-600">Operadores indisponíveis agora. O Hub tenta de novo sozinho.</p>}
 
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <input placeholder="Buscar operador" value={busca} onChange={(e) => setBusca(e.target.value)} className="rounded border px-2 py-1" />

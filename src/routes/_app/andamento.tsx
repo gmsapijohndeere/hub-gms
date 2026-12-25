@@ -161,7 +161,7 @@ function Andamento() {
 
           <Tabela colunas={colunas} linhas={lista} chave={(d) => String(d.id)} onLinha={setSel} linhaAtiva={(d) => d.id === sel?.id} exportar={`andamento-${safra.replace("/", "-")}`} altura={620}
             cartao={{ titulo: (d) => d.talhao, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["tipo", "cultura", "janela", "meta", "real", "prog", "restante"] }} />
-          <p className="text-xs text-muted-foreground">
+          <p className="no-print text-xs text-muted-foreground">
             Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. Clique numa linha para ver detalhes, lançar área à mão ou encerrar. Para tirar testes da conta, use a aba Ajustes.
           </p>
         </div>

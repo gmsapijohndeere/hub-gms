@@ -1,7 +1,8 @@
 import { cabecalhoGms } from "./brand";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
 import { CSS_ADUBACAO, type GeoTalhao } from "./adubacao";
-import { ehColheitadeira, linhaPlausivel, type LinhaOp } from "./relatorio-operacional";
+import { ehColheitadeira, linhaPlausivel, type Andamento as AndamentoRel, type LinhaOp } from "./relatorio-operacional";
+import type { Andamento } from "./andamento";
 import type { TalhaoPlantio } from "./plantio";
 
 /**
@@ -32,13 +33,34 @@ export const linhaDeColheita = (r: LinhaOp) => r.ha > 0 && r.fazenda !== "" && !
 
 const sitDe = (colhido: number, area: number): SitColh => (colhido <= 0 ? "NAO_INICIADO" : area > 0 && (100 * colhido) / area >= LIMITE_CONCLUIDO ? "CONCLUIDO" : "EM_COLHEITA");
 
+export interface BaseColheita { fazenda: string; talhao: string; area: number }
 /**
- * Um talhão por linha. A área base é a do cadastro; com `plantados` (soja plantada na safra) entram também os talhões plantados e ainda não colhidos.
- * A área colhida de um talhão nunca passa da área dele na soma da fazenda (a sobreposição da máquina não conta duas vezes).
+ * Talhões a colher: os do plano de colheita do Hub (a mesma meta do Andamento, do Mapa e do painel).
+ * Safra sem plano de colheita usa o que foi plantado, um talhão por linha mesmo com mais de uma variedade.
  */
-export function montarTalhoesColheita(rows: LinhaOp[], geo: GeoTalhao[], plantados: TalhaoPlantio[] | null): TalhaoColh[] {
+export function baseDeColheita(cultura: string, plano: Pick<Andamento, "tipo" | "cultura" | "fazenda" | "talhao" | "meta">[] | null, plantados: TalhaoPlantio[] | null, geo: GeoTalhao[]): BaseColheita[] | null {
+  const doPlano = (plano ?? []).filter((a) => a.tipo === "COLHEITA" && a.cultura === cultura && a.meta > 0);
+  if (doPlano.length) return doPlano.map((a) => ({ fazenda: a.fazenda, talhao: a.talhao, area: a.meta }));
+  if (!plantados) return null;
+  const cad = new Map(geo.filter((g) => (g.areaHa ?? 0) > 0).map((g) => [`${g.fazenda}|${g.talhao}`, g.areaHa!]));
+  const por = new Map<string, BaseColheita>();
+  for (const t of plantados) {
+    if (t.situacao === "SEM_CULTURA" || t.realizado <= 0 || /estrada/i.test(t.talhao)) continue;
+    const k = `${t.fazenda}|${t.talhao}`, x = por.get(k);
+    if (!x) por.set(k, { fazenda: t.fazenda, talhao: t.talhao, area: cad.get(k) ?? t.realizado });
+    else if (!cad.has(k)) x.area += t.realizado;
+  }
+  return [...por.values()];
+}
+
+/**
+ * Um talhão por linha: os da base (a colher) e os que já têm colheita registrada.
+ * A área colhida de um talhão nunca passa da área dele (a sobreposição da máquina não conta duas vezes).
+ */
+export function montarTalhoesColheita(rows: LinhaOp[], geo: GeoTalhao[], base: BaseColheita[] | null): TalhaoColh[] {
   const area = new Map<string, number>();
   for (const g of geo) if (g.areaHa != null && g.areaHa > 0) area.set(`${g.fazenda}|${g.talhao}`, g.areaHa);
+  for (const b of base ?? []) if (b.area > 0) area.set(`${b.fazenda}|${b.talhao}`, b.area);
   const por = new Map<string, { fazenda: string; talhao: string; ha: number; dias: Set<string>; maq: Set<string> }>();
   for (const r of rows.filter(linhaDeColheita)) {
     const k = `${r.fazenda}|${r.talhao}`;
@@ -57,16 +79,24 @@ export function montarTalhoesColheita(rows: LinhaOp[], geo: GeoTalhao[], plantad
     out.push({ fazenda: e.fazenda, talhao: e.talhao, area: a, colhido, pct: a > 0 ? (100 * colhido) / a : null, situacao: sitDe(colhido, a), inicio: ds[0] ?? "", fim: ds[ds.length - 1] ?? "", dias: e.dias.size, colhedoras: e.maq.size });
     feitos.add(k);
   }
-  for (const t of plantados ?? []) {
+  for (const t of base ?? []) {
     const k = `${t.fazenda}|${t.talhao}`;
-    if (feitos.has(k) || t.situacao === "SEM_CULTURA" || t.realizado <= 0 || /estrada/i.test(t.talhao)) continue;
-    const a = area.get(k) ?? t.realizado;
-    out.push({ fazenda: t.fazenda, talhao: t.talhao, area: a, colhido: 0, pct: 0, situacao: "NAO_INICIADO", inicio: "", fim: "", dias: 0, colhedoras: 0 });
+    if (feitos.has(k)) continue;
+    feitos.add(k);
+    out.push({ fazenda: t.fazenda, talhao: t.talhao, area: t.area, colhido: 0, pct: 0, situacao: "NAO_INICIADO", inicio: "", fim: "", dias: 0, colhedoras: 0 });
   }
   return out.sort((x, y) => x.fazenda.localeCompare(y.fazenda) || ordTalhao(x.talhao, y.talhao));
 }
 
-export function resumirColheita(talhoes: TalhaoColh[], rows: LinhaOp[], base: string): Map<string, ResumoColh> {
+/** Andamento por fazenda para o relatório de máquinas, com a mesma conta do relatório de colheita. */
+export function andamentoColheita(talhoes: TalhaoColh[]): AndamentoRel {
+  const mk = (fazenda: string, ts: TalhaoColh[]) => { const plan = soma(ts.map((t) => t.area)), feito = soma(ts.map((t) => t.colhido)); return { fazenda, plan, feito, rest: Math.max(plan - feito, 0), pct: plan > 0 ? Math.min((100 * feito) / plan, 100) : null }; };
+  const fs = Object.keys(NOME_FAZENDA).filter((f) => talhoes.some((t) => t.fazenda === f));
+  return { linhas: fs.map((f) => mk(f, talhoes.filter((t) => t.fazenda === f))), total: mk("", talhoes) };
+}
+
+const hojeCuiaba = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" });
+export function resumirColheita(talhoes: TalhaoColh[], rows: LinhaOp[], base: string, hoje = hojeCuiaba()): Map<string, ResumoColh> {
   const out = new Map<string, ResumoColh>();
   const lin = rows.filter(linhaDeColheita);
   for (const f of [...new Set(talhoes.map((t) => t.fazenda))]) {
@@ -82,11 +112,13 @@ export function resumirColheita(talhoes: TalhaoColh[], rows: LinhaOp[], base: st
     const status: SitColh = pct != null && pct >= LIMITE_CONCLUIDO ? "CONCLUIDO" : colhido > 0 ? "EM_COLHEITA" : "NAO_INICIADO";
     let ritmo: number | null = null, diasRest: number | null = null, projecao = "";
     if (status === "EM_COLHEITA" && restante > 0 && marcados.length) {
-      const ult7 = marcados.slice(-7);
+      const completos = marcados.length > 1 && marcados[marcados.length - 1] === hoje ? marcados.slice(0, -1) : marcados; // o dia de hoje ainda está pela metade
+      const ult7 = completos.slice(-7);
       const escala = haBruto > 0 ? colhido / haBruto : 1; // tira a sobreposição que a máquina soma duas vezes
       const r7 = (soma(ult7.map((d) => porDia.get(d) ?? 0)) / ult7.length) * escala;
       const nos14 = marcados.filter((d) => ms(base) - ms(d) < 14 * DIA_MS).length;
-      const frac = Math.min(1, Math.max(0.35, nos14 / 14));
+      const corridos = Math.max(1, Math.min(14, Math.round((ms(base) - ms(marcados[0]!)) / DIA_MS) + 1)); // no começo da colheita ainda não há 14 dias
+      const frac = Math.min(1, Math.max(0.35, nos14 / corridos));
       if (r7 > 0) { ritmo = r7; diasRest = Math.ceil(restante / r7 / frac); projecao = iso(ms(base) + diasRest * DIA_MS); }
     }
     out.set(f, {
@@ -209,7 +241,7 @@ export function montarRelatorioColheita(e: EntradaColheita): PaginaColh[] {
 <div class="legmapa" style="justify-content:flex-start;padding:6px 10px 0"><span>${nC} concluídos</span><span>${nE} em colheita</span><span>${nN} não iniciados</span></div></div>
 <div class="cartao"><div class="ct">Área colhida por dia (ha)</div><div style="padding:2px 10px">${graficoDiario(e.rows, lista, 460)}</div></div></div>
 <div class="cartao" style="flex:1;margin-top:8px"><div class="ct">Colheita acumulada (% da área da fazenda)</div><div style="padding:2px 10px">${graficoAcumulado(e.rows, res, lista, 1020, 215)}</div></div>
-<div class="leg">Talhão concluído: ${LIMITE_CONCLUIDO}% ou mais da área colhida · Área do talhão conforme cadastro</div></div>${rodape}</div>` };
+<div class="leg">Talhão concluído: ${LIMITE_CONCLUIDO}% ou mais da área colhida · Área a colher conforme o planejamento</div></div>${rodape}</div>` };
 
   const porFaz: PaginaColh[] = [];
   for (const f of lista) {
@@ -230,7 +262,7 @@ export function montarRelatorioColheita(e: EntradaColheita): PaginaColh[] {
 <div class="term"><small>${t.rot}</small><b>${t.data}</b><em>${esc(t.det)}</em></div>
 ${r.diasEfetivos ? `<div class="efi" style="grid-template-columns:repeat(2,1fr);padding:0"><div class="ef"><small>Início</small><b>${dmyFull(r.inicio)}</b></div><div class="ef"><small>Última colheita</small><b>${dmyFull(r.ultimo)}</b></div><div class="ef"><small>Dias de colheita</small><b>${r.diasEfetivos}</b></div><div class="ef"><small>Ritmo recente</small><b>${r.ritmo != null ? `${fmt(r.ritmo, 0)} ha/dia` : "—"}</b></div></div>` : ""}</div>`
         : `<div class="lat"><div><h2>Fazenda ${esc(nome)}</h2><div class="sub">continuação</div></div></div>`;
-      porFaz.push({ id: `faz:${f}${p ? `:${p}` : ""}`, titulo: `Fazenda ${nome}${p ? ` (${p + 1})` : ""}`, html: `<div class="pgA">${topo(`FAZENDA ${nome.toUpperCase()}`)}<div class="corpo"><div class="fz colh">${lateral}<div class="tabs ${colunas.length > 1 ? "c2" : ""}">${tabelas}</div></div><div class="leg">Talhão concluído: ${LIMITE_CONCLUIDO}% ou mais da área colhida · Área do talhão conforme cadastro</div></div>${rodape}</div>` });
+      porFaz.push({ id: `faz:${f}${p ? `:${p}` : ""}`, titulo: `Fazenda ${nome}${p ? ` (${p + 1})` : ""}`, html: `<div class="pgA">${topo(`FAZENDA ${nome.toUpperCase()}`)}<div class="corpo"><div class="fz colh">${lateral}<div class="tabs ${colunas.length > 1 ? "c2" : ""}">${tabelas}</div></div><div class="leg">Talhão concluído: ${LIMITE_CONCLUIDO}% ou mais da área colhida · Área a colher conforme o planejamento</div></div>${rodape}</div>` });
     }
   }
   return [geral, ...porFaz];

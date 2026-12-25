@@ -37,7 +37,7 @@ export const listAvisosSistema = async (): Promise<AvisoSistema[]> => (await rpc
 
 export const useUso = () => useQuery({ queryKey: ["uso"], queryFn: listUso, staleTime: 10 * 60_000, retry: false });
 export const useUsoDias = () => useQuery({ queryKey: ["uso-dias"], queryFn: () => listUsoDias(35), staleTime: 10 * 60_000, retry: false });
-export const useFrescor = () => useQuery({ queryKey: ["frescor"], queryFn: listFrescor, staleTime: 2 * 60_000, refetchInterval: 5 * 60_000, retry: false });
+export const useFrescor = () => useQuery({ queryKey: ["frescor"], queryFn: listFrescor, staleTime: 2 * 60_000, retry: false });
 export const useAvisosSistema = () => useQuery({ queryKey: ["avisos-sistema"], queryFn: listAvisosSistema, staleTime: 10 * 60_000, retry: false });
 
 export const COR_NIVEL: Record<NivelUso, string> = { OK: "#5DB534", ATENCAO: "#E1B75A", CRITICO: "#C23B22" };

@@ -1,5 +1,4 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { CalendarDays, LogOut, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { FAZENDAS, PERIODOS, SAFRAS, useFiltros, type Periodo } from "@/lib/filtros";
-import { listUtilizacao } from "@/lib/utilizacao";
+import { usePulso } from "@/lib/pulso";
 
 const roleLabel = { admin: "Admin", editor: "Editor", leitor: "Leitor" } as const;
 /** Quais filtros globais cada tela usa (o que não se aplica fica escondido). */
@@ -16,6 +15,10 @@ const USO: Record<string, { safra?: boolean; fazenda?: boolean; periodo?: boolea
   "/visao-geral": { safra: true, fazenda: true },
   "/mapa": { safra: true, fazenda: true },
   "/andamento": { safra: true, fazenda: true },
+  "/planejamento": { safra: true },
+  "/terceiros": { safra: true, fazenda: true },
+  "/seletiva": { fazenda: true },
+  "/alertas": { fazenda: true },
   "/analisar-maquina": { fazenda: true, periodo: true },
   "/analisar-trabalho": { fazenda: true, periodo: true },
 };
@@ -28,16 +31,9 @@ export function AppHeader() {
   const f = useFiltros();
   const uso = USO[Object.keys(USO).find((k) => path.startsWith(k)) ?? ""] ?? {};
 
-  const hoje = format(new Date(), "yyyy-MM-dd");
-  const sync = useQuery({
-    queryKey: ["sync-status", hoje],
-    queryFn: async () => {
-      const rows = await listUtilizacao(hoje, hoje);
-      return rows.map((r) => r.ultimoDado).filter(Boolean).sort().pop() ?? null;
-    },
-    refetchInterval: 300_000, retry: false,
-  });
-  const ult = sync.data ? new Date(sync.data) : null;
+  const ultimo = usePulso().data?.ultimoDado;
+  const ult = ultimo ? new Date(ultimo) : null;
+  const deHoje = ult ? format(ult, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd") : false;
 
   return (
     <header className="sticky top-0 z-10 flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1.5 bg-secondary px-3 py-2 text-secondary-foreground">
@@ -79,8 +75,8 @@ export function AppHeader() {
       )}
       <div className="ml-auto flex min-w-0 items-center gap-3">
         {ult && (
-          <span className="hidden items-center gap-1.5 text-xs opacity-90 lg:flex" title="Último dado de máquina recebido da John Deere hoje. A API tem atraso de algumas horas.">
-            <RefreshCw className="size-3.5" /> Máquinas até {format(ult, "dd/MM HH:mm")}
+          <span className="flex items-center gap-1.5 whitespace-nowrap text-xs opacity-90" title="Hora do último dado de máquina recebido da John Deere">
+            <RefreshCw className="size-3.5" /><span className="hidden lg:inline">Dados até</span> {format(ult, deHoje ? "HH:mm" : "dd/MM HH:mm")}
           </span>
         )}
         <div className="hidden min-w-0 text-right leading-tight sm:block">

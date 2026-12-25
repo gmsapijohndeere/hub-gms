@@ -17,6 +17,7 @@ export const FAZENDAS: { codigo: string; nome: string }[] = [
   { codigo: "AL", nome: "Aliança" }, { codigo: "CR", nome: "Cristalina" }, { codigo: "MJ", nome: "Maria José" },
   { codigo: "SM", nome: "Santa Maria" }, { codigo: "UI", nome: "Uirapuru" }, { codigo: "VS", nome: "Vale do Sol" },
 ];
+export const nomeFazenda = (c: string) => (c ? FAZENDAS.find((x) => x.codigo === c)?.nome ?? c : "Sem fazenda");
 export const PERIODOS: { value: Periodo; label: string }[] = [
   { value: "hoje", label: "Hoje" }, { value: "7d", label: "Últimos 7 dias" }, { value: "14d", label: "Últimos 14 dias" },
   { value: "30d", label: "Últimos 30 dias" }, { value: "safra", label: "Safra inteira (01/09 a 31/08)" }, { value: "custom", label: "Personalizado" },

@@ -1,7 +1,7 @@
 import type { UtilizacaoColheitaDia, UtilizacaoDia } from "./utilizacao";
 import type { MaquinaStatus } from "./status-maquinas";
 import { estadoMaquina, monitoradas } from "./status-maquinas";
-import { situacaoDe, tituloPt, type GrupoAlerta } from "./alertas";
+import { situacaoDe, tituloPt, type AlertaPainel } from "./alertas";
 
 /** Indicadores de eficiência e disponibilidade da frota, calculados no navegador com os dados que o Hub já tem. */
 
@@ -66,9 +66,20 @@ export function agruparColheita(rows: UtilizacaoColheitaDia[], chaveDe: (u: Util
   return new Map([...m.entries()].map(([k, { ids, ...x }]) => [k, { ...x, maquinas: ids.size }]));
 }
 
-export interface MaquinaRisco { principalId: string; maquina: string; fazenda: string; tipoJd: string; falha: string; graves: number; ativo: boolean; persistente: boolean; ultimo: string }
+/** Junta o motor de um grupo de máquinas (as que colheram no período), a partir dos mapas por série. */
+export function motorDe(seriais: Iterable<string>, uso: Map<string, LinhaUso>[], colheita: Map<string, EstadosColheita & { maquinas: number }>): { uso: Estados | null; colheita: EstadosColheita | null } {
+  const u: Estados = { trabalhando: 0, transporte: 0, ocioso: 0 }, c: EstadosColheita = { colhendo: 0, manobra: 0, descarga: 0, ocioso: 0, deslocamento: 0 };
+  for (const s of new Set(seriais)) {
+    const x = uso.map((m) => m.get(s)).find((v) => v != null), y = colheita.get(s);
+    if (x) { u.trabalhando += x.trabalhando; u.transporte += x.transporte; u.ocioso += x.ocioso; }
+    if (y) for (const k of Object.keys(c) as (keyof EstadosColheita)[]) c[k] += y[k];
+  }
+  return { uso: totalEstados(u) > 0 ? u : null, colheita: totalColheita(c) > 0 ? c : null };
+}
+
+export interface MaquinaRisco { principalId: string; maquina: string; fazenda: string; tipoJd: string; falha: string; graves: number; ativo: boolean; persistente: boolean; ultimo: string; terceiro: boolean }
 /** Máquinas em risco de parar: alerta grave nos últimos 7 dias, ou alerta médio ativo que se repete (recorrente ou persistente). */
-export function frotaEmRisco(grupos: GrupoAlerta[], agora = Date.now()): MaquinaRisco[] {
+export function frotaEmRisco(grupos: (Omit<AlertaPainel, "terceiro"> & { terceiro?: boolean })[], agora = Date.now()): MaquinaRisco[] {
   const m = new Map<string, MaquinaRisco>();
   for (const g of grupos) {
     const s = situacaoDe(g, agora);
@@ -77,7 +88,7 @@ export function frotaEmRisco(grupos: GrupoAlerta[], agora = Date.now()): Maquina
     if (!grave && !medioRepete) continue;
     const x = m.get(g.principalId);
     const falha = tituloPt(g.descricao).texto;
-    if (!x) m.set(g.principalId, { principalId: g.principalId, maquina: g.maquina, fazenda: g.fazenda, tipoJd: g.tipoJd, falha, graves: grave ? 1 : 0, ativo: s.ativo, persistente: s.persistente, ultimo: g.ultimo });
+    if (!x) m.set(g.principalId, { principalId: g.principalId, maquina: g.maquina, fazenda: g.fazenda, tipoJd: g.tipoJd, falha, graves: grave ? 1 : 0, ativo: s.ativo, persistente: s.persistente, ultimo: g.ultimo, terceiro: g.terceiro ?? false });
     else {
       x.graves += grave ? 1 : 0; x.ativo ||= s.ativo; x.persistente ||= s.persistente;
       if (g.ultimo > x.ultimo || (grave && x.graves === 1)) { x.ultimo = g.ultimo > x.ultimo ? g.ultimo : x.ultimo; if (grave) x.falha = falha; }

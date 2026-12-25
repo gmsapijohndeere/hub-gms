@@ -2,13 +2,13 @@ import { ExternalLink, Flame, Repeat, Siren, Hourglass } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { fmt } from "@/components/gms/kit";
-import { FAZENDAS } from "@/lib/filtros";
+import { nomeFazenda } from "@/lib/filtros";
 import {
   CAT, dataHora, detalheOriginal, haQuanto, situacaoDe, tipoMaquina, tituloPt, urlMapa, useAlertasEventos,
   type Cat, type GrupoAlerta,
 } from "@/lib/alertas";
 
-export const nomeFazenda = (c: string) => (c ? FAZENDAS.find((x) => x.codigo === c)?.nome ?? c : "Sem fazenda");
+export { nomeFazenda };
 
 export function CatBadge({ cat, className }: { cat: Cat; className?: string }) {
   const c = CAT[cat];

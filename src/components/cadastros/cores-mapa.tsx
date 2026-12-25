@@ -47,7 +47,7 @@ export function CoresMapa({ onPreview }: { onPreview?: (c: CoresStatus) => void 
           {salvar.isSuccess && !sujo && <span className="text-xs" style={{ color: "#3E5923" }}>Salvo.</span>}
         </div>
       ) : <p className="text-xs text-muted-foreground">Somente editores podem alterar as cores.</p>}
-      {salvar.error && <p className="text-red-600">Erro ao salvar: {(salvar.error as Error).message} (se for a primeira vez, rode o SQL plantio_v3 no Supabase)</p>}
+      {salvar.error && <p className="text-red-600">As cores não foram salvas. Tente de novo.</p>}
     </div>
   );
 }

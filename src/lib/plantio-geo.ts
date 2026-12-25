@@ -1,3 +1,5 @@
+import { comCache } from "./cache-local";
+import { versaoMapa } from "./pulso";
 import { getSupabase } from "./supabase";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
 import type { GeoTalhao } from "./adubacao";
@@ -14,6 +16,9 @@ export interface PoligonoPlantio {
 }
 
 export async function listPoligonosPlantio(safra: string, cultura: string): Promise<PoligonoPlantio[]> {
+  return comCache(`poligonos|${safra}|${cultura}`, await versaoMapa(), () => baixarPoligonos(safra, cultura));
+}
+async function baixarPoligonos(safra: string, cultura: string): Promise<PoligonoPlantio[]> {
   const c = getSupabase();
   if (!c) throw new Error("não conectado");
   const out: PoligonoPlantio[] = [];
@@ -77,8 +82,7 @@ export interface EntradaMapaVariedade {
 export function paginasMapaVariedade(e: EntradaMapaVariedade): Pagina[] {
   const nomeCultura = CULTURAS_PLANTIO[e.cultura] ?? e.cultura;
   const titulo = `Mapa de Variedades ${nomeCultura} · Safra ${e.safra}`;
-  const gerado = e.gerado ?? new Date();
-  const rodape = `<div class="rod">Fonte: John Deere Operations Center (posição e área registradas pelas máquinas) · ${e.posicao ? `Posição em ${dmy(e.posicao)} · ` : ""}Gerado pelo Hub GMS em ${gerado.toLocaleString("pt-BR", { timeZone: "America/Cuiaba" })}</div>`;
+  const rodape = `<div class="rod">Mecanização Agrícola GMS</div>`;
   const pol = e.poligonos.filter((p) => !e.posicao || p.dia <= e.posicao);
   const todas = Object.keys(NOME_FAZENDA).filter((f) => e.talhoes.some((t) => t.fazenda === f && t.realizado > 0 && t.meta > 0));
   const lista = e.fazenda ? todas.filter((f) => f === e.fazenda) : todas;

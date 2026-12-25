@@ -1,4 +1,4 @@
-import { getSupabase } from "./supabase";
+import { getSupabase, todasAsLinhas } from "./supabase";
 
 export type MaquinaDia = {
   dia: string;
@@ -24,9 +24,7 @@ const n = (v: unknown): number | null => (v == null ? null : Number(v));
 export async function listMaquinaDia(ini: string, fim: string): Promise<MaquinaDia[]> {
   const sb = getSupabase();
   if (!sb) throw new Error("não conectado");
-  const { data, error } = await sb.rpc("app_maquina_dia_rpc", { p_ini: ini, p_fim: fim });
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as Record<string, unknown>[])
+  return (await todasAsLinhas((a, b) => sb.rpc("app_maquina_dia_rpc", { p_ini: ini, p_fim: fim }).range(a, b)))
     .sort((a, b) => String(b["dia"]).localeCompare(String(a["dia"])))
     .map((r) => ({
       dia: String(r["dia"]),

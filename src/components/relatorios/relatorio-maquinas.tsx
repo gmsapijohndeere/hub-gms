@@ -68,12 +68,15 @@ const OPERACOES = [
 
 /** Relatórios operacionais de máquinas: aplicação (semanal), plantio e colheita (por operação). */
 export function RelatorioMaquinas() {
-  const [op, setOp] = useState<(typeof OPERACOES)[number]["id"]>("APLICACAO");
+  type Op = (typeof OPERACOES)[number]["id"];
+  // abre na última operação usada neste navegador
+  const [op, setOp] = useState<Op>(() => { try { const v = window.localStorage.getItem("hubgms:rel-op") as Op | null; return OPERACOES.some((o) => o.id === v) ? v! : "COLHEITA"; } catch { return "COLHEITA"; } });
+  const trocar = (v: Op) => { setOp(v); try { window.localStorage.setItem("hubgms:rel-op", v); } catch { /* sem armazenamento */ } };
   return (
     <div>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {OPERACOES.map((o) => (
-          <button key={o.id} onClick={() => setOp(o.id)}
+          <button key={o.id} onClick={() => trocar(o.id)}
             className={`rounded-full border px-3 py-1 text-sm ${op === o.id ? "border-[#3E5923] bg-[#3E5923] text-[#F1F0E7]" : "bg-card hover:bg-muted"}`}>{o.nome}</button>
         ))}
       </div>

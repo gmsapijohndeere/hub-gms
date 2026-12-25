@@ -82,7 +82,7 @@ export function montarPrevisao(soja: Pick<Andamento, "fazenda" | "talhao" | "met
 export const haAte = (p: PrevisaoColheita, data: string, fazenda?: string) => p.talhoes.filter((t) => t.data <= data && (!fazenda || t.fazenda === fazenda)).reduce((s, t) => s + t.ha, 0);
 
 export function usePrevisaoColheita(andamento: Andamento[] | undefined): { previsao: PrevisaoColheita | null; carregando: boolean; erro: boolean } {
-  const q = useQuery({ queryKey: ["colheita-prevista"], queryFn: listColheitaPrevista, staleTime: 600_000, refetchInterval: 900_000, retry: false });
+  const q = useQuery({ queryKey: ["colheita-prevista"], queryFn: listColheitaPrevista, retry: false });
   const previsao = q.data && andamento ? montarPrevisao(andamento, q.data) : null;
   return { previsao, carregando: q.isLoading, erro: q.isError };
 }

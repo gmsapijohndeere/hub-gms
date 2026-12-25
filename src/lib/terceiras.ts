@@ -66,7 +66,7 @@ export const QK_PARCEIROS = ["parceiros"] as const;
 
 /** Mapa das terceiras por série e por principal_id, para separar GMS × terceiros em qualquer tela. */
 export function useTerceiras() {
-  const q = useQuery({ queryKey: QK_TERCEIRAS, queryFn: listTerceiras, staleTime: 30 * 60_000, retry: false });
+  const q = useQuery({ queryKey: QK_TERCEIRAS, queryFn: listTerceiras, retry: false });
   return useMemo(() => {
     const lista = q.data ?? [];
     const porSerial = new Map(lista.map((t) => [t.serial, t]));

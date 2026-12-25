@@ -31,12 +31,12 @@ function GerarRelatorio({ todos, fazendaAtual }: { todos: GrupoAlerta[]; fazenda
     imprimirHtml(htmlRelatorioAlertas(todos, o), nomeRelatorioAlertas(o), CSS_ALERTAS, janela);
   }
   return (
-    <div className="flex items-center gap-2 text-sm">
-      <select value={escopoEf} onChange={(e) => { setEscopo(e.target.value); setUsouAtual(true); }} className="h-9 rounded-md border bg-card px-2" aria-label="Escopo do relatório">
+    <div className="flex w-full flex-wrap items-center gap-2 text-sm sm:w-auto">
+      <select value={escopoEf} onChange={(e) => { setEscopo(e.target.value); setUsouAtual(true); }} className="h-9 w-full min-w-0 rounded-md border bg-card px-2 sm:w-auto" aria-label="Escopo do relatório">
         <option value="">Relatório geral (todas as fazendas)</option>
         {FAZENDAS.map((fz) => <option key={fz.codigo} value={fz.codigo}>Relatório · {fz.nome}</option>)}
       </select>
-      <select value={dias} onChange={(e) => setDias(e.target.value)} className="h-9 rounded-md border bg-card px-2" aria-label="Período do relatório">
+      <select value={dias} onChange={(e) => setDias(e.target.value)} className="h-9 min-w-0 flex-1 rounded-md border bg-card px-2 sm:flex-none" aria-label="Período do relatório">
         {PERIODOS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
       </select>
       <button onClick={gerar} disabled={!todos.length} className="h-9 shrink-0 whitespace-nowrap rounded-md px-3 font-medium disabled:opacity-50" style={{ background: "#3E5923", color: "#F1F0E7" }}>Gerar relatório (PDF)</button>
@@ -64,7 +64,7 @@ function Alertas() {
     const lim = agora - Number(dias) * 86400000;
     const b = busca.trim().toLowerCase();
     return todos.filter((g) =>
-      (!f.fazenda || g.fazenda === f.fazenda) && (!tipo || g.tipoJd === tipo) && new Date(g.ultimo).getTime() >= lim &&
+      (!f.fazenda || !g.fazenda || g.fazenda === f.fazenda) && (!tipo || g.tipoJd === tipo) && new Date(g.ultimo).getTime() >= lim &&
       (!b || `${g.maquina} ${tituloPt(g.descricao).texto} ${g.descricao} ${g.codigo}`.toLowerCase().includes(b)));
   }, [todos, f.fazenda, tipo, dias, busca, agora]);
 
@@ -115,7 +115,7 @@ function Alertas() {
     <div className="space-y-5">
       <PageHeader title="Alertas de máquinas" description={`${f.fazenda ? nomeFazenda(f.fazenda) : "Todas as fazendas"} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 15 minutos`}><GerarRelatorio todos={todos} fazendaAtual={f.fazenda} /></PageHeader>
 
-      {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora ({(q.error as Error).message}).</div>}
+      {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora. O Hub tenta de novo sozinho.</div>}
 
       {/* Raio-X das fazendas */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
@@ -167,7 +167,7 @@ function Alertas() {
 
       {q.isLoading && <p className="text-sm text-muted-foreground">Carregando alertas…</p>}
 
-      {aba === "problemas" && !q.isLoading && (
+      {aba === "problemas" && !q.isLoading && !(q.error && !q.data) && (
         lista.length === 0 ? (
           <Painel><div className="flex flex-col items-center gap-2 py-8 text-center"><CheckCircle2 className="size-9 text-[#5DB534]" /><p className="font-semibold text-secondary">Nenhum alerta com esses filtros</p><p className="max-w-md text-sm text-muted-foreground">Quando uma máquina gerar um alerta, ele aparece aqui sozinho, em até 15 minutos.</p></div></Painel>
         ) : (

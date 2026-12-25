@@ -21,7 +21,7 @@ export async function listMaquinasStatus(): Promise<MaquinaStatus[]> {
 }
 
 export function useMaquinasStatus() {
-  return useQuery({ queryKey: ["maquinas-status"], queryFn: listMaquinasStatus, refetchInterval: 60_000, staleTime: 30_000, retry: false });
+  return useQuery({ queryKey: ["maquinas-status"], queryFn: listMaquinasStatus, retry: false });
 }
 
 const H = 3600_000;

@@ -66,12 +66,12 @@ function CadastrosPage() {
       <Tabs value={search.tab ?? "talhoes"} onValueChange={(tab) => set({ tab })}>
         <TabsList ref={abas} className="mb-4 h-auto w-full justify-start overflow-x-auto">
           <TabsTrigger value="pendencias">Pendências{npend > 0 && <span className="ml-1.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: "#E1B75A", color: "#251C10" }}>{npend}</span>}</TabsTrigger>
+          <TabsTrigger value="maquinas">Máquinas</TabsTrigger>
+          <TabsTrigger value="parceiros">Parceiros</TabsTrigger>
           <TabsTrigger value="talhoes">Talhões</TabsTrigger>
           <TabsTrigger value="culturas">Culturas</TabsTrigger>
           <TabsTrigger value="variedades">Variedades</TabsTrigger>
           <TabsTrigger value="produtos">Produtos</TabsTrigger>
-          <TabsTrigger value="maquinas">Máquinas</TabsTrigger>
-          <TabsTrigger value="parceiros">Parceiros</TabsTrigger>
           <TabsTrigger value="tipos">Tipos de máquina</TabsTrigger>
           <TabsTrigger value="operadores">Operadores</TabsTrigger>
           <TabsTrigger value="turnos">Turnos</TabsTrigger>

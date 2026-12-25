@@ -111,6 +111,6 @@ export function useEconomiaSeletiva(ini: string, fim: string) {
   return useQuery({
     queryKey: ["economia-seletiva", ini, fim],
     queryFn: () => listEconomiaSeletiva(ini, fim),
-    staleTime: 5 * 60_000, refetchInterval: 10 * 60_000, retry: false,
+    retry: false,
   });
 }

@@ -96,7 +96,7 @@ function UsuariosPage() {
         </div>
       )}
       {q.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
-      {q.error && <p className="text-sm text-destructive">Erro: {(q.error as Error).message}. Se acabou de atualizar o Hub, rode o SQL <b>usuarios_v1</b> no Supabase.</p>}
+      {q.error && <p className="text-sm text-destructive">Usuários indisponíveis agora. O Hub tenta de novo sozinho.</p>}
 
       <div className="grid gap-3">
         {(q.data ?? []).map((u) => <LinhaUsuario key={u.email} u={u} eu={user?.email ?? ""} ocupado={ocupado}

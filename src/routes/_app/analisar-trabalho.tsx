@@ -130,7 +130,7 @@ function AnalisarTrabalho() {
           <div style={{ height: 240 }}>
             <ResponsiveContainer>
               <BarChart data={porDia}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend formatter={(v) => <span style={{ color: "#222222" }}>{v}</span>} />
                 {usadas.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR[a] ?? "#7F7F7F"} />)}
               </BarChart>
             </ResponsiveContainer>
@@ -152,7 +152,7 @@ function AnalisarTrabalho() {
         : <Tabela colunas={colTalhao} linhas={porTalhao} chave={(t) => t.fazenda + t.talhao + t.atividade} exportar="trabalho-por-talhao" altura={620}
           cartao={{ titulo: (t) => <>{t.fazenda} {t.talhao}</>, destaque: (t) => <span className="text-sm font-medium">{fmt(t.ha)} ha</span>, campos: ["atividade", "h", "hah", "lha", "dias", "maq"] }} />}
       {relat && <RelatorioOperacao op={relat.op} dia={relat.dia} titulo={relat.titulo} onFechar={() => setRelat(null)} />}
-      <p className="mt-3 text-xs text-muted-foreground">Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; no resumo, a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
+      <p className="no-print mt-3 text-xs text-muted-foreground">Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; no resumo, a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
     </div>
   );
 }

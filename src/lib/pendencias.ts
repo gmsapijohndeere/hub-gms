@@ -38,7 +38,7 @@ export async function conferirPendencia(tipo: string, chave: string): Promise<vo
   if (error) throw new Error(error.message);
 }
 
-/** Lista de pendências abertas (vazia enquanto o SQL de pendências não foi instalado). Atualiza a cada 5 minutos. */
+/** Lista de pendências abertas (vazia enquanto o SQL de pendências não foi instalado). */
 export function usePendencias() {
-  return useQuery({ queryKey: ["pendencias"], queryFn: listPendencias, refetchInterval: 300_000, staleTime: 60_000, retry: false });
+  return useQuery({ queryKey: ["pendencias"], queryFn: listPendencias, retry: false });
 }

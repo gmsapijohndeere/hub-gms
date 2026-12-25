@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { decidir, mudancas, type Pulso } from "./pulso";
+
+const p = (x: Partial<Pulso> = {}): Pulso => ({ operacoes: "1", utilizacao: "1", alertas: "1", status: "1", plano: "1", ajustes: "1", cadastro: "1", mapa: "1", ultimoDado: "", avisos: 0, economia: false, ...x });
+
+describe("pulso", () => {
+  it("só aponta as fontes que mudaram", () => {
+    expect(mudancas(p(), p())).toEqual([]);
+    expect(mudancas(p(), p({ alertas: "2", avisos: 1, ultimoDado: "x" })).sort()).toEqual(["alertas", "avisos"]);
+  });
+  it("consulta pesada espera o intervalo mínimo e continua pendente", () => {
+    const agora = 100 * 60_000;
+    const ultima = new Map([["andamento", agora - 7 * 60_000], ["colheita-op", agora - 7 * 60_000]]);
+    expect(decidir(new Set(["andamento", "colheita-op", "maquinas-status"]), ultima, agora, false)).toEqual(["colheita-op", "maquinas-status"]);
+    expect(decidir(new Set(["andamento"]), ultima, agora + 4 * 60_000, false)).toEqual(["andamento"]);
+  });
+  it("em modo econômico espera quatro vezes mais", () => {
+    const agora = 100 * 60_000;
+    expect(decidir(new Set(["colheita-op"]), new Map([["colheita-op", agora - 10 * 60_000]]), agora, true)).toEqual([]);
+  });
+});

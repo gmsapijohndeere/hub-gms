@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Tv } from "lucide-react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -9,15 +9,17 @@ import { KpiCard, Painel, Progresso, fmt, dm } from "@/components/gms/kit";
 import { listAndamento } from "@/lib/andamento";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
-import { FAZENDAS, useFiltros } from "@/lib/filtros";
+import { FAZENDAS, nomeFazenda as nomeFaz, useFiltros } from "@/lib/filtros";
 import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
 import { PainelTv } from "@/components/painel/painel-tv";
 import { useFrota } from "@/lib/frota-uso";
+import { CartaoColheita } from "@/components/colheita/cartao-colheita";
+import { FazendasOnline } from "@/components/fazendas-online";
 import { COLHEITADEIRAS, HA_DIA_MAQUINA, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
 import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
-import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus } from "@/lib/status-maquinas";
+import { estadoMaquina, monitoradas, useMaquinasStatus } from "@/lib/status-maquinas";
 
 export const Route = createFileRoute("/_app/visao-geral")({
   head: () => ({ meta: [{ title: "Visão geral — HUB GMS" }, { name: "description", content: "Resumo da safra e das operações de hoje." }] }),
@@ -33,11 +35,11 @@ function VisaoGeral() {
   const f = useFiltros();
   const [tv, setTv] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("painel") === "1");
   const st = useMaquinasStatus();
-  const agoraMs = Date.now();
+  const [agoraMs, setAgoraMs] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setAgoraMs(Date.now()), 60_000); return () => clearInterval(t); }, []);
   const monit = useMemo(() => monitoradas(st.data ?? [], agoraMs).filter((m) => !f.fazenda || m.fazenda === f.fazenda), [st.data, f.fazenda, agoraMs]);
   const online = monit.filter((m) => estadoMaquina(m.lidoEm, agoraMs) === "online").length;
   const fr = useFrota(agoraMs);
-  const resumoFaz = useMemo(() => resumoPorFazenda(st.data ?? [], agoraMs), [st.data, agoraMs]);
   const hoje = format(new Date(), "yyyy-MM-dd");
   const ini7 = format(subDays(new Date(), 6), "yyyy-MM-dd");
   const and = useQuery({ queryKey: ["andamento", f.safra], queryFn: () => listAndamento(f.safra) });
@@ -55,17 +57,18 @@ function VisaoGeral() {
   const trabalhando = dUti.filter((d) => d.trabalhandoS > 0);
 
   const camadas = useMemo(() => {
-    const m = new Map<string, { nome: string; meta: number; real: number; faz: Map<string, { meta: number; real: number }> }>();
+    const m = new Map<string, { nome: string; meta: number; real: number; ult: string; faz: Map<string, { meta: number; real: number }> }>();
     dAnd.forEach((d) => {
       const k = `${d.tipo}|${d.cultura}`;
-      const x = m.get(k) ?? { nome: `${TIPO[d.tipo] ?? d.tipo} · ${CULT[d.cultura] ?? d.cultura}`, meta: 0, real: 0, faz: new Map() };
+      const x = m.get(k) ?? { nome: `${TIPO[d.tipo] ?? d.tipo} · ${CULT[d.cultura] ?? d.cultura}`, meta: 0, real: 0, ult: "", faz: new Map() };
       const r = Math.min(d.realizado, d.meta);
-      x.meta += d.meta; x.real += r;
+      x.meta += d.meta; x.real += r; if (d.ultimoDia > x.ult) x.ult = d.ultimoDia;
       const z = x.faz.get(d.fazenda) ?? { meta: 0, real: 0 }; z.meta += d.meta; z.real += r; x.faz.set(d.fazenda, z);
       m.set(k, x);
     });
-    return [...m.entries()].filter(([, v]) => v.real > 0 || v.meta > 0).sort((a, b) => b[1].real - a[1].real);
-  }, [dAnd]);
+    const viva = (v: { ult: string; meta: number; real: number }) => Number(v.ult >= ini7 && v.meta - v.real > 0.5); // o que está andando nesta semana vem primeiro
+    return [...m.entries()].filter(([, v]) => v.real > 0 || v.meta > 0).sort((a, b) => viva(b[1]) - viva(a[1]) || b[1].real - a[1].real);
+  }, [dAnd, ini7]);
 
   const porDia = useMemo(() => {
     const m = new Map<string, Record<string, number | string>>();
@@ -80,41 +83,23 @@ function VisaoGeral() {
     return dAnd.filter((d) => d.situacao === "EM_ANDAMENTO" && d.ultimoDia && d.ultimoDia <= lim).sort((a, b) => a.ultimoDia.localeCompare(b.ultimoDia)).slice(0, 8);
   }, [dAnd]);
 
-  const nomeFaz = (c: string) => FAZENDAS.find((x) => x.codigo === c)?.nome ?? c;
-
   return (
     <div className="space-y-5">
       {tv && <PainelTv aoFechar={() => setTv(false)} />}
       <PageHeader title="Visão geral" description={`Safra ${f.safra}${f.fazenda ? ` · ${nomeFaz(f.fazenda)}` : " · todas as fazendas"}`}>
-        <button onClick={() => setTv(true)} className="inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" />Abrir painel (TV)</button>
+        <button onClick={() => setTv(true)} className="hidden h-9 items-center gap-2 rounded-md px-3 text-sm font-medium md:inline-flex" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" />Abrir painel (TV)</button>
       </PageHeader>
-      <PainelAlertasGraves />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiCard titulo="Máquinas online agora" valor={st.error ? "—" : `${online}`} sub={st.error ? "status indisponível" : `de ${monit.length} acompanhadas · leitura nas últimas 3 h`} tom={online ? "ok" : "neutro"} />
-        <KpiCard titulo="Área trabalhada hoje" valor={`${fmt(haHoje, 0)} ha`} sub={`${new Set(hojeT.map((d) => d.talhao)).size} talhões · ${new Set(hojeT.map((d) => d.maquina)).size} máquinas`} />
-        <KpiCard titulo="Máquinas trabalhando hoje" valor={uti.error ? "—" : String(trabalhando.length)} sub={uti.error ? "dados de utilização indisponíveis" : `de ${dUti.length} com sinal`} />
-        <KpiCard titulo="Horas trabalhando hoje" valor={uti.error ? "—" : hhmm(dUti.reduce((s, d) => s + d.trabalhandoS, 0))} sub="soma das máquinas, parcial do dia" />
-        <KpiCard titulo="Talhões parados" valor={String(parados.length)} sub="em andamento, sem operação há 3+ dias" tom={parados.length ? "alerta" : "ok"} />
+        <KpiCard titulo="Máquinas online agora" valor={!st.data ? "—" : `${online}`} sub={!st.data ? (st.error ? "sem conexão com o banco" : "carregando") : `de ${monit.length} acompanhadas · leitura nas últimas 3 h`} tom={online ? "ok" : "neutro"} />
+        <KpiCard titulo="Área trabalhada hoje" valor={trab.data ? `${fmt(haHoje, 0)} ha` : "—"} sub={trab.data ? `${new Set(hojeT.map((d) => d.talhao)).size} talhões · ${new Set(hojeT.map((d) => d.maquina)).size} máquinas` : trab.error ? "sem conexão com o banco" : "carregando"} />
+        <KpiCard titulo="Máquinas trabalhando hoje" valor={!uti.data ? "—" : String(trabalhando.length)} sub={!uti.data ? (uti.error ? "sem conexão com o banco" : "carregando") : `de ${dUti.length} com sinal`} />
+        <KpiCard titulo="Horas trabalhando hoje" valor={!uti.data ? "—" : hhmm(dUti.reduce((s, d) => s + d.trabalhandoS, 0))} sub="soma das máquinas, parcial do dia" />
+        <KpiCard titulo="Talhões parados" valor={and.data ? String(parados.length) : "—"} sub="em andamento, sem operação há 3+ dias" tom={!and.data ? "neutro" : parados.length ? "alerta" : "ok"} />
       </div>
 
-      {!st.error && (
-        <Painel titulo="Fazendas e máquinas online" acoes={<span className="text-xs text-muted-foreground">online = leitura nas últimas 3 h</span>}>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            {FAZENDAS.map((fz) => {
-              const r = resumoFaz.get(fz.codigo) ?? { online: 0, hoje: 0, offline: 0, total: 0 };
-              const cor = r.online ? COR_ESTADO.online : r.hoje ? COR_ESTADO.hoje : COR_ESTADO.offline;
-              return (
-                <div key={fz.codigo} className="rounded-xl border p-3" style={{ borderColor: f.fazenda === fz.codigo ? "#3E5923" : undefined }}>
-                  <div className="flex items-center gap-2 text-sm font-bold text-secondary"><span className="size-2.5 rounded-full" style={{ background: cor }} />{fz.nome}</div>
-                  <div className="mt-1 text-2xl font-bold tabular-nums" style={{ color: r.online ? "#3E7F1F" : undefined }}>{r.online}<span className="text-sm font-medium text-muted-foreground"> / {r.total}</span></div>
-                  <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted">{r.total > 0 && (["online", "hoje", "offline"] as const).map((k) => <div key={k} style={{ width: `${(100 * r[k]) / r.total}%`, background: COR_ESTADO[k] }} />)}</div>
-                  <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground"><span>{r.hoje} hoje</span><span>{r.offline} offline</span></div>
-                </div>
-              );
-            })}
-          </div>
-        </Painel>
-      )}
+      <CartaoColheita />
+      <PainelAlertasGraves />
+      {st.data && <FazendasOnline maquinas={st.data} agora={agoraMs} />}
 
       {prazos.length > 0 && (
         <Painel titulo={`Metas da safra ${f.safra} · prazos de plantio`} acoes={<Link to="/andamento" className="text-xs text-secondary underline">Abrir andamento</Link>}>
@@ -150,7 +135,7 @@ function VisaoGeral() {
             <div className="grid gap-4 lg:grid-cols-[1fr_1.6fr]">
               <div className="grid grid-cols-2 gap-3">
                 <KpiCard titulo="Início → fim previsto" valor={`${dmx(colh.inicio)} → ${dmx(colh.fim)}`} sub={`${fmt(colh.totalHa, 0)} ha de soja`} />
-                <KpiCard titulo={`Colhido até ${dmx(corte)}`} valor={`${fmt((100 * ha20) / Math.max(1, colh.totalHa), 0)}%`} sub={`${fmt(ha20, 0)} ha previstos`} />
+                <KpiCard titulo={`Previsto até ${dmx(corte)}`} valor={`${fmt((100 * ha20) / Math.max(1, colh.totalHa), 0)}%`} sub={`${fmt(ha20, 0)} ha`} />
                 <KpiCard titulo="Semana de pico" valor={colh.picoSemana ? `${fmt(colh.picoSemana.total, 0)} ha` : "—"} sub={colh.picoSemana ? `${dmx(colh.picoSemana.ini)} a ${dmx(colh.picoSemana.fim)} · capacidade ${fmt(cap, 0)} ha` : undefined} tom={colh.picoSemana && colh.picoSemana.total > cap ? "alerta" : "neutro"} />
                 <KpiCard titulo="Por mês" valor={colh.porMes.map((m) => fmt(m.ha, 0)).join(" · ")} sub={colh.porMes.map((m) => ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(m.mes.slice(5, 7))]).join(" · ")} />
               </div>
@@ -170,7 +155,7 @@ function VisaoGeral() {
       })()}
 
       {!fr.erroUso && (
-        <Painel titulo="Eficiência e disponibilidade da frota · últimos 7 dias" acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
+        <Painel titulo={`Eficiência da frota GMS · últimos 7 dias${f.fazenda ? " · todas as fazendas" : ""}`} acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
           <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
             <div className="grid grid-cols-2 gap-3">
               <KpiCard titulo="Utilização da frota" valor={fr.geral ? `${fmt(pctUso(fr.geral), 0)}%` : "—"} sub={`meta ${META_UTILIZACAO}% do tempo ligado`} tom={fr.geral && (pctUso(fr.geral) ?? 0) >= META_UTILIZACAO ? "ok" : "neutro"} />
@@ -230,10 +215,10 @@ function VisaoGeral() {
         </Painel>
 
         <Painel titulo="Atenção" acoes={<Link to="/mapa" className="text-xs text-secondary underline">Ver no mapa</Link>}>
-          {parados.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum talhão parado no momento.</p> : (
+          {!and.data ? <p className="text-sm text-muted-foreground">{and.error ? "Sem conexão com o banco." : "Carregando…"}</p> : parados.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum talhão parado no momento.</p> : (
             <ul className="divide-y text-sm">
               {parados.map((d) => (
-                <li key={d.id} className="flex items-center justify-between py-1.5"><span><b>{d.fazenda} {d.talhao}</b> <span className="text-xs text-muted-foreground">{TIPO[d.tipo] ?? d.tipo} · {CULT[d.cultura] ?? d.cultura}</span></span><span className="text-xs text-muted-foreground">{fmt(d.pct, 0)}% · última op. {dm(d.ultimoDia)}</span></li>
+                <li key={d.id} className="flex items-center justify-between py-1.5"><span><b>{d.talhao}</b> <span className="text-xs text-muted-foreground">{TIPO[d.tipo] ?? d.tipo} · {CULT[d.cultura] ?? d.cultura}</span></span><span className="text-xs text-muted-foreground">{fmt(d.pct, 0)}% · última op. {dm(d.ultimoDia)}</span></li>
               ))}
             </ul>
           )}
@@ -244,7 +229,7 @@ function VisaoGeral() {
         <div style={{ height: 250 }}>
           <ResponsiveContainer>
             <BarChart data={porDia}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend formatter={(v) => <span style={{ color: "#222222" }}>{v}</span>} />
               {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR[a] ?? "#7F7F7F"} />)}
             </BarChart>
           </ResponsiveContainer>

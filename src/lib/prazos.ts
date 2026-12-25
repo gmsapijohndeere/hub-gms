@@ -64,12 +64,12 @@ export const ROTULO_PRAZO: Record<StatusPrazo, { texto: string; cor: string }> =
   aguardando: { texto: "Aguardando início", cor: "#B9B9AD" },
 };
 
-/** Análise dos três prazos da safra, com os dias plantados de cada cultura (atualiza a cada 5 min). */
+/** Análise dos três prazos da safra, com os dias plantados de cada cultura. */
 export function usePrazosPlantio(safra: string, andamento: Andamento[] | undefined, hoje: string): AnalisePrazo[] {
   const dias = useQuery({
     queryKey: ["prazos-plantio-dias", safra],
     queryFn: async () => Object.fromEntries(await Promise.all(PRAZOS_PLANTIO.map(async (p) => [p.cultura, await listDiasPlantio(safra, p.cultura)] as const))),
-    refetchInterval: 300_000, staleTime: 120_000, retry: false,
+    retry: false,
   });
   return PRAZOS_PLANTIO.map((p) => {
     const rows = (andamento ?? []).filter((a) => a.tipo === "PLANTIO" && a.cultura === p.cultura);

@@ -13,10 +13,11 @@ export function PainelAlertasGraves() {
   const q = useAlertasGraves(40, 30);
   const nav = useNavigate();
   if (q.error) return null; // sem a coleta de alertas instalada, o painel some em vez de quebrar a tela
-  const todos = (q.data ?? []).filter((a) => !f.fazenda || a.fazenda === f.fazenda);
+  const todos = (q.data ?? []).filter((a) => !f.fazenda || !a.fazenda || a.fazenda === f.fazenda); // máquina sem fazenda no cadastro aparece sempre
   const h24 = todos.filter((a) => Date.now() - new Date(a.inicio).getTime() <= DIA).length;
   const d7 = todos.filter((a) => Date.now() - new Date(a.inicio).getTime() <= 7 * DIA).length;
-  const lista = todos.slice(0, 6);
+  const recentes = todos.filter((a) => Date.now() - new Date(a.inicio).getTime() <= 3 * DIA);
+  const lista = recentes.slice(0, 6);
   const ir = () => void nav({ to: "/alertas" });
 
   return (
@@ -32,7 +33,7 @@ export function PainelAlertasGraves() {
       </header>
       <div className="p-4">
         {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : lista.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum alerta vermelho nos últimos 30 dias{f.fazenda ? " nesta fazenda" : ""}. Se uma máquina gerar um, ele aparece aqui em até 15 minutos.</p>
+          <p className="text-sm text-muted-foreground">Nenhum alerta vermelho nas últimas 72 horas{f.fazenda ? " nesta fazenda" : ""}.</p>
         ) : (
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {lista.map((a) => <CartaoGrave key={a.alertaId} a={a} onClick={ir} />)}
@@ -49,14 +50,14 @@ export function FaixaAlertasGraves() {
   const f = useFiltros();
   const q = useAlertasGraves(40, 2);
   if (q.error) return null;
-  const novos = (q.data ?? []).filter((a) => Date.now() - new Date(a.inicio).getTime() <= DIA && (!f.fazenda || a.fazenda === f.fazenda));
+  const novos = (q.data ?? []).filter((a) => Date.now() - new Date(a.inicio).getTime() <= DIA && (!f.fazenda || !a.fazenda || a.fazenda === f.fazenda));
   if (!novos.length) return null;
   const nomes = [...new Set(novos.map((a) => `${a.maquina.split(" - ")[0]} (${a.fazenda || "S/F"})`))].slice(0, 4);
   const um = novos.length === 1 ? tituloPt(novos[0]!.descricao).texto : null;
   return (
     <div className="no-print flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-sm" style={{ background: "#FBE9E5", borderColor: "#C23B22", color: "#8F2A16" }}>
       <Siren className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1"><b>{novos.length === 1 ? "Alerta grave" : `${novos.length} alertas graves`} nas últimas 24 h:</b> {nomes.join(", ")}{um ? ` — ${um}` : ""}.</span>
+      <span className="min-w-0 flex-1"><b>{novos.length === 1 ? "Alerta grave" : `${novos.length} alertas graves`} em 24 h<span className="hidden sm:inline">:</span></b> <span className="hidden sm:inline">{nomes.join(", ")}{um ? `: ${um}` : ""}.</span></span>
       <Link to="/alertas" className="rounded px-3 py-1 font-semibold" style={{ background: "#C23B22", color: "#fff" }}>Ver alertas</Link>
     </div>
   );

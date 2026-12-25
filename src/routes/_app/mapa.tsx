@@ -235,7 +235,7 @@ function Mapa() {
             <div className="space-y-3">
               <div className="text-sm font-semibold text-secondary">Variedades plantadas · {CULTURAS_PLANTIO[cultura] ?? cultura}</div>
               {polQ.error ? (
-                <p className="text-sm text-muted-foreground">Os polígonos de plantio ainda não estão disponíveis ({(polQ.error as Error).message}). Rode o SQL <b>plantio_geo_v1</b> no Supabase e aguarde o coletor reprocessar as operações.</p>
+                <p className="text-sm text-muted-foreground">Os polígonos de plantio não estão disponíveis agora. O Hub tenta de novo sozinho.</p>
               ) : !polQ.isLoading && !porVariedade.length ? (
                 <p className="text-sm text-muted-foreground">Nenhum polígono coletado ainda{f.fazenda ? " nesta fazenda" : ""}. Eles aparecem conforme o coletor lê os arquivos de plantio da John Deere.</p>
               ) : (

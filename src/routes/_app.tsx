@@ -8,12 +8,16 @@ import { FiltrosProvider } from "@/lib/filtros";
 import { AlertaPendencias } from "@/components/alerta-pendencias";
 import { FaixaAlertasGraves } from "@/components/alertas/painel-graves";
 import { FaixaAvisos } from "@/components/sistema/faixa-avisos";
+import { useSincronia } from "@/lib/pulso";
 
 // Session lives in browser storage, so the protected area renders client-side only.
 export const Route = createFileRoute("/_app")({
   ssr: false,
   component: AppLayout,
 });
+
+/** Pergunta ao banco o que mudou e atualiza só o que precisa, em todas as telas. */
+function Sincronia() { useSincronia(); return null; }
 
 function AppLayout() {
   const { status } = useAuth();
@@ -27,6 +31,7 @@ function AppLayout() {
   }
   return (
     <FiltrosProvider>
+      <Sincronia />
       <SidebarProvider>
         <div className="flex min-h-screen w-full">
           <AppSidebar />

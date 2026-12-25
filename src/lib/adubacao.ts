@@ -1,4 +1,6 @@
 import { CSS_CABECALHO_GMS, cabecalhoGms } from "./brand";
+import { comCache } from "./cache-local";
+import { versaoMapa } from "./pulso";
 import { getSupabase } from "./supabase";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
 
@@ -47,6 +49,9 @@ export async function listAdubacao(safra: string, produtoId: number): Promise<Ta
 }
 
 export async function listGeoTalhoes(): Promise<GeoTalhao[]> {
+  return comCache("talhoes", await versaoMapa(), baixarGeoTalhoes);
+}
+async function baixarGeoTalhoes(): Promise<GeoTalhao[]> {
   const rows = await rpcPaginado("app_geo_talhoes_rpc", {});
   return rows.map((r) => ({ fazenda: s(r["fazenda"]), talhao: s(r["talhao"]), areaHa: n(r["area_ha"]), aneis: (r["aneis"] as number[][][] | null) ?? [] }));
 }
@@ -137,7 +142,7 @@ export function htmlAdubacao(produto: string, safra: string, rows: TalhaoAdub[],
   const fazendas = Object.keys(NOME_FAZENDA).filter((f) => porFaz.has(f));
   const tot = total(rows);
   const resumo = fazendas.map((f) => ({ f, t: total(porFaz.get(f)!) }));
-  const rodape = `<div class="rod">Fonte: John Deere Operations Center (área trabalhada registrada pelas máquinas) · Gerado pelo Hub GMS em ${gerado.toLocaleString("pt-BR", { timeZone: "America/Cuiaba" })}</div>`;
+  const rodape = `<div class="rod">Mecanização Agrícola GMS</div>`;
 
   const p1 = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Visão Geral — ${esc(produto)}</h2><div class="sub">Consolidado das ${fazendas.length} fazendas · Safra ${esc(safra)}</div>${kpis(tot, "Área total planejada")}
 <div class="duas"><div class="cartao"><div class="ct">Resumo operacional por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área total (ha)</th><th>Aplicada (ha)</th><th>Faltante (ha)</th><th>% concluído</th><th>Status</th></tr></thead><tbody>${resumo.map(({ f, t }) => { const sf = statusFazenda(t); return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${fmt(t.meta)}</td><td>${fmt(t.aplicada)}</td><td>${fmt(t.faltante)}</td><td>${t.pct != null ? `${fmt(t.pct)}%` : "0,0%"}</td><td>${chip(sf.txt, sf.cls)}</td></tr>`; }).join("")}<tr class="tot"><td>Total GMS</td><td>${fmt(tot.meta)}</td><td>${fmt(tot.aplicada)}</td><td>${fmt(tot.faltante)}</td><td>${tot.pct != null ? `${fmt(tot.pct)}%` : "—"}</td><td></td></tr></tbody></table></div>

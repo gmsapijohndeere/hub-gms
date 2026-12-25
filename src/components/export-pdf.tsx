@@ -10,6 +10,10 @@ export type EscopoOpcao = { value: string; label: string };
  */
 export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string, janela: Window | null = null) {
   const clone = el.cloneNode(true) as HTMLElement;
+  // o cabeçalho das tabelas é um botão de ordenar: vira texto; e a tabela sai inteira, sem a altura da tela
+  clone.querySelectorAll("th button").forEach((b) => b.replaceWith(document.createTextNode(b.textContent ?? "")));
+  clone.querySelectorAll<HTMLElement>("[style*='max-height']").forEach((d) => { d.style.maxHeight = "none"; d.style.overflow = "visible"; });
+  clone.querySelectorAll("details").forEach((d) => d.setAttribute("open", ""));
   clone.querySelectorAll(".no-print, button, input, select").forEach((n) => n.remove());
   const estilos = [...document.querySelectorAll('link[rel="stylesheet"], style')]
     .map((n) => (n instanceof HTMLLinkElement ? `<link rel="stylesheet" href="${n.href}">` : n.outerHTML))
@@ -23,7 +27,7 @@ export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string
   ${CSS_CABECALHO_GMS}
   .gh { margin-bottom: 12px; }
   .pdf-body { padding:0 !important; } .pdf-body > div { padding:0 !important; }
-  table { width:100%; font-size:10px; } thead { display: table-header-group; } tr { break-inside: avoid; }
+  table { width:100%; font-size:10px; } thead { display: table-header-group; position: static !important; } td, th { padding: 3px 6px !important; } tr { break-inside: avoid; }
   svg { max-width:100%; height:auto; }
 </style></head><body>
 ${cabecalhoGms({ titulo, sub: escopo, meta: [["Gerado em", data]] })}

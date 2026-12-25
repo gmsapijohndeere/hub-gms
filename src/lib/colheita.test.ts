@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { montarTalhoesColheita, resumirColheita } from "./colheita";
+import { andamentoColheita, baseDeColheita, montarTalhoesColheita, resumirColheita } from "./colheita";
+import type { TalhaoPlantio } from "./plantio";
 import type { LinhaOp } from "./relatorio-operacional";
 
 const L = (o: Partial<LinhaOp>): LinhaOp => ({ dia: "2026-01-10", fazenda: "UI", cultura: "SOYBEANS", talhao: "UI 01", maquina: "S680", modelo: "S680", tipo: "COLHEDORA", serial: "A1", implSerial: "", largura: null, ha: 100, horas: 4, litros: null, vel: 5, operationId: "o1", ...o });
@@ -21,5 +22,23 @@ describe("colheita", () => {
     const t = montarTalhoesColheita(rows, geo, null);
     const r = resumirColheita(t, rows, "2026-01-10").get("UI")!;
     expect(r).toMatchObject({ area: 200, colhido: 200, status: "CONCLUIDO", diasEfetivos: 2 });
+  });
+  it("talhão com duas variedades entra uma vez só, e o plano de colheita manda na área", () => {
+    const P = (talhao: string, realizado: number): TalhaoPlantio => ({ fazenda: "UI", talhao, areaHa: null, meta: realizado, realizado, pct: 100, situacao: "CONCLUIDO", primeiroDia: "", ultimoDia: "", janelaIni: "", janelaFim: "", variedades: [] }) as unknown as TalhaoPlantio;
+    const plantados = [P("UI 01", 120), P("UI 01", 80), P("UI 02", 100)];
+    const semPlano = baseDeColheita("SOYBEANS", [], plantados, geo)!;
+    expect(semPlano.map((b) => [b.talhao, b.area])).toEqual([["UI 01", 200], ["UI 02", 100]]);
+    const comPlano = baseDeColheita("SOYBEANS", [{ tipo: "COLHEITA", cultura: "SOYBEANS", fazenda: "UI", talhao: "UI 02", meta: 90 }, { tipo: "PLANTIO", cultura: "SOYBEANS", fazenda: "UI", talhao: "UI 01", meta: 200 }], plantados, geo)!;
+    expect(comPlano).toEqual([{ fazenda: "UI", talhao: "UI 02", area: 90 }]);
+    const ts = montarTalhoesColheita([L({ ha: 50 })], geo, semPlano);
+    expect(ts).toHaveLength(2);
+    expect(andamentoColheita(ts).total).toMatchObject({ plan: 300, feito: 50, rest: 250 });
+  });
+  it("no primeiro dia o término usa os dias desde o começo, e o dia de hoje pela metade não derruba o ritmo", () => {
+    const base = [{ fazenda: "UI", talhao: "UI 01", area: 1000 }];
+    const um = [L({ ha: 100, dia: "2026-01-10" })];
+    expect(resumirColheita(montarTalhoesColheita(um, geo, base), um, "2026-01-10", "2026-01-10").get("UI")!).toMatchObject({ ritmo: 100, diasRest: 9, projecao: "2026-01-19" });
+    const dois = [L({ ha: 100, dia: "2026-01-10" }), L({ ha: 20, dia: "2026-01-11" })];
+    expect(resumirColheita(montarTalhoesColheita(dois, geo, base), dois, "2026-01-11", "2026-01-11").get("UI")!.ritmo).toBe(100);
   });
 });

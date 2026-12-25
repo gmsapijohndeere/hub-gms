@@ -1,17 +1,53 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PreviaPaginas } from "@/components/previa-paginas";
 import { listGeoTalhoes } from "@/lib/adubacao";
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
-import { SAFRAS, janelaSafra } from "@/lib/filtros";
-import { CSS_COLHEITA, montarRelatorioColheita, montarTalhoesColheita, nomeArquivoColheita } from "@/lib/colheita";
+import { SAFRAS, janelaSafra, nomeFazenda, useFiltros } from "@/lib/filtros";
+import { listAndamento } from "@/lib/andamento";
+import { CSS_COLHEITA, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, nomeArquivoColheita, resumirColheita, type SitColh, type TalhaoColh } from "@/lib/colheita";
+import { Progresso, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { CULTURAS_PLANTIO, listTalhoesPlantio } from "@/lib/plantio";
 import { listOperacaoMaquina } from "@/lib/relatorio-operacional";
 import { imprimirHtml } from "@/lib/relatorio-html";
 
+const SIT: Record<SitColh, { nome: string; cor: string }> = { CONCLUIDO: { nome: "Concluído", cor: "#3E5923" }, EM_COLHEITA: { nome: "Em colheita", cor: "#2E9B3E" }, NAO_INICIADO: { nome: "Não iniciado", cor: "#8A8678" } };
+
+/** No celular a folha A4 fica ilegível: mostra o resumo por fazenda e um cartão por talhão. */
+function ColheitaNoCelular({ talhoes, rows, base, fazenda }: { talhoes: TalhaoColh[]; rows: Parameters<typeof resumirColheita>[1]; base: string; fazenda: string }) {
+  const ts = useMemo(() => talhoes.filter((t) => !fazenda || t.fazenda === fazenda), [talhoes, fazenda]);
+  const res = useMemo(() => [...resumirColheita(ts, rows, base).values()], [ts, rows, base]);
+  const ordem = { EM_COLHEITA: 0, NAO_INICIADO: 1, CONCLUIDO: 2 } as const;
+  const lista = useMemo(() => [...ts].sort((a, b) => ordem[a.situacao] - ordem[b.situacao] || a.talhao.localeCompare(b.talhao, "pt-BR", { numeric: true })), [ts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const colunas: Coluna<TalhaoColh>[] = [
+    { id: "talhao", titulo: "Talhão", valor: (t) => t.talhao }, { id: "sit", titulo: "Situação", valor: (t) => SIT[t.situacao].nome }, { id: "area", titulo: "Área (ha)", alinhar: "right", valor: (t) => t.area, celula: (t) => fmt(t.area) },
+    { id: "colhido", titulo: "Colhido (ha)", alinhar: "right", valor: (t) => t.colhido, celula: (t) => fmt(t.colhido) }, { id: "falta", titulo: "Falta (ha)", alinhar: "right", valor: (t) => t.area - t.colhido, celula: (t) => fmt(Math.max(0, t.area - t.colhido)) },
+    { id: "periodo", titulo: "Período", valor: (t) => t.inicio, celula: (t) => (t.inicio ? `${dm(t.inicio)}${t.fim !== t.inicio ? ` a ${dm(t.fim)}` : ""}` : "—") }, { id: "maq", titulo: "Colheitadeiras", alinhar: "right", valor: (t) => t.colhedoras, celula: (t) => t.colhedoras || "—" },
+  ];
+  return (
+    <div className="space-y-3">
+      {res.map((r) => (
+        <div key={r.fazenda} className="rounded-xl border bg-card p-3 shadow-sm">
+          <div className="flex items-baseline justify-between"><b className="text-secondary">{nomeFazenda(r.fazenda)}</b><span className="text-lg font-bold tabular-nums text-secondary">{fmt(r.pct, 1)}%</span></div>
+          <div className="my-1.5"><Progresso pct={r.pct} /></div>
+          <div className="text-sm"><b className="tabular-nums">{fmt(r.colhido, 0)}</b> de {fmt(r.area, 0)} ha · faltam {fmt(r.restante, 0)} ha</div>
+          <div className="text-xs text-muted-foreground">{r.concluidos} de {r.talhoes} talhões concluídos{r.projecao ? ` · término previsto ${dm(r.projecao)}` : ""}</div>
+        </div>
+      ))}
+      <Tabela colunas={colunas} linhas={lista} chave={(t) => `${t.fazenda}|${t.talhao}`} vazio="Sem talhões para mostrar."
+        cartao={{ titulo: (t) => t.talhao, destaque: (t) => <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: SIT[t.situacao].cor }}>{t.situacao === "EM_COLHEITA" ? `${fmt(t.pct, 0)}% colhido` : SIT[t.situacao].nome}</span>, campos: ["area", "colhido", "falta", "periodo"] }} />
+    </div>
+  );
+}
+
 /** Aba "Relatório de colheita": visão geral e uma página por fazenda, com área colhida × área do talhão. Tela e PDF A4 paisagem. */
 export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
-  const [safra, setSafra] = useState(safraInicial); // safra própria do relatório; começa na safra do filtro global
+  const { fazenda } = useFiltros();
+  const celular = useIsMobile();
+  const [folha, setFolha] = useState(false);
+  const [safra, setSafra] = useState(safraInicial); // segue a safra do topo; dá para trocar só aqui
+  useEffect(() => { setSafra(safraInicial); setPagina(""); }, [safraInicial]);
   const { ini: inicioSafra, fim: fimSafraHoje } = janelaSafra(safra);
   const [cultura, setCultura] = useState("SOYBEANS");
   const [pagina, setPagina] = useState("");
@@ -25,22 +61,26 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
   const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 });
   const tal = useQuery({ queryKey: ["plantio-talhoes", safra, cultura], queryFn: () => listTalhoesPlantio(safra, cultura), enabled: dentroDaSafra });
 
+  const plano = useQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra), enabled: dentroDaSafra });
+
   const nomeCultura = CULTURAS_PLANTIO[cultura] ?? cultura;
-  const paginas = useMemo(() => {
-    if (!linhas.data || !geo.data || (dentroDaSafra && !tal.data)) return [];
-    const talhoes = montarTalhoesColheita(linhas.data, geo.data, dentroDaSafra ? tal.data ?? null : null);
-    return montarRelatorioColheita({ cultura, nomeCultura, safra, ini, fim, talhoes, rows: linhas.data });
-  }, [linhas.data, geo.data, tal.data, dentroDaSafra, cultura, nomeCultura, safra, ini, fim]);
-  const visiveis = paginas.filter((p) => !pagina || p.id === pagina);
+  const talhoes = useMemo(() => {
+    if (!linhas.data || !geo.data || (dentroDaSafra && (!tal.data || !plano.data))) return null;
+    return montarTalhoesColheita(linhas.data, geo.data, dentroDaSafra ? baseDeColheita(cultura, plano.data ?? null, tal.data ?? null, geo.data) : null);
+  }, [linhas.data, geo.data, tal.data, plano.data, dentroDaSafra, cultura]);
+  const paginas = useMemo(() => (talhoes && linhas.data ? montarRelatorioColheita({ cultura, nomeCultura, safra, ini, fim, talhoes, rows: linhas.data }) : []), [talhoes, linhas.data, cultura, nomeCultura, safra, ini, fim]);
+  // fazenda escolhida no topo: abre só as páginas dela
+  const daFazenda = fazenda ? paginas.filter((p) => p.id === `faz:${fazenda}` || p.id.startsWith(`faz:${fazenda}:`)) : [];
+  const visiveis = pagina ? paginas.filter((p) => p.id === pagina) : daFazenda.length ? daFazenda : paginas;
   const html = visiveis.map((p) => p.html).join("");
 
-  const erro = (linhas.error ?? geo.error ?? tal.error) as Error | null;
-  const carregando = linhas.isLoading || geo.isLoading || (dentroDaSafra && tal.isLoading);
+  const erro = (linhas.error ?? geo.error ?? tal.error ?? plano.error) as Error | null;
+  const carregando = linhas.isLoading || geo.isLoading || (dentroDaSafra && (tal.isLoading || plano.isLoading));
 
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-end gap-3 text-sm">
-<label>Safra{" "}
+        <label>Safra{" "}
           <select value={safra} onChange={(e) => { setSafra(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
             {SAFRAS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
@@ -61,7 +101,7 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
         </>}
         <label>Páginas{" "}
           <select value={pagina} onChange={(e) => setPagina(e.target.value)} className="ml-1 rounded border px-2 py-1">
-            <option value="">Todas</option>
+            <option value="">{daFazenda.length ? nomeFazenda(fazenda) : "Todas"}</option>
             {paginas.map((p) => <option key={p.id} value={p.id}>{p.titulo}</option>)}
           </select>
         </label>
@@ -69,8 +109,14 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
           className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
       </div>
       {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
-      {erro && <p className="text-sm text-red-600">Erro: {erro.message}</p>}
-      {html && <PreviaPaginas css={CSS_COLHEITA} html={html} />}
+      {erro && <p className="text-sm text-red-600">Não foi possível carregar agora. O Hub tenta de novo sozinho.</p>}
+      {celular && talhoes && linhas.data && (
+        <>
+          <ColheitaNoCelular talhoes={talhoes} rows={linhas.data} base={fim} fazenda={fazenda} />
+          <button className="no-print w-full rounded-md border bg-card py-2 text-sm" onClick={() => setFolha((v) => !v)}>{folha ? "Esconder a folha do relatório" : "Ver a folha do relatório"}</button>
+        </>
+      )}
+      {html && (!celular || folha) && <PreviaPaginas css={CSS_COLHEITA} html={html} />}
     </div>
   );
 }

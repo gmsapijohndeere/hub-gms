@@ -15,6 +15,7 @@ export const CULTURA_NOME: Record<string, string> = { SOYBEANS: "SOJA", CORN: "M
 export type LinhaOp = {
   dia: string; fazenda: string; cultura: string; talhao: string; maquina: string; modelo: string; tipo: string; serial: string;
   implSerial: string; largura: number | null; ha: number; horas: number; litros: number | null; vel: number | null; operationId: string;
+  /** colheitadeira de parceiro: conta nos totais e tem tabela própria */ terceiro?: boolean;
 };
 
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
@@ -78,17 +79,21 @@ export const ehColheitadeira = (r: LinhaOp) => r.tipo === "COLHEDORA" || r.tipo 
 const VEL_MAX_KMH = 40, EF_MAX_HA_H = 80;
 export const linhaPlausivel = (r: LinhaOp) => (r.vel == null || r.vel <= VEL_MAX_KMH) && (r.horas <= 0 || r.ha / r.horas <= EF_MAX_HA_H);
 
-/** Só entram linhas com máquina identificada (serial) e leitura plausível; na colheita, só colheitadeiras. */
+/** Só entram linhas com leitura plausível e, no plantio, com máquina identificada; na colheita, só colheitadeiras e área sem máquina informada. */
 export function filtrarLinhas(rows: LinhaOp[], atividade: Atividade): LinhaOp[] {
-  return rows.filter((r) => r.serial !== "" && (atividade === "COLHEITA" || !r.serial.startsWith(PREFIXO_NOME)) && r.fazenda !== "" && r.ha > 0 && linhaPlausivel(r) && (atividade === "PLANTIO" || ehColheitadeira(r)));
+  const semNome = (r: LinhaOp) => atividade === "COLHEITA" && r.serial === "" && r.maquina === ""; // colheu, mas a exportação não diz a máquina
+  return rows.filter((r) => (r.serial !== "" || semNome(r)) && (atividade === "COLHEITA" || !r.serial.startsWith(PREFIXO_NOME)) && r.fazenda !== "" && r.ha > 0 && linhaPlausivel(r) && (atividade === "PLANTIO" || ehColheitadeira(r) || semNome(r)));
 }
+const SEM_MAQUINA = "SEM MÁQUINA IDENTIFICADA";
+export const semMaquina = (r: Pick<LinhaOp, "serial">) => r.serial === "" || r.serial === `${PREFIXO_NOME}Lançamento manual`;
 
 function rotuloGrupo(atividade: Atividade, r: LinhaOp): { rotulo: string; linhas: number | null } {
   if (atividade === "PLANTIO") {
     const i = implementoDe(r.implSerial);
     return i ? { rotulo: i.rotulo, linhas: i.linhas } : { rotulo: "OUTRAS PLANTADEIRAS", linhas: null };
   }
-  return { rotulo: r.tipo === "COLHEDORA_ALGODAO" ? "COLHEITADEIRAS DE ALGODÃO" : "COLHEITADEIRAS DE GRÃOS", linhas: null };
+  if (semMaquina(r)) return { rotulo: SEM_MAQUINA, linhas: null };
+  return { rotulo: `COLHEITADEIRAS DE ${r.tipo === "COLHEDORA_ALGODAO" ? "ALGODÃO" : "GRÃOS"}${r.terceiro ? " · TERCEIROS" : " · GMS"}`, linhas: null };
 }
 
 export function montarGrupos(rows: LinhaOp[], atividade: Atividade, diesel: number): GrupoOp[] {
@@ -98,7 +103,7 @@ export function montarGrupos(rows: LinhaOp[], atividade: Atividade, diesel: numb
     const grupo = mapa.get(g.rotulo) ?? { linhas: g.linhas, porMaq: new Map() };
     mapa.set(g.rotulo, grupo);
     const k = `${r.fazenda}|${r.serial}`;
-    const e = grupo.porMaq.get(k) ?? { m: { grupo: g.rotulo, fazenda: r.fazenda, nome: r.maquina || r.serial, serial: r.serial, ha: 0, haH: 0, horas: 0, ef: null, vel: null, lha: null, rs: null, implementos: new Set() }, a: novo() };
+    const e = grupo.porMaq.get(k) ?? { m: { grupo: g.rotulo, fazenda: r.fazenda, nome: r.maquina || r.serial || "Sem identificação", serial: r.serial, ha: 0, haH: 0, horas: 0, ef: null, vel: null, lha: null, rs: null, implementos: new Set() }, a: novo() };
     grupo.porMaq.set(k, e);
     somar(e.a, r);
     if (r.implSerial) e.m.implementos.add(r.implSerial);
@@ -294,7 +299,7 @@ function utilPorSerial(util: UtilizacaoDia[]): Map<string, Ut> {
   return out;
 }
 
-function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], util: UtilizacaoDia[], utilColh: UtilizacaoColheitaDia[]): string {
+function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], util: UtilizacaoDia[], utilColh: UtilizacaoColheitaDia[], frota = ""): string {
   const ut = utilPorSerial(util);
   const utc = p.atividade === "COLHEITA" ? utilColheitaPorSerial(utilColh) : new Map<string, UtColh>();
   // uma linha por máquina (somando as fazendas em que trabalhou)
@@ -311,7 +316,7 @@ function paginasDesempenho(p: ParamsRel, grupos: GrupoOp[], rows: LinhaOp[], uti
   const POR = 22;
   const fatias: (typeof maqs)[] = [];
   for (let i = 0; i < maqs.length; i += POR) fatias.push(maqs.slice(i, i + POR));
-  const sub = "Desempenho das máquinas";
+  const sub = `Desempenho das máquinas${frota ? ` · ${frota}` : ""}`;
   const detalhe = maqs.some((m) => m.c);
   const legenda = legendaHtml(p.atividade === "COLHEITA" ? (detalhe ? LEGENDA.desempenhoColheitaDetalhe : LEGENDA.desempenhoColheita) : LEGENDA.desempenhoPlantio);
   const barra = (m: (typeof maqs)[number]) => (m.c
@@ -341,12 +346,14 @@ export function htmlOperacional(p: ParamsRel, rowsBrutas: LinhaOp[], util: Utili
   const grupos = montarGrupos(rows, p.atividade, p.diesel);
   const dias = Math.max(1, Math.round((new Date(p.fim + "T12:00:00").getTime() - new Date((p.ini <= p.inicioOperacao ? p.inicioOperacao : p.ini) + "T12:00:00").getTime()) / 86400000) + 1);
   const totHa = grupos.reduce((s, g) => s + g.maqs.reduce((a, m) => a + m.ha, 0), 0);
-  const nMaq = new Set(rows.map((r) => r.serial)).size;
+  const nMaq = new Set(rows.filter((r) => !semMaquina(r)).map((r) => r.serial)).size;
+  const comMaq = rows.filter((r) => !semMaquina(r)), proprias = comMaq.filter((r) => !r.terceiro), terceiros = comMaq.filter((r) => r.terceiro);
+  const desempenho = (rs: LinhaOp[], frota: string) => (rs.length ? paginasDesempenho(p, montarGrupos(rs, p.atividade, p.diesel), rs, util, utilColh, frota) : "");
   const lateral = [
     p.andamento && p.andamento.linhas.length > 0 && p.andamento.total.plan > 0 ? painelAndamento(p, p.andamento, dias) : painelResumoSemAndamento(p, totHa, dias, nMaq),
-    ...grupos.map((g) => destaques(p, g, rows, p.diesel)),
+    ...grupos.filter((g) => g.rotulo !== SEM_MAQUINA).map((g) => destaques(p, g, rows, p.diesel)),
   ].join("");
-  return `<div class="sem">${paginasTabelas(p, grupos, rows, lateral)}${paginasDesempenho(p, grupos, rows, util, utilColh)}</div>`;
+  return `<div class="sem">${paginasTabelas(p, grupos, rows, lateral)}${desempenho(proprias, terceiros.length ? "frota GMS" : "")}${desempenho(terceiros, "terceiros")}</div>`;
 }
 
 export const CSS_OPERACIONAL = `

@@ -117,7 +117,7 @@ export function htmlRelatorio(r: Resumo, m: MapaOperacao, img: Imagem, camada: n
     ? `<div class="card" style="margin-top:10px"><div class="ct">Passadas por máquina e dia</div><table class="tb"><thead><tr><th>Dia</th><th>Máquina</th><th>Operador</th><th>Área (ha)</th><th>Horas</th><th>ha/h</th><th>km/h</th><th>Combust. (l)</th><th>Taxa aplic./alvo</th></tr></thead><tbody>${r.linhas.map((l) => `<tr><td>${esc(dmy(l.dia).slice(0, 5))}</td><td>${esc(l.maquina)}</td><td>${esc(l.operador || "—")}</td><td>${fmt(l.ha)}</td><td>${fmt(l.horas)}</td><td>${fmt(l.haPorHora)}</td><td>${fmt(l.velocidade)}</td><td>${fmt(l.litros, 1)}</td><td>${l.taxaAplicada != null ? `${fmt(l.taxaAplicada, 1)} / ${fmt(l.taxaAlvo, 1)} ${esc(fmtUnid(l.taxaUnid))}` : "—"}</td></tr>`).join("")}</tbody></table></div>`
     : "";
   const cab = (n: number) => cabecalhoGms({ titulo: "Relatório de operação", sub: `${ativ} · ${fazenda} · ${r.talhao} · ${periodo} · pág. ${n}/2`, meta: [["Início", inicio], ["Fim", fim]] });
-  const rodape = `<div class="foot">Fonte: John Deere Operations Center (dados registrados pela máquina) · Gerado pelo Hub GMS em ${new Date().toLocaleString("pt-BR", { timeZone: TZ })}</div>`;
+  const rodape = `<div class="foot">Mecanização Agrícola GMS</div>`;
   return `<div class="op"><div class="pg p1">
 ${cab(1)}
 <div class="hero">

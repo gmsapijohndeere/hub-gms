@@ -90,7 +90,7 @@ function ResumoUtilizacao({ r, escopo, periodo, md, maq, dias, ops }: { r: { t: 
 
 /** Linha do tempo de horas de operação com estados de carregamento/erro (usada dentro dos quadros de utilização). */
 function LinhaBloco({ h, dados, dias, diaFixo }: { h: { error: unknown; isLoading: boolean }; dados: Parameters<typeof LinhaTempoOperacao>[0]["dados"]; dias: string[]; diaFixo?: string }) {
-  if (h.error) return <p className="text-sm text-muted-foreground">Linha do tempo indisponível: {(h.error as Error).message}. Rode o SQL <b>horas_operacao_v1</b> no Supabase.</p>;
+  if (h.error) return <p className="text-sm text-muted-foreground">Linha do tempo indisponível agora. O Hub tenta de novo sozinho.</p>;
   if (h.isLoading) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   return diaFixo ? <LinhaTempoOperacao dados={dados} dias={dias} diaFixo={diaFixo} /> : <LinhaTempoOperacao dados={dados} dias={dias} />;
 }
@@ -134,8 +134,7 @@ function CartaoMaquina({ g, ops }: { g: GrupoMaq; ops: Ops | undefined }) {
   const ultimo = diasOrd[diasOrd.length - 1] ?? "";
   const [dia, setDia] = useState(ultimo);
   useEffect(() => { if (!diasOrd.includes(dia)) setDia(ultimo); }, [diasOrd, dia, ultimo]);
-  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" });
-  const h = useQuery({ queryKey: ["horas-operacao", dia, dia], queryFn: () => listHorasOperacao(dia, dia), enabled: !!dia, retry: false, staleTime: 120_000, refetchInterval: dia === hoje ? 5 * 60_000 : false });
+  const h = useQuery({ queryKey: ["horas-operacao", dia, dia], queryFn: () => listHorasOperacao(dia, dia), enabled: !!dia, retry: false });
   const dados = useMemo(() => (h.data ?? []).filter((x) => x.principalId === g.principalId), [h.data, g.principalId]);
   const soma = useMemo((): UtilizacaoDia => {
     const base = g.dias[0]!;
@@ -281,11 +280,11 @@ function AnalisarMaquina() {
   return (
     <div ref={areaRef}>
       <PageHeader grupo="Analisar" title="Máquinas" description={`Dados John Deere · ${f.rotuloPeriodo}`}>
-        <ExportarPdf titulo="Analisar Máquinas" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual} gerar={aba === "utilizacao" ? gerarPdfUtilizacao : undefined}
-          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...tiposU.map((x) => ({ value: `t:${x}`, label: `Tipo ${x}` })), ...maquinasU.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />
+        {aba === "utilizacao" && <ExportarPdf titulo="Analisar Máquinas" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual} gerar={aba === "utilizacao" ? gerarPdfUtilizacao : undefined}
+          opcoes={[...FAZENDAS.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...tiposU.map((x) => ({ value: `t:${x}`, label: `Tipo ${x}` })), ...maquinasU.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />}
       </PageHeader>
       <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "utilizacao" ? {} : { aba: v }, replace: true })}
-        abas={[{ id: "utilizacao", titulo: "Utilização e operação" }, { id: "relatorio", titulo: "Relatório semanal" }]} />
+        abas={[{ id: "utilizacao", titulo: "Utilização e operação" }, { id: "relatorio", titulo: "Relatórios (PDF)" }]} />
 
       {aba === "utilizacao" && (
         <div className="space-y-4">

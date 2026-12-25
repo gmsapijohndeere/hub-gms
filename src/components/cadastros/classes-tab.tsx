@@ -78,7 +78,7 @@ export function ClassesTab() {
       </p>
       {faltaSql && (
         <div className="rounded-lg border p-3 text-sm" style={{ background: "#F7F4E6" }}>
-          As regras abaixo são as do padrão. Para editar, rode o SQL <b>classes_maquina_v1</b> no SQL Editor do Supabase e recarregue.
+          As regras abaixo são as do padrão. A edição ainda não foi liberada. Avise o administrador.
         </div>
       )}
       {erro && <p className="text-sm text-red-600">Erro ao salvar: {erro.message}</p>}

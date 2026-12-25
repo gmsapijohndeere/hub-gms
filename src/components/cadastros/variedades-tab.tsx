@@ -65,7 +65,7 @@ export function VariedadesTab() {
       </div>
       {novo.error && <p className="text-red-600">Erro ao salvar: {(novo.error as Error).message}</p>}
       {alterna.error && <p className="text-red-600">Erro ao salvar: {(alterna.error as Error).message}</p>}
-      {cor.error && <p className="text-red-600">Erro ao salvar cor: {(cor.error as Error).message} (rode o SQL plantio_v3 no Supabase)</p>}
+      {cor.error && <p className="text-red-600">A cor não foi salva. Tente de novo.</p>}
       <div className="flex flex-wrap gap-3 text-sm">
         <input placeholder="Buscar variedade" value={busca} onChange={(e) => setBusca(e.target.value)} className="rounded border px-2 py-1" />
         <select value={filtro} onChange={(e) => setFiltro(e.target.value)} className="rounded border px-2 py-1">
@@ -85,7 +85,7 @@ export function VariedadesTab() {
             Os dados da máquina nunca são alterados. Soja — já vem preenchido automaticamente onde o nome base bate; confira e corrija o que faltar.
           </p>
           {nomes.isLoading && <p>Carregando…</p>}
-          {nomes.error && <p className="text-red-600">Erro: {(nomes.error as Error).message} (rode o SQL plantio_v3 no Supabase)</p>}
+          {nomes.error && <p className="text-red-600">Nomes indisponíveis agora. O Hub tenta de novo sozinho.</p>}
           {dep.error && <p className="text-red-600">Erro ao salvar: {(dep.error as Error).message}</p>}
           <div className="max-h-96 overflow-auto">
             <table className="w-full">

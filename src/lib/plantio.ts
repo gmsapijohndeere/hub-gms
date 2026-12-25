@@ -720,8 +720,7 @@ export function montarRelatorioPlantio(e: EntradaRelatorio): Pagina[] {
   contadorMapa = 0;
   const nomeCultura = CULTURAS_PLANTIO[e.cultura] ?? e.cultura;
   const titulo = `Relatório de Plantio ${nomeCultura} · Safra ${e.safra}`;
-  const gerado = e.gerado ?? new Date();
-  const rodape = `<div class="rod">Fonte: John Deere Operations Center (área trabalhada registrada pelas máquinas) e Planejamento do Hub · ${e.posicao ? `Posição em ${dmy(e.posicao)} ` : ""}Gerado pelo Hub GMS em ${gerado.toLocaleString("pt-BR", { timeZone: "America/Cuiaba" })}</div>`;
+  const rodape = `<div class="rod">Mecanização Agrícola GMS</div>`;
   const base = e.posicao ?? e.dias.map((d) => d.dia).sort().pop() ?? iso(Date.now());
   const res = resumirFazendas(e.talhoes, e.dias, base);
   const lista = Object.keys(NOME_FAZENDA).filter((f) => res.has(f));

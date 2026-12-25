@@ -96,7 +96,7 @@ function Seletiva() {
           <div style={{ height: 250 }}>
             <ResponsiveContainer>
               <BarChart data={semanas}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="rotulo" /><YAxis /><Tooltip /><Legend />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="rotulo" /><YAxis /><Tooltip /><Legend formatter={(v) => <span style={{ color: "#222222" }}>{v}</span>} />
                 {LISTA_SISTEMAS.map((s) => <Bar key={s} dataKey={s} name={SISTEMAS[s].nome} stackId="a" fill={SISTEMAS[s].cor} />)}
               </BarChart>
             </ResponsiveContainer>
@@ -106,7 +106,7 @@ function Seletiva() {
           <div style={{ height: 250 }}>
             <ResponsiveContainer>
               <LineChart data={semanas.map((w) => ({ rotulo: w.rotulo, SAVEFARM: w.econSAVEFARM == null ? null : Math.round(w.econSAVEFARM * 10) / 10, SEA_SPRAY: w.econSEA_SPRAY == null ? null : Math.round(w.econSEA_SPRAY * 10) / 10 }))}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="rotulo" /><YAxis unit="%" /><Tooltip /><Legend />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="rotulo" /><YAxis unit="%" /><Tooltip /><Legend formatter={(v) => <span style={{ color: "#222222" }}>{v}</span>} />
                 {LISTA_SISTEMAS.map((s) => <Line key={s} type="monotone" dataKey={s} name={SISTEMAS[s].nome} stroke={SISTEMAS[s].cor} strokeWidth={2.5} dot={{ r: 3 }} connectNulls />)}
               </LineChart>
             </ResponsiveContainer>
