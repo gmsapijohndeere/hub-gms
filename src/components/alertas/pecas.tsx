@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { fmt } from "@/components/gms/kit";
 import { nomeFazenda } from "@/lib/filtros";
 import {
-  CAT, dataHora, detalheOriginal, haQuanto, situacaoDe, tipoMaquina, tituloPt, urlMapa, useAlertasEventos,
+  CAT, dataHora, detalheOriginal, haQuanto, orientacaoPt, situacaoDe, tipoMaquina, tituloPt, urlMapa, useAlertasEventos,
   type Cat, type GrupoAlerta,
 } from "@/lib/alertas";
 
@@ -71,6 +71,7 @@ export function GavetaAlerta({ g, onClose }: { g: GrupoAlerta | null; onClose: (
   const t = g ? tituloPt(g.descricao) : null;
   const doGrupo = (ev.data ?? []).filter((e) => g && (e.descricao === g.descricao || e.codigo === g.codigo));
   const det = g ? detalheOriginal(g.descricao) : "";
+  const ori = orientacaoPt(g?.descricao ?? "");
   return (
     <Sheet open={!!g} onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
@@ -95,9 +96,17 @@ export function GavetaAlerta({ g, onClose }: { g: GrupoAlerta | null; onClose: (
                 <a href={urlMapa(g.lat, g.lon)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-secondary underline"><ExternalLink className="size-3.5" />Ver onde a máquina estava no último registro</a>
               )}
               {(det || !t.traduzido) && (
-                <div className="rounded-lg border bg-muted/30 p-3 text-xs">
-                  <div className="mb-1 font-semibold text-muted-foreground">Texto original da John Deere</div>
-                  <p className="leading-relaxed text-foreground/80">{g.descricao}</p>
+                <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+                  {ori.frases.length > 0 && (
+                    <>
+                      <div className="mb-1 font-semibold text-secondary">O que a John Deere orienta</div>
+                      <ul className="list-disc space-y-1 pl-4 leading-relaxed">{ori.frases.map((f) => <li key={f}>{f}</li>)}</ul>
+                    </>
+                  )}
+                  <details className={ori.frases.length ? "mt-2 text-xs" : "text-xs"} open={!ori.frases.length}>
+                    <summary className="cursor-pointer text-muted-foreground">{ori.falta && ori.frases.length ? "Há mais orientação no texto original (inglês)" : "Texto original (inglês)"}</summary>
+                    <p className="mt-1 leading-relaxed text-foreground/80">{g.descricao}</p>
+                  </details>
                 </div>
               )}
               <div>

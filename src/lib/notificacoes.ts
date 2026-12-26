@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { usePulso } from "./pulso";
 import { getSupabase } from "./supabase";
-import { tituloPt } from "./alertas";
+import { resumoAlertaPt } from "./alertas";
 
 /** Central de notificações: o banco cria os avisos por fazenda e só devolve os que a pessoa pode ver. */
 export type TipoNotificacao = "RESUMO" | "GRAVE" | "ANDAMENTO" | "TESTE";
@@ -53,7 +53,7 @@ export function useNaoLidas(): number {
   return Number(data?.notificacoes?.split("-")[1] ?? 0) || 0;
 }
 
-export const textoDe = (n: Pick<Notificacao, "tipo" | "corpo" | "dados">) => (n.tipo === "GRAVE" ? tituloPt(s(n.dados["descricao"]) || n.corpo).texto : n.corpo);
+export const textoDe = (n: Pick<Notificacao, "tipo" | "corpo" | "dados">) => (n.tipo === "GRAVE" ? resumoAlertaPt(s(n.dados["descricao"]) || n.corpo) : n.corpo);
 const diaDe = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" });
 
 /** Uma linha da central: um aviso, ou os resumos do mesmo dia de várias fazendas juntos. */
