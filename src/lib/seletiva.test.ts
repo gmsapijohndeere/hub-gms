@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { participacaoPct, porSemana, resumir, type LinhaSeletiva } from "./seletiva";
+import { participacaoPct, porSemana, resumir, talhoesCurto, type LinhaSeletiva } from "./seletiva";
 
 const L = (p: Partial<LinhaSeletiva>): LinhaSeletiva => ({
-  dia: "2026-10-05", fazenda: "SM", talhao: "SM 01", maquina: "PV 039", sistema: "SEA_SPRAY", operacoes: 1, ha: 0, haAplicada: 0, horas: 0,
+  dia: "2026-10-05", fazenda: "SM", talhoes: [{ talhao: "SM 01", ha: 100 }], maquina: "PV 039", sistema: "SEA_SPRAY", operacoes: 1, ha: 0, haAplicada: 0, horas: 0,
   litros: 0, litrosPrevMedidos: 0, litrosUsadosMedidos: 0, haMedida: 0, haSemAlvo: 0, litrosSemAlvo: 0, ...p,
 });
 
@@ -34,5 +34,18 @@ describe("economia da pulverização seletiva", () => {
     expect(s[1]!.SAVEFARM).toBe(20);
     expect(participacaoPct(25, 75)).toBe(25);
     expect(participacaoPct(0, 0)).toBeNull();
+  });
+});
+
+describe("talhões da aplicação", () => {
+  const t = (...x: [string, number][]) => talhoesCurto({ talhoes: x.map(([talhao, ha]) => ({ talhao, ha })) });
+  it("mostra os principais e conta o resto", () => {
+    expect(t(["SM 18", 204], ["SM 19", 196])).toBe("SM 18, SM 19");
+    expect(t(["VS 08", 159], ["VS 07", 110], ["VS 04", 16], ["VS 03", 4])).toBe("VS 08, VS 07 +1");
+  });
+  it("deixa de fora passagem e estrada", () => {
+    expect(t(["UI 07", 403], ["UI 06", 0.1])).toBe("UI 07");
+    expect(t(["CR ESTRADAS", 9], ["CR 11", 3])).toBe("CR 11");
+    expect(t()).toBe("");
   });
 });

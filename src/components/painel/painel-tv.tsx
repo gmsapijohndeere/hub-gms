@@ -8,7 +8,7 @@ import { listAndamento } from "@/lib/andamento";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
 import { janelaSafra, useFiltros } from "@/lib/filtros";
-import { LISTA_SISTEMAS, SISTEMAS, resumir, useEconomiaSeletiva, type ResumoSeletiva, type Sistema } from "@/lib/seletiva";
+import { LISTA_SISTEMAS, SISTEMAS, resumir, talhoesCurto, useEconomiaSeletiva, type ResumoSeletiva, type Sistema } from "@/lib/seletiva";
 import { CAT, haQuanto, situacaoDe, tituloPt, useAlertasGraves, useAlertasPainel } from "@/lib/alertas";
 import { COR_JD } from "@/lib/brand";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
@@ -68,6 +68,15 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const prazos = usePrazosPlantio(f.safra, and.data, hojeS);
   const colh = usePrevisaoColheita(and.data).previsao;
   const sel = useEconomiaSeletiva(janelaSafra(f.safra).ini, hojeS);
+
+  // iPhone: a faixa ao lado do recorte da câmera mostra o fundo da página, que precisa acompanhar o painel
+  useEffect(() => {
+    const el = [document.documentElement, document.body], antes = el.map((x) => x.style.backgroundColor);
+    const meta = document.querySelector('meta[name="theme-color"]'), cor = meta?.getAttribute("content");
+    el.forEach((x) => { x.style.backgroundColor = "#1C290F"; });
+    meta?.setAttribute("content", "#1C290F");
+    return () => { el.forEach((x, i) => { x.style.backgroundColor = antes[i]!; }); if (cor) meta?.setAttribute("content", cor); };
+  }, []);
 
   // relógio e troca de slide
   useEffect(() => { const t = setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -396,7 +405,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     const ult = [...rs].sort((a, b) => b.dia.localeCompare(a.dia) || b.ha - a.ha).slice(0, 3);
     return { fz, r: resumir(rs), sf: resumir(rs.filter((r) => r.sistema === "SAVEFARM")), ss: resumir(rs.filter((r) => r.sistema === "SEA_SPRAY")), ult };
   }), [selRows, FAZENDAS]);
-  const pctS = (v: number | null) => (v == null ? "—" : `${fmt(v, 0)}%`);
+  const pctS = (v: number | null) => (v == null ? "—" : `${fmt(Math.round(v) || 0, 0)}%`);
   const corEc = (v: number | null) => (v == null ? undefined : v >= 50 ? VERDE : OURO);
   const slideSeletiva = (
     <div className="grid h-full grid-rows-[auto_1fr] gap-6">
@@ -450,7 +459,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
                     const e = resumir([u]).economiaPct;
                     return (
                       <div key={i} className="flex items-baseline justify-between gap-2">
-                        <span className="truncate"><b className="tabular-nums">{dm(u.dia)}</b> · {u.talhao ? `${u.talhao} · ` : ""}{u.maquina.split(" - ")[0]} · <i className="not-italic" style={{ color: SISTEMAS[u.sistema].cor }}>{u.sistema === "SAVEFARM" ? "SaveFarm" : "S&S"}</i></span>
+                        <span className="truncate"><b className="tabular-nums">{dm(u.dia)}</b> · {u.maquina.split(" - ")[0]} · <b>{talhoesCurto(u) || "sem talhão"}</b> · <i className="not-italic" style={{ color: SISTEMAS[u.sistema].cor }}>{u.sistema === "SAVEFARM" ? "SaveFarm" : "S&S"}</i></span>
                         <span className="shrink-0 tabular-nums">{fmt(u.ha)} ha · <b style={{ color: corEc(e) }}>{pctS(e)}</b></span>
                       </div>
                     );

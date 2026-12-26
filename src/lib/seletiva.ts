@@ -14,9 +14,9 @@ export const SISTEMAS: Record<Sistema, { nome: string; alvoPadrao: number; cor: 
 };
 export const LISTA_SISTEMAS: Sistema[] = ["SAVEFARM", "SEA_SPRAY"];
 
-/** Uma linha por dia × fazenda × talhão × máquina × sistema (função app_economia_seletiva_rpc). */
+/** Uma linha por dia × fazenda × máquina × sistema, com os talhões do maior para o menor (função app_economia_seletiva_v2_rpc). */
 export interface LinhaSeletiva {
-  dia: string; fazenda: string; talhao: string; maquina: string; sistema: Sistema; operacoes: number;
+  dia: string; fazenda: string; talhoes: { talhao: string; ha: number }[]; maquina: string; sistema: Sistema; operacoes: number;
   ha: number; haAplicada: number; horas: number;
   litros: number; litrosPrevMedidos: number; litrosUsadosMedidos: number; haMedida: number; haSemAlvo: number; litrosSemAlvo: number;
 }
@@ -29,7 +29,7 @@ export async function listEconomiaSeletiva(ini: string, fim: string): Promise<Li
   const out: Record<string, unknown>[] = [];
   const page = 1000;
   for (let from = 0; from < 20000; from += page) {
-    const { data, error } = await c.rpc("app_economia_seletiva_rpc", { p_ini: ini, p_fim: fim }).range(from, from + page - 1);
+    const { data, error } = await c.rpc("app_economia_seletiva_v2_rpc", { p_ini: ini, p_fim: fim }).range(from, from + page - 1);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Record<string, unknown>[];
     out.push(...rows);
@@ -38,7 +38,7 @@ export async function listEconomiaSeletiva(ini: string, fim: string): Promise<Li
   return out
     .filter((r) => r["tecnologia"] === "SAVEFARM" || r["tecnologia"] === "SEA_SPRAY")
     .map((r) => ({
-      dia: String(r["dia"]), fazenda: String(r["fazenda"] ?? ""), talhao: String(r["talhao"] ?? ""), maquina: String(r["maquina"] ?? ""), sistema: r["tecnologia"] as Sistema,
+      dia: String(r["dia"]), fazenda: String(r["fazenda"] ?? ""), talhoes: ((r["talhoes"] ?? []) as { t: string; ha: number }[]).map((t) => ({ talhao: t.t, ha: num(t.ha) })), maquina: String(r["maquina"] ?? ""), sistema: r["tecnologia"] as Sistema,
       operacoes: num(r["operacoes"]), ha: num(r["ha_trabalhada"]), haAplicada: num(r["ha_aplicada"]), horas: num(r["horas"]),
       litros: num(r["litros_usados"]), litrosPrevMedidos: num(r["litros_previstos_medidos"]), litrosUsadosMedidos: num(r["litros_usados_medidos"]),
       haMedida: num(r["ha_medida"]), haSemAlvo: num(r["ha_sem_alvo"]), litrosSemAlvo: num(r["litros_sem_alvo"]),
@@ -80,6 +80,15 @@ export function resumir(rows: LinhaSeletiva[]): ResumoSeletiva {
     naoAplicadaPct: ha > 0 ? Math.max(0, (100 * (ha - haAplicada)) / ha) : null,
     haPorHora: horas > 0 ? ha / horas : null,
   };
+}
+
+/** Talhões da aplicação em poucas palavras: "SM 18, SM 19" ou "VS 08, VS 07 +1". Passagem e sobra (menos de 5% da área) ficam de fora. */
+export function talhoesCurto(l: Pick<LinhaSeletiva, "talhoes">, max = 2): string {
+  const total = l.talhoes.reduce((a, t) => a + t.ha, 0);
+  const uteis = l.talhoes.filter((t) => !/estrada/i.test(t.talhao));
+  const base = uteis.filter((t) => t.ha >= 0.05 * total), mostra = base.length ? base : uteis.slice(0, 1);
+  const resto = mostra.length - max;
+  return mostra.slice(0, max).map((t) => t.talhao).join(", ") + (resto > 0 ? ` +${resto}` : "");
 }
 
 export function agrupar<K extends string>(rows: LinhaSeletiva[], chave: (r: LinhaSeletiva) => K): Map<K, LinhaSeletiva[]> {
