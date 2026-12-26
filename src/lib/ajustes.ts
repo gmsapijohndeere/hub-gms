@@ -22,10 +22,11 @@ export const MOTIVOS = ["Teste ou manutenção", "Máquina registrou no talhão 
 
 /**
  * OK: conta · DESCARTADO: tirada por alguém (na linha ou por regra de período) · AUTOMATICO: colheita registrada por máquina que não colhe ·
+ * DUPLICADO: a mesma colheita já conta pela outra conta da John Deere (GMS e parceiro) ·
  * OPERACAO_FORA: operação sem área válida ou desconsiderada por inteiro · MANUAL: lançada à mão ·
  * MANUAL_PARCIAL: a máquina registrou parte, conta a diferença · SUBSTITUIDO: a máquina enviou o dado e o lançamento deixou de contar.
  */
-export type SituacaoLinha = "OK" | "DESCARTADO" | "AUTOMATICO" | "OPERACAO_FORA" | "MANUAL" | "MANUAL_PARCIAL" | "SUBSTITUIDO";
+export type SituacaoLinha = "OK" | "DESCARTADO" | "AUTOMATICO" | "DUPLICADO" | "OPERACAO_FORA" | "MANUAL" | "MANUAL_PARCIAL" | "SUBSTITUIDO";
 export type FiltroSituacao = "" | "CONTANDO" | "FORA" | "MANUAL";
 
 export interface LinhaAjuste {
@@ -149,6 +150,7 @@ export function situacaoPt(l: Pick<LinhaAjuste, "situacao" | "motivo" | "ajusteR
       return { texto: "Contando", detalhe: l.seletiva ? "conta na página Seletiva" : "", tom: "ok" };
     case "DESCARTADO": return { texto: "Fora da conta", detalhe: [l.motivo, l.ajusteRegra ? "regra do período" : ""].filter(Boolean).join(" · "), tom: "fora" };
     case "AUTOMATICO": return { texto: "Fora, automático", detalhe: l.motivo || "Colheita registrada por máquina que não colhe", tom: "fora" };
+    case "DUPLICADO": return { texto: "Repetida, não soma", detalhe: "a mesma colheita já conta pela outra conta da John Deere", tom: "fora" };
     case "OPERACAO_FORA": return { texto: "Fora da conta", detalhe: l.motivo || "Operação sem área válida", tom: "fora" };
     case "MANUAL": return { texto: "Lançado à mão", detalhe: "", tom: "manual" };
     case "MANUAL_PARCIAL": return { texto: "Lançado à mão", detalhe: `a máquina já enviou parte; conta a diferença de ${haPt(l.haConta)} ha`, tom: "manual" };
