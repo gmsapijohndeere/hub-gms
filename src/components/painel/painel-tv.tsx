@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
-import { Maximize2, Pause, Play, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, Pause, Play, X } from "lucide-react";
 import { listAndamento } from "@/lib/andamento";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
@@ -18,12 +18,15 @@ import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus, type MaquinaStatus } from "@/lib/status-maquinas";
 import { CULTURA, culturasDe, emEvidencia, resumirPainel, usePainelColheita } from "@/lib/colheita-painel";
 import { ESTADOS_COLHEITA, pctEstado } from "@/components/colheita/estados";
+import { medirPalco } from "@/lib/palco-tv";
 import { useEstadoDado } from "@/lib/pulso";
 import { quadroEmUso, useQuadroAcao } from "@/lib/quadro-acao";
 import { SlideAcao } from "./slide-acao";
 import { Barra, BarraPartes, Cartao, Grande, LARANJA, OURO, VERDE, VERMELHO, dm, fmt, nomeFaz } from "./pecas-tv";
 import { SlideColheita } from "./slide-colheita";
 import { SlideTerceiros } from "./slide-terceiros";
+
+const BOTAO_CEL = "grid size-11 place-items-center rounded-full bg-white/15 active:bg-white/30";
 
 /**
  * Painel para TV (16:9, horizontal): troca de slide sozinho e se atualiza quando chega dado novo (src/lib/pulso.ts).
@@ -45,7 +48,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const [agora, setAgora] = useState(() => Date.now());
   const [idx, setIdx] = useState(0);
   const [pausa, setPausa] = useState(false);
-  const [escala, setEscala] = useState(1);
+  const [palco, setPalco] = useState(() => medirPalco(typeof window === "undefined" ? 1920 : window.innerWidth, typeof window === "undefined" ? 1080 : window.innerHeight));
   const [progresso, setProgresso] = useState(0);
   const raiz = useRef<HTMLDivElement>(null);
 
@@ -82,10 +85,14 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
 
   // escala do palco e teclas
   useEffect(() => {
-    const ajustar = () => setEscala(Math.min(window.innerWidth / 1920, window.innerHeight / 1080));
+    const ajustar = () => {
+      const w = raiz.current?.clientWidth || window.innerWidth, h = raiz.current?.clientHeight || window.innerHeight;
+      const novo = medirPalco(w, h);
+      setPalco((p) => (p.larg === novo.larg && p.alt === novo.alt && p.girar === novo.girar ? p : novo));
+    };
     ajustar(); window.addEventListener("resize", ajustar);
     const tecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape") aoFechar();
+      if (e.key === "Escape") fechar();
       else if (e.key === "ArrowRight") ir(idx + 1);
       else if (e.key === "ArrowLeft") ir(idx - 1);
       else if (e.key === " ") { e.preventDefault(); setPausa((p) => !p); }
@@ -94,6 +101,19 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     window.addEventListener("keydown", tecla);
     return () => { window.removeEventListener("resize", ajustar); window.removeEventListener("keydown", tecla); };
   });
+  // no celular: arrastar para o lado troca o slide (com o palco girado, o lado é o eixo vertical do aparelho)
+  const toque = useRef<{ x: number; y: number } | null>(null);
+  const aoTocar = (e: TouchEvent) => { toque.current = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY } : null; };
+  const aoSoltar = (e: TouchEvent) => {
+    const t = toque.current, u = e.changedTouches[0]; toque.current = null;
+    if (!t || !u || (window.visualViewport?.scale ?? 1) > 1.05) return;
+    const dx = u.clientX - t.x, dy = u.clientY - t.y, ao = palco.girar ? dy : dx, outro = palco.girar ? dx : dy;
+    if (Math.abs(ao) > 50 && Math.abs(ao) > 1.5 * Math.abs(outro)) ir(idx + (ao < 0 ? 1 : -1));
+  };
+  function fechar() {
+    if (palco.celular && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    aoFechar();
+  }
   function tela() {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     else void raiz.current?.requestFullscreen?.().catch(() => undefined);
@@ -646,8 +666,9 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const data = new Date(agora).toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", weekday: "long", day: "2-digit", month: "long" });
 
   const painel = (
-    <div ref={raiz} className="fixed inset-0 z-[100] overflow-hidden text-[#F1F0E7]" style={{ background: "radial-gradient(ellipse at 20% 0%, #2A3E17 0%, #16210C 70%)" }} onDoubleClick={tela}>
-      <div style={{ width: 1920, height: 1080, position: "absolute", left: "50%", top: "50%", transform: `translate(-50%,-50%) scale(${escala})`, fontFamily: "Gilroy, Montserrat, Poppins, Arial, sans-serif" }} className="flex flex-col px-14 py-9">
+    <div ref={raiz} className="fixed inset-0 z-[100] overflow-hidden text-[#F1F0E7]" style={{ background: "radial-gradient(ellipse at 20% 0%, #2A3E17 0%, #16210C 70%)" }} onDoubleClick={palco.celular ? undefined : tela} onTouchStart={palco.celular ? aoTocar : undefined} onTouchEnd={palco.celular ? aoSoltar : undefined}>
+     <div style={{ position: "absolute", left: "50%", top: "50%", width: palco.larg, height: palco.alt, transform: `translate(-50%,-50%)${palco.girar ? " rotate(90deg)" : ""}`, touchAction: palco.celular ? "pinch-zoom" : undefined }}>
+      <div style={{ width: 1920, height: 1080, position: "absolute", left: (palco.larg - palco.coluna) / 2, top: "50%", transform: `translate(-50%,-50%) scale(${palco.escala})`, fontFamily: "Gilroy, Montserrat, Poppins, Arial, sans-serif" }} className="flex flex-col px-14 py-9">
         {/* cabeçalho */}
         <header className="mb-6 flex items-center gap-8">
           <img src="/gms-logo-branca.png" alt="GMS Agronegócios" style={{ height: 64 }} />
@@ -685,13 +706,24 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             <span className="flex items-center gap-4"><i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.online }} />online (3 h)<i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.hoje }} />visto hoje<i className="inline-block size-3 rounded-full" style={{ background: COR_ESTADO.offline }} />offline</span>
             <span style={dado.parado ? { color: OURO } : undefined}>Dados até <b>{dadosAte ? new Date(dadosAte).toLocaleString("pt-BR", { timeZone: "America/Cuiaba", ...(agora - dadosAte > 86400000 ? { day: "2-digit", month: "2-digit" } : {}), hour: "2-digit", minute: "2-digit" }) : "—"}</b></span>
           </div>
-          <div className="no-print flex items-center gap-2">
+          {!palco.celular && <div className="no-print flex items-center gap-2">
             <button onClick={() => setPausa((p) => !p)} className="grid size-11 place-items-center rounded-xl bg-white/10 hover:bg-white/20" aria-label={pausa ? "Retomar" : "Pausar"}>{pausa ? <Play className="size-5" /> : <Pause className="size-5" />}</button>
             <button onClick={tela} className="grid size-11 place-items-center rounded-xl bg-white/10 hover:bg-white/20" aria-label="Tela cheia"><Maximize2 className="size-5" /></button>
             <button onClick={aoFechar} className="grid size-11 place-items-center rounded-xl bg-white/10 hover:bg-white/20" aria-label="Fechar painel"><X className="size-5" /></button>
-          </div>
+          </div>}
         </footer>
       </div>
+      {palco.celular && (
+        <div className="absolute inset-y-0 right-0 flex flex-col items-center justify-between py-3" style={{ width: palco.coluna }}>
+          <button onClick={fechar} className={BOTAO_CEL} aria-label="Fechar painel"><X className="size-5" /></button>
+          <button onClick={() => setPausa((p) => !p)} className={BOTAO_CEL} aria-label={pausa ? "Retomar" : "Pausar"}>{pausa ? <Play className="size-5" /> : <Pause className="size-5" />}</button>
+          <div className="flex flex-col gap-3">
+            <button onClick={() => ir(idx - 1)} className={BOTAO_CEL} aria-label="Slide anterior"><ChevronLeft className="size-6" /></button>
+            <button onClick={() => ir(idx + 1)} className={BOTAO_CEL} aria-label="Próximo slide"><ChevronRight className="size-6" /></button>
+          </div>
+        </div>
+      )}
+     </div>
     </div>
   );
   return typeof document === "undefined" ? null : createPortal(painel, document.body);

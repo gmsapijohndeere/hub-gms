@@ -12,6 +12,7 @@ import { listUtilizacao, hhmm } from "@/lib/utilizacao";
 import { useFiltros } from "@/lib/filtros";
 import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
 import { PainelTv } from "@/components/painel/painel-tv";
+import { deitarCelular } from "@/lib/palco-tv";
 import { useFrota } from "@/lib/frota-uso";
 import { CartaoColheita } from "@/components/colheita/cartao-colheita";
 import { QuadroAcao } from "@/components/colheita/quadro-acao";
@@ -101,7 +102,7 @@ function VisaoGeral() {
       {tv && <PainelTv aoFechar={() => setTv(false)} />}
       <PageHeader title="Visão geral" description={`Safra ${f.safra} · ${f.rotuloFazenda}`}>
         <Link to="/resumo-diario" search={{ dia: hojeCuiaba() }} className="inline-flex h-11 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-secondary md:h-9"><FileDown className="size-4" />Relatório do dia</Link>
-        {!f.limitado && <button onClick={() => setTv(true)} className="hidden h-9 items-center gap-2 rounded-md px-3 text-sm font-medium md:inline-flex" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" />Abrir painel (TV)</button>}
+        {!f.limitado && <button onClick={() => { setTv(true); void deitarCelular(); }} className="inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium md:h-9" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" /><span className="md:hidden">Painel TV</span><span className="hidden md:inline">Abrir painel (TV)</span></button>}
       </PageHeader>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiCard titulo="Máquinas online agora" valor={!st.data || semHoje ? "—" : `${online}`} sub={semHoje ? semDado : !st.data ? (st.error ? "sem conexão com o banco" : "carregando") : `de ${monit.length} acompanhadas · leitura nas últimas 3 h`} tom={online && !semHoje ? "ok" : "neutro"} />
