@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { getSupabase } from "@/lib/supabase";
 
 export const Route = createFileRoute("/definir-senha")({
-  head: () => ({ meta: [{ title: "Criar senha — HUB GMS" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Criar senha — VAR GMS" }, { name: "robots", content: "noindex" }] }),
   component: DefinirSenha,
 });
 
@@ -20,7 +20,7 @@ function DefinirSenha() {
   const [busy, setBusy] = useState(false);
   const [feito, setFeito] = useState(false);
   const [semLink, setSemLink] = useState(false);
-  // Link do Hub: ?token_hash=...&type=invite|recovery. O token só é gasto quando a pessoa toca em "Continuar".
+  // Link do VAR: ?token_hash=...&type=invite|recovery. O token só é gasto quando a pessoa toca em "Continuar".
   const [params] = useState(() => (typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search)));
   const tokenHash = params.get("token_hash");
   const tipoToken = params.get("type") === "invite" ? "invite" : "recovery";
@@ -54,7 +54,7 @@ function DefinirSenha() {
     const { error } = await sb.auth.updateUser({ password: senha });
     setBusy(false);
     if (error) return setErro(/same|different/i.test(error.message) ? "Escolha uma senha diferente da anterior." : error.message);
-    await sb.rpc("app_senha_definida"); // marca no Hub que a senha foi criada (ignora falha)
+    await sb.rpc("app_senha_definida"); // marca no VAR que a senha foi criada (ignora falha)
     setFeito(true);
     setTimeout(() => window.location.assign("/visao-geral"), 1200);
   }
@@ -64,19 +64,19 @@ function DefinirSenha() {
         <h1 className="mb-1 text-xl font-bold text-secondary">Criar sua senha</h1>
         {status !== "signedIn" && tokenHash && !semLink ? (
           <>
-            <p className="mb-5 text-sm text-muted-foreground">Você foi convidado para o HUB GMS. Toque em continuar para criar sua senha.</p>
+            <p className="mb-5 text-sm text-muted-foreground">Você foi convidado para o VAR GMS. Toque em continuar para criar sua senha.</p>
             <Button className="w-full" onClick={() => void continuar()} disabled={validando}>{validando ? "Validando…" : "Continuar"}</Button>
           </>
         ) : status !== "signedIn" ? (
           <p className="text-sm text-muted-foreground">
-            {semLink ? "Este link expirou ou já foi usado. Peça um novo link ao administrador do Hub, ou entre com seu e-mail e senha." : "Validando o convite…"}
+            {semLink ? "Este link expirou ou já foi usado. Peça um novo link ao administrador do VAR, ou entre com seu e-mail e senha." : "Validando o convite…"}
             {semLink && <a href="/login" className="mt-4 block font-semibold underline">Ir para o login</a>}
           </p>
         ) : feito ? (
-          <p className="text-sm text-secondary">Senha criada. Entrando no Hub…</p>
+          <p className="text-sm text-secondary">Senha criada. Entrando no VAR…</p>
         ) : (
           <>
-            <p className="mb-5 text-sm text-muted-foreground">Olá{user?.email ? `, ${user.email}` : ""}. Escolha uma senha para acessar o HUB GMS.</p>
+            <p className="mb-5 text-sm text-muted-foreground">Olá{user?.email ? `, ${user.email}` : ""}. Escolha uma senha para acessar o VAR GMS.</p>
             <form onSubmit={enviar} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="senha">Nova senha</Label>

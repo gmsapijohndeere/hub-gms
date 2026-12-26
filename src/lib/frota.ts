@@ -3,7 +3,7 @@ import type { MaquinaStatus } from "./status-maquinas";
 import { estadoMaquina, monitoradas } from "./status-maquinas";
 import { situacaoDe, tituloPt, type AlertaPainel } from "./alertas";
 
-/** Indicadores de eficiência e disponibilidade da frota, calculados no navegador com os dados que o Hub já tem. */
+/** Indicadores de eficiência e disponibilidade da frota, calculados no navegador com os dados que o VAR já tem. */
 
 export const META_UTILIZACAO = 70; // % do tempo ligado que a máquina deve estar trabalhando (mesma meta dos relatórios de utilização)
 const D = 86400000;

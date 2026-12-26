@@ -106,7 +106,7 @@ export function AjustesAba({ safra, talhao, onLimparTalhao }: { safra: string; t
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <p className="max-w-2xl text-sm text-muted-foreground">Tire da conta testes e registros errados, ou lance o que a máquina não enviou. Vale para todas as operações, nos relatórios e no Hub, e sempre dá para desfazer.</p>
+        <p className="max-w-2xl text-sm text-muted-foreground">Tire da conta testes e registros errados, ou lance o que a máquina não enviou. Vale para todas as operações, nos relatórios e no VAR, e sempre dá para desfazer.</p>
         {podeEditar && (
           <div className="no-print flex shrink-0 flex-col gap-2 sm:flex-row">
             <Button variant="outline" className="h-11 bg-card md:h-9" onClick={() => setPeriodo(true)}><CalendarOff />Não contar um período</Button>
@@ -142,7 +142,7 @@ export function AjustesAba({ safra, talhao, onLimparTalhao }: { safra: string; t
         </BarraFiltros>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiCard titulo="Contando" valor={`${fmt(r.contando, 0)} ha`} sub={r.seletiva > 0 ? `+ ${fmt(r.seletiva, 0)} ha na Seletiva` : "nos relatórios e no Hub"} tom="ok" />
+          <KpiCard titulo="Contando" valor={`${fmt(r.contando, 0)} ha`} sub={r.seletiva > 0 ? `+ ${fmt(r.seletiva, 0)} ha na Seletiva` : "nos relatórios e no VAR"} tom="ok" />
           <KpiCard titulo="Fora da conta" valor={`${fmt(r.fora, 0)} ha`} sub={`${r.nFora} ${r.nFora === 1 ? "linha" : "linhas"}`} />
           <KpiCard titulo="Lançado à mão" valor={`${fmt(r.manual, 0)} ha`} sub={`${r.nManual} ${r.nManual === 1 ? "lançamento" : "lançamentos"}`} />
           <KpiCard titulo="Linhas na lista" valor={r.linhas.toLocaleString("pt-BR")} sub={`${dm(ini)} a ${dm(fim)}${fazServidor ? ` · ${FAZENDAS.find((x) => x.codigo === fazServidor)?.nome ?? fazServidor}` : ""}`} />

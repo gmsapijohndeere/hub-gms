@@ -5,7 +5,7 @@ import { devolverUso, retirarUso } from "./medidor";
 import { getSupabase } from "./supabase";
 
 /**
- * Pulso: a cada 2 minutos o Hub pergunta ao banco só "mudou alguma coisa?" (uma resposta de meio KB) e baixa de novo apenas o que mudou.
+ * Pulso: a cada 2 minutos o VAR pergunta ao banco só "mudou alguma coisa?" (uma resposta de meio KB) e baixa de novo apenas o que mudou.
  * Assim o painel fica atualizado sem gastar a cota de saída do Supabase. Em modo econômico (85% da cota) o intervalo passa a 10 minutos.
  */
 export interface Pulso {

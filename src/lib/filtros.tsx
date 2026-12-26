@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { format, subDays } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 
-/** Filtros globais do Hub (barra superior): safra, fazenda e período. Ficam salvos no navegador. */
+/** Filtros globais do VAR (barra superior): safra, fazenda e período. Ficam salvos no navegador. */
 export type Periodo = "hoje" | "7d" | "14d" | "30d" | "safra" | "custom";
 
 export const SAFRAS = ["26/27", "25/26"] as const;

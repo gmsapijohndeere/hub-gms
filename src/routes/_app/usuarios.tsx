@@ -8,7 +8,7 @@ import { cadastrarEConvidar, convidarUsuario, listUsuarios, PAPEIS, salvarUsuari
 import type { Role } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/usuarios")({
-  head: () => ({ meta: [{ title: "Usuários — HUB GMS" }, { name: "description", content: "Quem tem acesso ao HUB GMS." }] }),
+  head: () => ({ meta: [{ title: "Usuários — VAR GMS" }, { name: "description", content: "Quem tem acesso ao VAR GMS." }] }),
   component: UsuariosPage,
 });
 
@@ -88,7 +88,7 @@ function UsuariosPage() {
 
   return (
     <div>
-      <PageHeader grupo="Configurar" title="Usuários" description="Quem tem acesso ao HUB GMS. O convite chega por e-mail e a pessoa cria a própria senha." />
+      <PageHeader grupo="Configurar" title="Usuários" description="Quem tem acesso ao VAR GMS. O convite chega por e-mail e a pessoa cria a própria senha." />
 
       <form onSubmit={(e) => { e.preventDefault(); if (pronto) convida.mutate({ acao: "convidar", email: email.trim(), nome: nome.trim(), papel, fazendas: papel === "leitor" ? fazendas ?? null : null }); }}
         className="mb-5 grid gap-3 rounded-lg border bg-card p-4 text-sm sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto]">
@@ -124,7 +124,7 @@ function UsuariosPage() {
         </div>
       )}
       {q.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
-      {q.error && <p className="text-sm text-destructive">Usuários indisponíveis agora. O Hub tenta de novo sozinho.</p>}
+      {q.error && <p className="text-sm text-destructive">Usuários indisponíveis agora. O VAR tenta de novo sozinho.</p>}
 
       <div className="grid gap-3">
         {(q.data ?? []).map((u) => <LinhaUsuario key={u.email} u={u} eu={user?.email ?? ""} ocupado={ocupado}

@@ -3,7 +3,7 @@ import { getSupabase } from "./supabase";
 
 /**
  * Mapa de uma operação a partir do shapefile exportado pela John Deere (Field Operations API).
- * O arquivo chega pela função `jd-mapa` (repassa o ZIP do S3 da John Deere, com autenticação do usuário do Hub).
+ * O arquivo chega pela função `jd-mapa` (repassa o ZIP do S3 da John Deere, com autenticação do usuário do VAR).
  * A leitura pesada (≈1 GB de atributos descompactados) roda aqui no navegador, em fluxo, e vira uma grade pequena.
  */
 
@@ -52,7 +52,7 @@ async function tokenUsuario(): Promise<string> {
   if (!sb) throw new Error("não conectado");
   const { data } = await sb.auth.getSession();
   const t = data.session?.access_token;
-  if (!t) throw new Error("Sessão expirada — entre novamente no Hub.");
+  if (!t) throw new Error("Sessão expirada — entre novamente no VAR.");
   return t;
 }
 

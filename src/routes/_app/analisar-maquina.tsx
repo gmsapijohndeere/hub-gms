@@ -19,7 +19,7 @@ import { useClassesMaquina } from "@/lib/maquina-classe";
 type Aba = "utilizacao" | "relatorio";
 export const Route = createFileRoute("/_app/analisar-maquina")({
   validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "relatorio" ? { aba: "relatorio" } : {}),
-  head: () => ({ meta: [{ title: "Analisar Máquinas — HUB GMS" }, { name: "description", content: "Horas, área, combustível e utilização por máquina." }] }),
+  head: () => ({ meta: [{ title: "Analisar Máquinas — VAR GMS" }, { name: "description", content: "Horas, área, combustível e utilização por máquina." }] }),
   component: AnalisarMaquina,
 });
 
@@ -83,14 +83,14 @@ function ResumoUtilizacao({ r, escopo, periodo, md, maq, dias, ops }: { r: { t: 
         ))}
         <div className={`grid ${grade} gap-x-3 px-3 py-2 font-semibold sm:gap-x-6`}><span>Total</span><span className="whitespace-nowrap text-right tabular-nums">{hm(tot)}</span>{md > 1 && <span className="hidden w-28 text-right tabular-nums sm:block">{hm(tot / md)}</span>}<span className="whitespace-nowrap text-right tabular-nums sm:w-20">{fmt(r.l, 1)} L</span></div>
       </div>
-      {r.prov && ateTxt && <p className="mt-2 text-xs text-[#B35F14]">Dados da John Deere recebidos até {ateTxt}. A API pode atrasar algumas horas em relação ao aplicativo da John Deere; o Hub completa sozinho quando os dados chegam.</p>}
+      {r.prov && ateTxt && <p className="mt-2 text-xs text-[#B35F14]">Dados da John Deere recebidos até {ateTxt}. A API pode atrasar algumas horas em relação ao aplicativo da John Deere; o VAR completa sozinho quando os dados chegam.</p>}
     </Painel>
   );
 }
 
 /** Linha do tempo de horas de operação com estados de carregamento/erro (usada dentro dos quadros de utilização). */
 function LinhaBloco({ h, dados, dias, diaFixo }: { h: { error: unknown; isLoading: boolean }; dados: Parameters<typeof LinhaTempoOperacao>[0]["dados"]; dias: string[]; diaFixo?: string }) {
-  if (h.error) return <p className="text-sm text-muted-foreground">Linha do tempo indisponível agora. O Hub tenta de novo sozinho.</p>;
+  if (h.error) return <p className="text-sm text-muted-foreground">Linha do tempo indisponível agora. O VAR tenta de novo sozinho.</p>;
   if (h.isLoading) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   return diaFixo ? <LinhaTempoOperacao dados={dados} dias={dias} diaFixo={diaFixo} /> : <LinhaTempoOperacao dados={dados} dias={dias} />;
 }

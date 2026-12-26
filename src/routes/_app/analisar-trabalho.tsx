@@ -15,7 +15,7 @@ import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 type Aba = "detalhe" | "talhao";
 export const Route = createFileRoute("/_app/analisar-trabalho")({
   validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "talhao" ? { aba: "talhao" } : {}),
-  head: () => ({ meta: [{ title: "Analisar Trabalho — HUB GMS" }, { name: "description", content: "Operações por talhão, máquina e operador." }] }),
+  head: () => ({ meta: [{ title: "Analisar Trabalho — VAR GMS" }, { name: "description", content: "Operações por talhão, máquina e operador." }] }),
   component: AnalisarTrabalho,
 });
 

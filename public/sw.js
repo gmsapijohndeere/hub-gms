@@ -1,4 +1,4 @@
-// Notificações do Hub no celular. Só recebe e abre avisos: não guarda telas nem dados, então o Hub sempre abre a versão mais nova.
+// Notificações do VAR no celular. Só recebe e abre avisos: não guarda telas nem dados, então o VAR sempre abre a versão mais nova.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
@@ -6,7 +6,7 @@ self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { /* aviso sem conteúdo */ }
   e.waitUntil(
-    self.registration.showNotification(d.titulo || "Hub GMS", {
+    self.registration.showNotification(d.titulo || "VAR GMS", {
       body: d.corpo || "", tag: d.tag || undefined, renotify: Boolean(d.tag), lang: "pt-BR",
       icon: "/icones/hub-192.png", badge: "/icones/hub-selo.png", data: { url: d.url || "/notificacoes", ids: d.ids || [] },
     }),

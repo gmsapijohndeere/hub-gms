@@ -11,7 +11,7 @@ import { listTrabalhoDia } from "@/lib/trabalho";
 import { LISTA_SISTEMAS, SISTEMAS, agrupar, participacaoPct, porSemana, resumir, useEconomiaSeletiva, type LinhaSeletiva, type ResumoSeletiva, type Sistema } from "@/lib/seletiva";
 
 export const Route = createFileRoute("/_app/seletiva")({
-  head: () => ({ meta: [{ title: "Pulverização seletiva — HUB GMS" }, { name: "description", content: "Uso do SaveFarm e do See & Spray e economia de calda por sistema, fazenda e máquina." }] }),
+  head: () => ({ meta: [{ title: "Pulverização seletiva — VAR GMS" }, { name: "description", content: "Uso do SaveFarm e do See & Spray e economia de calda por sistema, fazenda e máquina." }] }),
   component: Seletiva,
 });
 

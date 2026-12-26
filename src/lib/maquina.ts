@@ -55,7 +55,7 @@ export type Maquina = {
   fazenda: string;
   /** Código do parceiro quando a máquina é de terceiro; vazio = frota GMS. */
   parceiro: string;
-  /** Nome que veio da John Deere (o `nome` pode ter sido trocado no Hub). */
+  /** Nome que veio da John Deere (o `nome` pode ter sido trocado no VAR). */
   nomeOriginal: string;
   emUso: boolean;
   /** Fazenda escolhida à mão (terceiros); null = o banco ainda não informa. */

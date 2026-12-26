@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getSupabase } from "./supabase";
 
-/** Limites do plano do Supabase, medidos dentro do Hub (hub.medir_uso a cada 15 min; a saída de dados é contada no navegador e enviada no pulso). */
+/** Limites do plano do Supabase, medidos dentro do VAR (hub.medir_uso a cada 15 min; a saída de dados é contada no navegador e enviada no pulso). */
 export type NivelUso = "OK" | "ATENCAO" | "CRITICO";
 export interface Uso {
   metrica: string; nome: string; unidade: string; descricao: string; limite: number; cicloIni: string; cicloFim: string;

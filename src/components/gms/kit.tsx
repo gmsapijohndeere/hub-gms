@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 
-/** Indicador (KPI) no padrão do Hub. `tom` colore o card para alertas. */
+/** Indicador (KPI) no padrão do VAR. `tom` colore o card para alertas. */
 export function KpiCard({ titulo, valor, sub, tom = "neutro", icone }: { titulo: string; valor: ReactNode; sub?: ReactNode; tom?: "neutro" | "alerta" | "ok"; icone?: ReactNode }) {
   const cores = { neutro: "bg-card", alerta: "bg-accent/25 border-accent/60", ok: "bg-primary/15 border-primary/50" }[tom];
   return (

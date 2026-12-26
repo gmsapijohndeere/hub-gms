@@ -11,7 +11,7 @@ import { abrirJanelaImpressao, imprimirHtml } from "@/lib/relatorio-html";
 import { CSS_ALERTAS, htmlRelatorioAlertas, nomeRelatorioAlertas } from "@/lib/relatorio-alertas";
 
 export const Route = createFileRoute("/_app/alertas")({
-  head: () => ({ meta: [{ title: "Alertas de máquinas — HUB GMS" }, { name: "description", content: "Alertas e códigos de falha das máquinas, por fazenda, gravidade e recorrência." }] }),
+  head: () => ({ meta: [{ title: "Alertas de máquinas — VAR GMS" }, { name: "description", content: "Alertas e códigos de falha das máquinas, por fazenda, gravidade e recorrência." }] }),
   component: Alertas,
 });
 
@@ -60,7 +60,7 @@ function Alertas() {
   const agora = Date.now();
   const todos = q.data ?? [];
 
-  // filtros gerais: fazenda (a do topo do Hub), tipo de máquina, período e busca
+  // filtros gerais: fazenda (a do topo do VAR), tipo de máquina, período e busca
   const base = useMemo(() => {
     const lim = agora - Number(dias) * 86400000;
     const b = busca.trim().toLowerCase();
@@ -116,7 +116,7 @@ function Alertas() {
     <div className="space-y-5">
       <PageHeader title="Alertas de máquinas" description={`${f.rotuloFazenda.charAt(0).toUpperCase()}${f.rotuloFazenda.slice(1)} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 15 minutos`}><GerarRelatorio todos={todos} fazendaAtual={f.fazenda} /></PageHeader>
 
-      {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora. O Hub tenta de novo sozinho.</div>}
+      {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora. O VAR tenta de novo sozinho.</div>}
 
       {/* Raio-X das fazendas */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">

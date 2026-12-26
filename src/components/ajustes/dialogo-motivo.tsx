@@ -26,7 +26,7 @@ function Corpo({ linhas, salvando, erro, onConfirmar, onFechar }: { linhas: Linh
       <DialogHeader className="pr-6 text-left">
         <DialogTitle className="text-secondary">{uma ? "Não contar esta linha" : `Não contar ${linhas.length} linhas`}</DialogTitle>
         <DialogDescription>
-          {uma ? `${uma.talhao || "Sem talhão"} · ${uma.maquina || "máquina sem nome"} · ${haPt(uma.ha)} ha saem dos relatórios e do Hub.` : `${haPt(somaHa(linhas))} ha saem dos relatórios e do Hub.`} Dá para voltar quando quiser.
+          {uma ? `${uma.talhao || "Sem talhão"} · ${uma.maquina || "máquina sem nome"} · ${haPt(uma.ha)} ha saem dos relatórios e do VAR.` : `${haPt(somaHa(linhas))} ha saem dos relatórios e do VAR.`} Dá para voltar quando quiser.
         </DialogDescription>
       </DialogHeader>
       <CampoMotivo onChange={setMotivo} erro={tentou && !motivo ? "Escolha o motivo." : undefined} />

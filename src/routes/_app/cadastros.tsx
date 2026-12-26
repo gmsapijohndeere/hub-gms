@@ -31,9 +31,9 @@ export const Route = createFileRoute("/_app/cadastros")({
   },
   head: () => ({
     meta: [
-      { title: "Cadastros — HUB GMS" },
+      { title: "Cadastros — VAR GMS" },
       { name: "description", content: "Talhões, culturas, variedades e produtos." },
-      { property: "og:title", content: "Cadastros — HUB GMS" },
+      { property: "og:title", content: "Cadastros — VAR GMS" },
       { property: "og:description", content: "Talhões, culturas, variedades e produtos." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

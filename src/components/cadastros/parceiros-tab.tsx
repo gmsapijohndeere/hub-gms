@@ -48,7 +48,7 @@ function Formulario({ p, onFechar }: { p: Parceiro | null; onFechar: () => void 
             <button type="button" key={f.codigo} aria-pressed={on} onClick={() => alternar(f.codigo)} className={cn("inline-flex h-10 items-center gap-1.5 rounded-full border px-3 md:h-8", on ? "border-secondary bg-secondary text-secondary-foreground" : "bg-card text-muted-foreground")}>{on && <Check className="size-3.5" />}{f.nome}</button>); })}
         </div>
       </fieldset>
-      <label className="block space-y-1"><span className="text-xs font-medium text-muted-foreground">Número da organização na John Deere (só se o Hub não achar sozinho)</span>
+      <label className="block space-y-1"><span className="text-xs font-medium text-muted-foreground">Número da organização na John Deere (só se o VAR não achar sozinho)</span>
         <input value={org} inputMode="numeric" onChange={(e) => setOrg(e.target.value)} placeholder="deixe em branco" className={cn(campo, "sm:max-w-60")} />
         {orgInvalida && <span className="block text-xs text-destructive">Use só números.</span>}</label>
       <label className="flex min-h-10 items-center gap-3"><Switch checked={ativo} onCheckedChange={setAtivo} />

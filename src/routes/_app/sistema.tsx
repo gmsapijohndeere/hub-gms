@@ -5,7 +5,7 @@ import { ConexoesParceiros, DadosJohnDeere, HistoricoAvisos } from "@/components
 import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_app/sistema")({
-  head: () => ({ meta: [{ title: "Sistema — HUB GMS" }, { name: "description", content: "Limites do banco, dados da John Deere e parceiros." }] }),
+  head: () => ({ meta: [{ title: "Sistema — VAR GMS" }, { name: "description", content: "Limites do banco, dados da John Deere e parceiros." }] }),
   component: Sistema,
 });
 

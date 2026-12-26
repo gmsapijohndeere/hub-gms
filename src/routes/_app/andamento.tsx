@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_app/andamento")({
     // o talhão só vale na aba Ajustes: abre a lista já filtrada nele
     return { ...(aba ? { aba } : {}), ...(aba === "ajustes" && typeof s["talhao"] === "string" && s["talhao"] ? { talhao: s["talhao"] } : {}) };
   },
-  head: () => ({ meta: [{ title: "Andamento da Atividade — HUB GMS" }, { name: "description", content: "Planejado × realizado por talhão." }] }),
+  head: () => ({ meta: [{ title: "Andamento da Atividade — VAR GMS" }, { name: "description", content: "Planejado × realizado por talhão." }] }),
   component: Andamento,
 });
 

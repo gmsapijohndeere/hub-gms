@@ -23,7 +23,7 @@ function Medidor({ u }: { u: Uso }) {
       </div>
       <div className="relative mt-1 h-4 text-[11px] text-muted-foreground"><span>{pct(u.pct)} usado</span><span className="absolute -translate-x-1/2" style={{ left: "70%" }}>70</span><span className="absolute -translate-x-1/2" style={{ left: "85%" }}>85</span></div>
       <p className="mt-2 text-xs text-muted-foreground">
-        {semMedida ? "A medição começa quando as telas do Hub voltarem a ser usadas."
+        {semMedida ? "A medição começa quando as telas do VAR voltarem a ser usadas."
           : <>No ritmo atual chega a <b className={u.projecaoPct >= 85 ? "text-destructive" : "text-foreground"}>{valor(u.projecao)} ({pct(u.projecaoPct)})</b> até a virada.</>}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">{u.descricao}.{!semMedida && ` Medido ${haTempo(u.atualizadoEm)}.`}</p>
@@ -50,7 +50,7 @@ export function Limites() {
       {uso.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : uso.error ? <p className="text-sm text-destructive">Não foi possível ler os limites: {(uso.error as Error).message}.</p> : (
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-3">{lista.map((x) => <Medidor key={x.metrica} u={x} />)}</div>
-          <p className="text-sm text-muted-foreground">O Hub avisa quando um limite chega a 70% e de novo em 85%. Com a saída de dados em 85%, as telas entram sozinhas em modo econômico e passam a atualizar a cada 10 minutos.</p>
+          <p className="text-sm text-muted-foreground">O VAR avisa quando um limite chega a 70% e de novo em 85%. Com a saída de dados em 85%, as telas entram sozinhas em modo econômico e passam a atualizar a cada 10 minutos.</p>
           <div className="rounded-xl border p-3 sm:p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-secondary">Consumo por dia</h3>

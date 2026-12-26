@@ -34,7 +34,7 @@ export const estadoMaquina = (lidoEm: string, agora = Date.now()): EstadoMaquina
 export const COR_ESTADO: Record<EstadoMaquina, string> = { online: "#5DB534", hoje: "#E1B75A", offline: "#8A8A7D" };
 export const NOME_ESTADO: Record<EstadoMaquina, string> = { online: "Online", hoje: "Visto hoje", offline: "Offline" };
 
-/** Máquinas que o Hub acompanha: com alguma leitura nos últimos 30 dias. */
+/** Máquinas que o VAR acompanha: com alguma leitura nos últimos 30 dias. */
 export const monitoradas = (l: MaquinaStatus[], agora = Date.now()) => l.filter((m) => agora - new Date(m.lidoEm).getTime() <= 30 * 24 * H);
 
 export interface ResumoFazenda { online: number; hoje: number; offline: number; total: number }

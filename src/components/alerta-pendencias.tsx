@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { ORDEM_PEND, TITULO_PEND, usePendencias } from "@/lib/pendencias";
 
-/** Faixa em todas as telas: itens novos da John Deere que ainda não foram parametrizados no Hub. */
+/** Faixa em todas as telas: itens novos da John Deere que ainda não foram parametrizados no VAR. */
 export function AlertaPendencias() {
   const { user } = useAuth();
   const q = usePendencias();

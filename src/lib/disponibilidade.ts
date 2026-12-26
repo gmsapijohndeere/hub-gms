@@ -17,7 +17,7 @@ export function servicoIndisponivel(e: ErroServico | null | undefined): boolean 
 }
 
 export const MSG_CREDENCIAL = "E-mail ou senha inválidos.";
-export const MSG_FORA_DO_AR = "O banco de dados do Hub está temporariamente indisponível. Sua senha não está errada; tente de novo mais tarde.";
+export const MSG_FORA_DO_AR = "O banco de dados do VAR está temporariamente indisponível. Sua senha não está errada; tente de novo mais tarde.";
 export const MSG_MUITAS_TENTATIVAS = "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.";
 export const MSG_CONVITE = "Este e-mail ainda não foi confirmado. Abra o convite que chegou na sua caixa de entrada.";
 

@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { getSupabase } from "./supabase";
 
 /**
- * Ajustes do Andamento: o que conta e o que não conta nos relatórios e no Hub, para todas as operações.
+ * Ajustes do Andamento: o que conta e o que não conta nos relatórios e no VAR, para todas as operações.
  * Nada da John Deere é apagado: uma linha (operação + máquina + dia) ou um período sai da conta e pode voltar,
  * e o que a máquina não enviou é lançado à mão. Tudo passa pelas funções app_ajuste_* e app_lancamento_* do banco.
  */

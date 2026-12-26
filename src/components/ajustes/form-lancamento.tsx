@@ -75,7 +75,7 @@ function Conteudo({ inicial, onFechar }: { inicial: LancamentoForm; onFechar: ()
       <SheetHeader className="border-b px-5 py-4 pr-12 text-left">
         <SheetTitle className="text-secondary">{editando ? "Editar lançamento" : corrigindo ? "Corrigir dado da máquina" : "Lançar dados à mão"}</SheetTitle>
         <SheetDescription>
-          {corrigindo ? "Ao salvar, o registro da máquina sai da conta e vale o que você informar aqui." : "Para o que foi feito e a máquina não enviou. Conta nos relatórios e no Hub na hora."}
+          {corrigindo ? "Ao salvar, o registro da máquina sai da conta e vale o que você informar aqui." : "Para o que foi feito e a máquina não enviou. Conta nos relatórios e no VAR na hora."}
         </SheetDescription>
       </SheetHeader>
 

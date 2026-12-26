@@ -41,9 +41,9 @@ export const ChipFonte = ({ situacao }: { situacao: SituacaoFonte }) => <Chip te
 const CONEXAO: Record<Conexao, [string, string]> = { CONECTADA: ["Conectada", "#5DB534"], PENDENTE: ["Aguardando liberação", "#E1B75A"], SEM_ACESSO: ["Sem acesso", "#C23B22"] };
 export const ChipConexao = ({ conexao }: { conexao: Conexao }) => <Chip texto={CONEXAO[conexao][0]} cor={CONEXAO[conexao][1]} />;
 
-/** O que falta para as máquinas de um parceiro entrarem sozinhas no Hub. */
+/** O que falta para as máquinas de um parceiro entrarem sozinhas no VAR. */
 export function orientacaoConexao(conexao: Conexao): string | null {
   if (conexao === "CONECTADA") return null;
-  if (conexao === "SEM_ACESSO") return "O Hub achou a organização, mas ela não libera as máquinas. Em connections.deere.com, entre com gmsapijohndeere@gmail.com e marque essa organização com permissão de ver equipamentos.";
-  return "Falta liberar a organização do parceiro: em connections.deere.com, entre com gmsapijohndeere@gmail.com e marque a organização dele. Depois disso o Hub encontra as máquinas sozinho.";
+  if (conexao === "SEM_ACESSO") return "O VAR achou a organização, mas ela não libera as máquinas. Em connections.deere.com, entre com gmsapijohndeere@gmail.com e marque essa organização com permissão de ver equipamentos.";
+  return "Falta liberar a organização do parceiro: em connections.deere.com, entre com gmsapijohndeere@gmail.com e marque a organização dele. Depois disso o VAR encontra as máquinas sozinho.";
 }

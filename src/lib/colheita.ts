@@ -36,7 +36,7 @@ const sitDe = (colhido: number, area: number): SitColh => (colhido <= 0 ? "NAO_I
 
 export interface BaseColheita { fazenda: string; talhao: string; area: number }
 /**
- * Talhões a colher: os do plano de colheita do Hub (a mesma meta do Andamento, do Mapa e do painel).
+ * Talhões a colher: os do plano de colheita do VAR (a mesma meta do Andamento, do Mapa e do painel).
  * Safra sem plano de colheita usa o que foi plantado, um talhão por linha mesmo com mais de uma variedade.
  */
 export function baseDeColheita(cultura: string, plano: Pick<Andamento, "tipo" | "cultura" | "fazenda" | "talhao" | "meta">[] | null, plantados: TalhaoPlantio[] | null, geo: GeoTalhao[]): BaseColheita[] | null {

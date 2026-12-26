@@ -65,7 +65,7 @@ function Cultura({ p, cultura, fazenda }: { p: PainelColheita; cultura: string; 
 export function CartaoColheita() {
   const f = useFiltros();
   const q = usePainelColheita(f.safra);
-  if (q.error && !q.data) return <Painel titulo="Colheita"><p className="text-sm text-muted-foreground">Não foi possível carregar a colheita agora. O Hub tenta de novo sozinho.</p></Painel>;
+  if (q.error && !q.data) return <Painel titulo="Colheita"><p className="text-sm text-muted-foreground">Não foi possível carregar a colheita agora. O VAR tenta de novo sozinho.</p></Painel>;
   if (!q.data) return null;
   const p = q.data;
   return <>{culturasDe(p).filter((c) => emEvidencia(p, c)).map((c) => <Cultura key={c} p={p} cultura={c} fazenda={f.fazenda} />)}</>;

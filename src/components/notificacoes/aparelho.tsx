@@ -18,13 +18,13 @@ function Passo({ n, icone, children }: { n: number; icone?: React.ReactNode; chi
   return <li className="flex items-center gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">{n}</span><span className="min-w-0 flex-1">{children}</span>{icone}</li>;
 }
 
-/** Como pôr o Hub na tela de início. No iPhone é obrigatório para receber notificação. */
+/** Como pôr o VAR na tela de início. No iPhone é obrigatório para receber notificação. */
 function ComoInstalar() {
   return ehIphone() ? (
     <ol className="space-y-3 text-sm">
       <Passo n={1} icone={<Share className="size-5 text-secondary" />}>No Safari, toque em <b>Compartilhar</b></Passo>
       <Passo n={2} icone={<SquarePlus className="size-5 text-secondary" />}>Toque em <b>Adicionar à Tela de Início</b></Passo>
-      <Passo n={3} icone={<img src="/icones/hub-192.png" alt="" className="size-8 rounded-lg border" />}>Abra o Hub pelo ícone novo, entre com sua senha e volte aqui</Passo>
+      <Passo n={3} icone={<img src="/icones/hub-192.png" alt="" className="size-8 rounded-lg border" />}>Abra o VAR pelo ícone novo, entre com sua senha e volte aqui</Passo>
     </ol>
   ) : (
     <ol className="space-y-3 text-sm">
@@ -74,10 +74,10 @@ export function CartaoAparelho() {
         <div className="min-w-0 flex-1 basis-40">
           <div className="font-semibold text-secondary">{ligado ? "Notificações ligadas neste aparelho" : "Receba os avisos no celular"}</div>
           <div className="text-sm text-muted-foreground">
-            {ligado ? "Chegam mesmo com o Hub fechado"
-              : estado === "instalar" ? "Primeiro coloque o Hub na tela de início"
-              : estado === "bloqueado" ? "As notificações do Hub estão bloqueadas. Libere nos ajustes do navegador ou do celular e volte aqui."
-              : estado === "sem-suporte" ? "Este navegador não recebe notificações. No Android, abra o Hub pelo Chrome."
+            {ligado ? "Chegam mesmo com o VAR fechado"
+              : estado === "instalar" ? "Primeiro coloque o VAR na tela de início"
+              : estado === "bloqueado" ? "As notificações do VAR estão bloqueadas. Libere nos ajustes do navegador ou do celular e volte aqui."
+              : estado === "sem-suporte" ? "Este navegador não recebe notificações. No Android, abra o VAR pelo Chrome."
               : "Alertas vermelhos, andamento e o resumo do dia anterior"}
           </div>
         </div>
@@ -88,9 +88,9 @@ export function CartaoAparelho() {
 
       {estado === "instalar" && <div className="border-t bg-muted/40 p-4"><ComoInstalar /></div>}
       {estado !== "instalar" && !comoAplicativo() && (podeInstalar() ? (
-        <button onClick={() => void instalar()} className="flex min-h-12 w-full items-center gap-3 border-t px-4 py-2 text-left text-sm font-medium text-secondary hover:bg-muted/50"><Download className="size-4" />Colocar o Hub na tela de início</button>
+        <button onClick={() => void instalar()} className="flex min-h-12 w-full items-center gap-3 border-t px-4 py-2 text-left text-sm font-medium text-secondary hover:bg-muted/50"><Download className="size-4" />Colocar o VAR na tela de início</button>
       ) : /Android/.test(navigator.userAgent) && (
-        <div className="border-t"><button onClick={() => setVerPassos((v) => !v)} aria-expanded={verPassos} className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm font-medium text-secondary"><Smartphone className="size-4" />Colocar o Hub na tela de início</button>{verPassos && <div className="px-4 pb-4"><ComoInstalar /></div>}</div>
+        <div className="border-t"><button onClick={() => setVerPassos((v) => !v)} aria-expanded={verPassos} className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm font-medium text-secondary"><Smartphone className="size-4" />Colocar o VAR na tela de início</button>{verPassos && <div className="px-4 pb-4"><ComoInstalar /></div>}</div>
       ))}
 
       {c && c.aparelhos.length > 0 && (

@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       const acesso = await getAcesso();
       if (!acesso) {
-        // E-mail sem papel cadastrado no HUB: não entra.
+        // E-mail sem papel cadastrado no VAR: não entra.
         void sb.auth.signOut();
         definir(null, "signedOut");
         return;
@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [definir]);
 
   useEffect(() => {
-    if (isDemoMode()) setDemoMode(false); // o modo demonstração saiu do Hub: solta quem ficou nele neste navegador
+    if (isDemoMode()) setDemoMode(false); // o modo demonstração saiu do VAR: solta quem ficou nele neste navegador
     const sb = getSupabase();
     if (!sb) {
       setStatus("signedOut");

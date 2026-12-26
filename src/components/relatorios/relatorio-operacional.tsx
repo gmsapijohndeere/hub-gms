@@ -91,7 +91,7 @@ export function RelatorioOperacional({ atividade }: { atividade: Atividade }) {
           onClick={() => imprimirHtml(html, nome, CSS_SEMANAL + CSS_OPERACIONAL)}>Imprimir / salvar PDF</button>
       </div>
       {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
-      {erro && <p className="text-sm text-destructive">Não foi possível carregar agora. O Hub tenta de novo sozinho.</p>}
+      {erro && <p className="text-sm text-destructive">Não foi possível carregar agora. O VAR tenta de novo sozinho.</p>}
       {vazio && <p className="text-sm text-muted-foreground">Sem operações de {atividade === "PLANTIO" ? "plantio" : "colheita"} neste período.</p>}
       {celular && grupos.map((g) => (
         <section key={g.rotulo} className="mb-4 space-y-2">

@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_app/resumo-diario")({
     ...(/^\d{4}-\d{2}-\d{2}$/.test(String(s["dia"] ?? "")) ? { dia: String(s["dia"]) } : {}),
     ...(/^[A-Z]{2}$/.test(String(s["fazenda"] ?? "")) ? { fazenda: String(s["fazenda"]) } : {}),
   }),
-  head: () => ({ meta: [{ title: "Relatório diário — HUB GMS" }, { name: "description", content: "O que cada fazenda fez no dia: área, talhões, máquinas e alertas." }] }),
+  head: () => ({ meta: [{ title: "Relatório diário — VAR GMS" }, { name: "description", content: "O que cada fazenda fez no dia: área, talhões, máquinas e alertas." }] }),
   component: RelatorioDiario,
 });
 
@@ -97,9 +97,10 @@ function RelatorioDiario() {
       </section>
 
       {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p>
-        : q.error ? <p className="text-sm text-destructive">Relatório indisponível agora. O Hub tenta de novo sozinho.</p>
+        : q.error ? <p className="text-sm text-destructive">Relatório indisponível agora. O VAR tenta de novo sozinho.</p>
         : !linhas.length ? (
-          <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+          <div className="flex flex-col items-center rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
+            <img src="/var-agronomo.svg" alt="" className="mb-3 h-40" />
             {ultimo && dia > ultimo ? "A John Deere ainda não enviou dados deste dia." : "Nenhuma operação registrada neste dia."}
             {ultimo && dia > ultimo && <button onClick={() => ir(ultimo)} className="mt-3 block h-10 rounded-md bg-secondary px-4 font-medium text-secondary-foreground">Ver {ultimo.split("-").reverse().slice(0, 2).join("/")}, último dia com dados</button>}
           </div>

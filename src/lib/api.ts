@@ -133,11 +133,11 @@ export async function savePlanejamento(input: PlanejamentoInput): Promise<{ ok: 
 }
 
 /**
- * Papel do usuário logado, ou null quando o e-mail não está cadastrado no HUB.
+ * Papel do usuário logado, ou null quando o e-mail não está cadastrado no VAR.
  * Se o banco não responder (cota, queda, sem rede), lança HubIndisponivelError: ninguém é deslogado por isso.
  */
 export interface Acesso { papel: Role; fazendas: string[] | null }
-/** Papel e fazendas de quem está logado; nulo quando o e-mail não tem acesso ao Hub. */
+/** Papel e fazendas de quem está logado; nulo quando o e-mail não tem acesso ao VAR. */
 export async function getAcesso(): Promise<Acesso | null> {
   const sb = db();
   if (!sb) return { papel: "admin", fazendas: null };

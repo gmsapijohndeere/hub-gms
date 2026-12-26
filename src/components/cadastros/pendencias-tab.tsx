@@ -35,12 +35,12 @@ export function PendenciasTab() {
   const atualizar = useMutation({ mutationFn: atualizarPendencias, onSuccess: () => void qc.invalidateQueries({ queryKey: ["pendencias"] }) });
   const ignora = (p: Pendencia) => acao.mutate(() => conferirPendencia(p.tipo, p.chave));
 
-  if (q.error) return <p className="text-sm text-red-600">Pendências indisponíveis agora. O Hub tenta de novo sozinho.</p>;
+  if (q.error) return <p className="text-sm text-red-600">Pendências indisponíveis agora. O VAR tenta de novo sozinho.</p>;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <p className="flex-1 text-muted-foreground">
-          O Hub confere a John Deere a cada poucos minutos (catálogo de variedades e produtos a cada 6 h). O que aparece aqui chegou da máquina ou do Operations Center e ainda não tem cadastro no Hub.
+          O VAR confere a John Deere a cada poucos minutos (catálogo de variedades e produtos a cada 6 h). O que aparece aqui chegou da máquina ou do Operations Center e ainda não tem cadastro no VAR.
         </p>
         <button onClick={() => atualizar.mutate()} disabled={atualizar.isPending} className="rounded border px-3 py-1">{atualizar.isPending ? "Conferindo…" : "Conferir agora"}</button>
       </div>

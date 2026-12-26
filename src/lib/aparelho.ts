@@ -1,6 +1,6 @@
 import { getSupabase } from "./supabase";
 
-/** Notificações neste aparelho: permissão do navegador, atalho na tela de início e o endereço que o Hub usa para avisar. */
+/** Notificações neste aparelho: permissão do navegador, atalho na tela de início e o endereço que o VAR usa para avisar. */
 export type EstadoAparelho = "sem-suporte" | "instalar" | "bloqueado" | "desligado" | "ligado";
 const LIGADO = "hub-gms:notif:v1";
 
@@ -88,7 +88,7 @@ export async function desligarOutro(id: number): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-/** Ao abrir o Hub: o celular troca o endereço de tempos em tempos; quem já tinha ligado continua recebendo. */
+/** Ao abrir o VAR: o celular troca o endereço de tempos em tempos; quem já tinha ligado continua recebendo. */
 export async function manterAparelho(chave: string | null, finais: string[]): Promise<void> {
   let ligado = false;
   try { ligado = localStorage.getItem(LIGADO) === "1"; } catch { /* sem armazenamento */ }

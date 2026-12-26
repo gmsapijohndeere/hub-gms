@@ -12,7 +12,7 @@ import { hojeCuiaba, somarDias } from "@/lib/resumo-dia";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/notificacoes")({
-  head: () => ({ meta: [{ title: "Notificações — HUB GMS" }, { name: "description", content: "Alertas, andamento e resumo diário das fazendas." }] }),
+  head: () => ({ meta: [{ title: "Notificações — VAR GMS" }, { name: "description", content: "Alertas, andamento e resumo diário das fazendas." }] }),
   component: Notificacoes,
 });
 
@@ -59,8 +59,8 @@ function Notificacoes() {
       </div>
 
       {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p>
-        : q.error ? <p className="text-sm text-destructive">Notificações indisponíveis agora. O Hub tenta de novo sozinho.</p>
-        : dias.length === 0 ? <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground"><BellRing className="mx-auto mb-3 size-8 opacity-40" />Nenhuma notificação nos últimos 30 dias{f.fazenda ? ` em ${nomeFazenda(f.fazenda)}` : ""}.</div>
+        : q.error ? <p className="text-sm text-destructive">Notificações indisponíveis agora. O VAR tenta de novo sozinho.</p>
+        : dias.length === 0 ? <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground"><img src="/var-agronomo.svg" alt="" className="mx-auto mb-3 h-40" />Nenhuma notificação nos últimos 30 dias{f.fazenda ? ` em ${nomeFazenda(f.fazenda)}` : ""}.</div>
         : dias.map((d) => (
           <section key={d.dia} className="mb-5">
             <h2 className="mb-2 text-sm font-semibold text-secondary">{titulo(d.dia)}</h2>

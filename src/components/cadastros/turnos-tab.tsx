@@ -25,7 +25,7 @@ export function TurnosTab() {
         o 1º turno vai do seu início até o início do 2º; o 2º vai até o início do 1º do dia seguinte e conta no dia em que começou. A divisão usa a hora em que a máquina trabalhou (horário de Cuiabá)
         e só existe para operações coletadas depois da instalação do SQL <b>turnos_v1</b>.
       </p>
-      {q.error && <p className="text-red-600">Turnos indisponíveis agora. O Hub tenta de novo sozinho.</p>}
+      {q.error && <p className="text-red-600">Turnos indisponíveis agora. O VAR tenta de novo sozinho.</p>}
       {salva.error && <p className="text-red-600">Erro ao salvar: {(salva.error as Error).message}</p>}
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full">

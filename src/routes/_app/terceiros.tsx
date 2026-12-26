@@ -14,7 +14,7 @@ import { QK_PARCEIROS, listParceiros } from "@/lib/terceiras";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/terceiros")({
-  head: () => ({ meta: [{ title: "GMS × Terceiros — HUB GMS" }, { name: "description", content: "Colheita da frota GMS e dos terceiros, lado a lado." }] }),
+  head: () => ({ meta: [{ title: "GMS × Terceiros — VAR GMS" }, { name: "description", content: "Colheita da frota GMS e dos terceiros, lado a lado." }] }),
   component: Terceiros,
 });
 
@@ -97,7 +97,7 @@ function Terceiros() {
       </PageHeader>
 
       {q.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
-      {q.error && !p && <Painel><p className="text-sm">Não foi possível carregar a colheita agora. O Hub tenta de novo sozinho.</p></Painel>}
+      {q.error && !p && <Painel><p className="text-sm">Não foi possível carregar a colheita agora. O VAR tenta de novo sozinho.</p></Painel>}
 
       {r && !r.inicio && (
         <Painel><p className="text-sm">A colheita de {(CULTURA[cultura] ?? cultura).toLowerCase()} ainda não começou{f.fazenda ? ` em ${nomeFazenda(f.fazenda)}` : ""}.{r.previsto ? <> Primeiro talhão previsto para <b>{dm(r.previsto)}</b>.</> : null} Assim que as máquinas enviarem os primeiros hectares, a comparação aparece aqui.</p></Painel>
@@ -150,7 +150,7 @@ function Terceiros() {
             {(parc.data ?? []).filter((x) => x.ativo).map((x) => (
               <div key={x.codigo} className="rounded-lg border p-3">
                 <div className="flex items-center justify-between gap-2"><b className="text-sm text-secondary">{x.nome}</b>{x.codigo !== "outros" && <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: CONEXAO[x.conexao][1] }}>{CONEXAO[x.conexao][0]}</span>}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{x.fazendas.map(nomeFazenda).join(", ") || "Sem fazenda definida"} · {x.emUso} {x.emUso === 1 ? "máquina" : "máquinas"} em uso no Hub{x.ultimaColheita ? ` · última colheita ${dm(x.ultimaColheita)}` : ""}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{x.fazendas.map(nomeFazenda).join(", ") || "Sem fazenda definida"} · {x.emUso} {x.emUso === 1 ? "máquina" : "máquinas"} em uso no VAR{x.ultimaColheita ? ` · última colheita ${dm(x.ultimaColheita)}` : ""}</div>
               </div>
             ))}
           </div>

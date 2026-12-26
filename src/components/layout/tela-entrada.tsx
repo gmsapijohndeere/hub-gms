@@ -1,18 +1,19 @@
 import type { ReactNode } from "react";
 import { BrandMark } from "./brand";
 
-/** Moldura das telas de fora do Hub (entrar, criar senha, banco fora do ar): faixa verde com a logo e o cartão ao lado ou embaixo. */
+/** Moldura das telas de fora do VAR (entrar, criar senha, banco fora do ar): faixa verde com a logo e o cartão ao lado ou embaixo. */
 export function TelaEntrada({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-screen grid-rows-[auto_1fr] bg-background lg:grid-cols-2 lg:grid-rows-1">
-      <div className="relative grid place-items-center overflow-hidden bg-secondary px-6 pb-24 pt-14 lg:p-12">
+      <div className="relative grid place-items-center overflow-hidden bg-secondary px-6 pb-20 pt-8 lg:p-12">
         <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           {[150, 230, 310, 390, 470].map((r) => <circle key={r} cx="650" cy="140" r={r} fill="none" stroke="#A0C64B" strokeOpacity="0.16" strokeWidth="1.5" />)}
           {[120, 190, 260].map((r) => <circle key={r} cx="90" cy="740" r={r} fill="none" stroke="#E1B75A" strokeOpacity="0.18" strokeWidth="1.5" />)}
         </svg>
-        <div className="relative flex flex-col items-center gap-6 text-center text-secondary-foreground">
-          <BrandMark branca altura="h-28 lg:h-44" />
-          <p className="max-w-xs text-sm opacity-90 lg:text-base">Hub de operações das fazendas</p>
+        <div className="relative flex flex-col items-center gap-4 text-center lg:gap-6 text-secondary-foreground">
+          <BrandMark branca altura="h-14 lg:h-20" />
+          <img src="/var-agronomo-campo.svg" alt="Agrônomo consultando o VAR no campo" width={800} height={800} className="size-44 rounded-full border-4 border-primary object-cover lg:size-80" />
+          <div><p className="text-3xl font-bold tracking-wide lg:text-4xl">VAR</p><p className="text-sm opacity-90 lg:text-base">Verificação Agrícola Remota</p></div>
         </div>
       </div>
       <div className="relative -mt-14 flex items-start justify-center px-4 pb-10 lg:mt-0 lg:items-center">

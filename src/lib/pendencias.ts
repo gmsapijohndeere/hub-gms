@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getSupabase } from "./supabase";
 
-/** Itens que chegaram da John Deere (variedade, produto, máquina, talhão) e ainda não foram parametrizados no Hub. */
+/** Itens que chegaram da John Deere (variedade, produto, máquina, talhão) e ainda não foram parametrizados no VAR. */
 export type TipoPend = "VARIEDADE_USO" | "VARIEDADE_NOVA" | "PRODUTO_NOVO" | "MAQUINA" | "TALHAO" | "OPERADOR_NOVO";
 export interface Pendencia { tipo: TipoPend; chave: string; nome: string; detalhe: string; cultura: string; ha: number | null; primeiroVisto: string }
 

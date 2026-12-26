@@ -23,7 +23,7 @@ async function comLoja<T>(modo: IDBTransactionMode, fn: (l: IDBObjectStore) => I
 /** Quem só vê algumas fazendas guarda as respostas à parte das de quem vê todas. */
 let escopo = "";
 export function definirEscopoCache(fazendas: string[] | null): void { escopo = fazendas ? `@${[...fazendas].sort().join("+")}` : ""; }
-/** Ao sair do Hub, nada fica guardado no navegador. */
+/** Ao sair do VAR, nada fica guardado no navegador. */
 export async function limparCache(): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   try { await comLoja("readwrite", (l) => l.clear()); } catch { /* sem cache para limpar */ }

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 
 const ESPERA_S = 60;
 
-/** Tela de quando a pessoa tem acesso, mas o banco não responde: a sessão é mantida e o Hub tenta de novo sozinho. */
+/** Tela de quando a pessoa tem acesso, mas o banco não responde: a sessão é mantida e o VAR tenta de novo sozinho. */
 export function ForaDoAr({ tentando, onTentar }: { tentando: boolean; onTentar: () => void }) {
   const [falta, setFalta] = useState(ESPERA_S);
   const tentar = useRef(onTentar);
@@ -29,9 +29,9 @@ export function ForaDoAr({ tentando, onTentar }: { tentando: boolean; onTentar: 
     <TelaEntrada>
       <div role="status">
         <span className="mb-4 grid size-12 place-items-center rounded-full bg-accent/30 text-earth"><DatabaseZap className="size-6" /></span>
-        <h1 className="mb-2 text-xl font-bold text-secondary">Hub temporariamente indisponível</h1>
+        <h1 className="mb-2 text-xl font-bold text-secondary">VAR temporariamente indisponível</h1>
         <p className="text-sm text-muted-foreground">
-          O banco de dados não está respondendo agora. Você continua conectado: assim que ele voltar, o Hub abre sozinho, sem pedir a senha de novo.
+          O banco de dados não está respondendo agora. Você continua conectado: assim que ele voltar, o VAR abre sozinho, sem pedir a senha de novo.
         </p>
         <Button className="mt-6 h-11 w-full" onClick={onTentar} disabled={tentando}>
           <RefreshCw className={`size-4 ${tentando ? "animate-spin" : ""}`} />{tentando ? "Tentando…" : "Tentar de novo"}

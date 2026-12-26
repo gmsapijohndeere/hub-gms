@@ -85,7 +85,7 @@ export function VariedadesTab() {
             Os dados da máquina nunca são alterados. Soja — já vem preenchido automaticamente onde o nome base bate; confira e corrija o que faltar.
           </p>
           {nomes.isLoading && <p>Carregando…</p>}
-          {nomes.error && <p className="text-red-600">Nomes indisponíveis agora. O Hub tenta de novo sozinho.</p>}
+          {nomes.error && <p className="text-red-600">Nomes indisponíveis agora. O VAR tenta de novo sozinho.</p>}
           {dep.error && <p className="text-red-600">Erro ao salvar: {(dep.error as Error).message}</p>}
           <div className="max-h-96 overflow-auto">
             <table className="w-full">

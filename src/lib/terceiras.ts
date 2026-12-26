@@ -4,7 +4,7 @@ import { getSupabase } from "./supabase";
 
 /**
  * Máquinas de terceiros que colhem para a GMS (AGRO JK, Edenir Alencar…). Elas são de outra organização na John Deere:
- * entram no Hub com um nome genérico, que pode ser trocado em Cadastros › Máquinas e vale em todos os relatórios.
+ * entram no VAR com um nome genérico, que pode ser trocado em Cadastros › Máquinas e vale em todos os relatórios.
  * Os hectares contam nos totais; eficiência e meta de utilização são mostradas separadas da frota GMS.
  */
 export interface Terceira {
@@ -55,7 +55,7 @@ async function chamar(fn: string, args: Record<string, unknown>): Promise<Record
 }
 /** Nome vazio volta ao nome genérico automático. */
 export const definirNomeMaquina = (serial: string, nome: string) => chamar("app_definir_maquina_nome", { p_serial: serial, p_nome: nome });
-/** true = sempre no Hub · false = nunca · null = automático (enquanto trabalha em área da GMS). */
+/** true = sempre no VAR · false = nunca · null = automático (enquanto trabalha em área da GMS). */
 export const definirUsoMaquina = (serial: string, emUso: boolean | null) => chamar("app_definir_maquina_uso", { p_serial: serial, p_em_uso: emUso });
 export const definirParceiroMaquina = (serial: string, parceiro: string) => chamar("app_definir_maquina_parceiro", { p_serial: serial, p_parceiro: parceiro });
 export const salvarParceiro = (p: { codigo: string | null; nome: string; sigla: string; fazendas: string[]; ativo: boolean; orgId?: string | null }) =>

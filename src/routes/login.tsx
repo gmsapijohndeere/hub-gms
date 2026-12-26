@@ -10,10 +10,10 @@ import { isSupabaseConfigured } from "@/lib/supabase";
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Entrar — HUB GMS" },
-      { name: "description", content: "Acesso ao HUB GMS da GMS Agronegócios." },
-      { property: "og:title", content: "Entrar — HUB GMS" },
-      { property: "og:description", content: "Acesso ao HUB GMS da GMS Agronegócios." },
+      { title: "Entrar — VAR GMS" },
+      { name: "description", content: "Acesso ao VAR, a Verificação Agrícola Remota da GMS." },
+      { property: "og:title", content: "Entrar — VAR GMS" },
+      { property: "og:description", content: "Acesso ao VAR, a Verificação Agrícola Remota da GMS." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

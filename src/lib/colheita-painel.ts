@@ -136,7 +136,7 @@ export function porParceiro(p: PainelColheita, cultura: string, periodo: Periodo
   const ms = p.maquinas.filter((m) => m.cultura === cultura && m.parceiro && (!fazenda || m.fazenda === fazenda));
   return [...new Set(ms.map((m) => m.parceiro))].map((c) => { const xs = ms.filter((m) => m.parceiro === c); return { parceiro: c, nome: xs[0]?.parceiroNome || "Outros terceiros", ...totalizar(xs, periodo) }; }).filter((x) => x.ha > 0).sort((a, b) => b.ha - a.ha);
 }
-/** A colheita merece destaque na abertura do Hub: já começou e não acabou, ou começa nos próximos `dias`. */
+/** A colheita merece destaque na abertura do VAR: já começou e não acabou, ou começa nos próximos `dias`. */
 export function emEvidencia(p: PainelColheita, cultura: string, dias = 7): boolean {
   const r = resumirPainel(p, cultura);
   if (r.inicio) return r.falta > 0.5 && r.fazendas.some((f) => f.ultimo && ms(p.hoje) - ms(f.ultimo) <= 21 * DIA);

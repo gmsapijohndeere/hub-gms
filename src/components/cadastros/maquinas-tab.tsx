@@ -82,7 +82,7 @@ export function NomeMaquina({ t, podeEditar }: { t: Terceira; podeEditar: boolea
   if (editando) return (
     <form onSubmit={enviar} className="min-w-0">
       <div className="flex items-center gap-1">
-        <input autoFocus value={nome} maxLength={40} aria-label={`Nome de ${t.maquina} no Hub`} disabled={salvar.isPending} onFocus={(e) => e.target.select()}
+        <input autoFocus value={nome} maxLength={40} aria-label={`Nome de ${t.maquina} no VAR`} disabled={salvar.isPending} onFocus={(e) => e.target.select()}
           onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") cancelar(); }} className={cn(campo, "w-full min-w-0 md:w-36")} />
         <button type="submit" disabled={salvar.isPending || !nome.trim()} aria-label="Salvar nome" title="Salvar (Enter)" className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-secondary-foreground disabled:opacity-50 md:size-8"><Check className="size-4" /></button>
         <button type="button" onClick={cancelar} disabled={salvar.isPending} aria-label="Cancelar" title="Cancelar (Esc)" className="grid size-10 shrink-0 place-items-center rounded-md border hover:bg-muted md:size-8"><X className="size-4" /></button>
@@ -126,7 +126,7 @@ function SelectMaquina({ rotulo, valor, opcoes, salvar, podeEditar }: { rotulo: 
 }
 
 function Presenca({ t }: { t: Terceira }) {
-  const [texto, cor] = t.emUsoManual === false ? ["Oculta", "#7F7F7F"] : t.emUso ? [t.emUsoManual ? "Sempre no Hub" : "Na GMS agora", "#5DB534"] : ["Fora da GMS", "#B9B6A8"];
+  const [texto, cor] = t.emUsoManual === false ? ["Oculta", "#7F7F7F"] : t.emUso ? [t.emUsoManual ? "Sempre no VAR" : "Na GMS agora", "#5DB534"] : ["Fora da GMS", "#B9B6A8"];
   return <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium"><i className="size-2 rounded-full" style={{ background: cor }} />{texto}</span>;
 }
 
@@ -165,16 +165,16 @@ function Terceiros({ maquinas }: { maquinas: Maquina[] }) {
     );
   };
   const selUso = (t: Terceira) => (
-    <SelectMaquina rotulo={`Mostrar ${t.maquina} no Hub`} valor={t.emUsoManual == null ? "auto" : t.emUsoManual ? "sempre" : "nunca"} podeEditar={podeEditar}
+    <SelectMaquina rotulo={`Mostrar ${t.maquina} no VAR`} valor={t.emUsoManual == null ? "auto" : t.emUsoManual ? "sempre" : "nunca"} podeEditar={podeEditar}
       salvar={(v) => definirUsoMaquina(t.serial, v === "auto" ? null : v === "sempre")} opcoes={[{ value: "auto", label: "Automático" }, { value: "sempre", label: "Sempre" }, { value: "nunca", label: "Nunca" }]} />
   );
 
   const colunas: Coluna<Terceira>[] = [
-    { id: "maquina", titulo: "Nome no Hub", valor: (t) => t.maquina, celula: (t) => <NomeMaquina t={t} podeEditar={podeEditar} /> },
+    { id: "maquina", titulo: "Nome no VAR", valor: (t) => t.maquina, celula: (t) => <NomeMaquina t={t} podeEditar={podeEditar} /> },
     { id: "modelo", titulo: "Modelo e série", valor: (t) => `${t.modelo} ${t.serial}`, celula: (t) => <><div>{t.modelo || "—"}</div><div className="text-xs text-muted-foreground">{semSerie(t.serial) ? "sem número de série" : t.serial}</div></> },
     { id: "parceiro", titulo: "Parceiro", valor: (t) => t.parceiroNome, celula: (t) => <div className="w-43">{selParceiro(t)}</div> },
     { id: "fazenda", titulo: "Fazenda", valor: (t) => t.fazenda, celula: (t) => <div className="w-40">{selFazenda(t)}</div> },
-    { id: "uso", titulo: "Mostrar no Hub", valor: (t) => (t.emUso ? 1 : 0), celula: (t) => <div className="w-28 space-y-1">{selUso(t)}<Presenca t={t} /></div> },
+    { id: "uso", titulo: "Mostrar no VAR", valor: (t) => (t.emUso ? 1 : 0), celula: (t) => <div className="w-28 space-y-1">{selUso(t)}<Presenca t={t} /></div> },
     { id: "presenca", titulo: "Última vez", valor: (t) => t.ultimaPresenca, celula: (t) => <span className="whitespace-nowrap" title={t.ultimaPresenca ? undefined : "Nunca trabalhou na GMS"}>{dma(t.ultimaPresenca)}</span> },
     { id: "ha", titulo: "Hectares", alinhar: "right", valor: (t) => t.haTotal, celula: (t) => (t.haTotal > 0 ? <span title={`de ${dma(t.primeiraColheita)} a ${dma(t.ultimaColheita)}`}>{fmt(t.haTotal, 0)}</span> : "—") },
   ];
@@ -187,7 +187,7 @@ function Terceiros({ maquinas }: { maquinas: Maquina[] }) {
         <Info className="mt-0.5 size-4 shrink-0 text-secondary" />
         <div className="space-y-1">
           <p>O nome dado aqui vale em <b>todos os relatórios, no painel e nos alertas</b>. Os hectares dos terceiros entram nos totais da GMS.</p>
-          <p><b>Automático</b> mostra a máquina no Hub só enquanto ela trabalha em área da GMS (colhendo ou com o GPS dentro da fazenda) e, na primeira vez, já dá um nome genérico. <b>Sempre</b> e <b>Nunca</b> ignoram a posição. A fazenda <b>(auto)</b> também acompanha a máquina.</p>
+          <p><b>Automático</b> mostra a máquina no VAR só enquanto ela trabalha em área da GMS (colhendo ou com o GPS dentro da fazenda) e, na primeira vez, já dá um nome genérico. <b>Sempre</b> e <b>Nunca</b> ignoram a posição. A fazenda <b>(auto)</b> também acompanha a máquina.</p>
         </div>
       </div>
 
@@ -219,7 +219,7 @@ function Terceiros({ maquinas }: { maquinas: Maquina[] }) {
                   <div><dt className="text-[11px] text-muted-foreground">Hectares</dt><dd>{t.haTotal > 0 ? fmt(t.haTotal, 0) : "—"}</dd></div>
                 </dl>
                 <div className="mt-3 space-y-2 border-t pt-3 text-sm">
-                  {([["Parceiro", selParceiro(t)], ["Fazenda", selFazenda(t)], ["Mostrar no Hub", selUso(t)]] as const).map(([r, c]) => (
+                  {([["Parceiro", selParceiro(t)], ["Fazenda", selFazenda(t)], ["Mostrar no VAR", selUso(t)]] as const).map(([r, c]) => (
                     <div key={r} className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2"><span className="text-xs text-muted-foreground">{r}</span>{c}</div>
                   ))}
                 </div>

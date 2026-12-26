@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Hub GMS",
-  "short_name": "Hub GMS",
+  "name": "VAR GMS - Verificação Agrícola Remota",
+  "short_name": "VAR GMS",
   "description": "Operações das fazendas da GMS Agronegócios",
   "lang": "pt-BR",
   "start_url": "/visao-geral",

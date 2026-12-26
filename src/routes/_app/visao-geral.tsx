@@ -25,7 +25,7 @@ import { hojeCuiaba } from "@/lib/resumo-dia";
 import { estadoMaquina, monitoradas, useMaquinasStatus } from "@/lib/status-maquinas";
 
 export const Route = createFileRoute("/_app/visao-geral")({
-  head: () => ({ meta: [{ title: "Visão geral — HUB GMS" }, { name: "description", content: "Resumo da safra e das operações de hoje." }] }),
+  head: () => ({ meta: [{ title: "Visão geral — VAR GMS" }, { name: "description", content: "Resumo da safra e das operações de hoje." }] }),
   component: VisaoGeral,
 });
 

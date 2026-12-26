@@ -21,7 +21,7 @@ export type LinhaOp = {
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
 const str = (v: unknown) => (v == null ? "" : String(v));
 
-/** A John Deere nomeia a cultura de forma mais específica que o Hub (milho = CORN_WET, arroz = RICE_LONG); sem esta tradução o relatório de milho e de arroz voltava vazio. */
+/** A John Deere nomeia a cultura de forma mais específica que o VAR (milho = CORN_WET, arroz = RICE_LONG); sem esta tradução o relatório de milho e de arroz voltava vazio. */
 export const CULTURA_JD: Record<string, string> = { CORN: "CORN_WET", RICE: "RICE_LONG" };
 
 export async function listOperacaoMaquina(atividade: Atividade, cultura: string, ini: string, fim: string): Promise<LinhaOp[]> {

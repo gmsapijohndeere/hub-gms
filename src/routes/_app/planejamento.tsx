@@ -15,9 +15,9 @@ export const Route = createFileRoute("/_app/planejamento")({
   validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "criados" ? { aba: "criados" } : {}),
   head: () => ({
     meta: [
-      { title: "Planejamento — HUB GMS" },
+      { title: "Planejamento — VAR GMS" },
       { name: "description", content: "Planeje plantio, colheita e aplicação por fazenda e talhão." },
-      { property: "og:title", content: "Planejamento — HUB GMS" },
+      { property: "og:title", content: "Planejamento — VAR GMS" },
       { property: "og:description", content: "Planeje plantio, colheita e aplicação por fazenda e talhão." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

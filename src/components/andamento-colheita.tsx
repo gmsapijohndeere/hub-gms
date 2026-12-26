@@ -109,7 +109,7 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
           className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
       </div>
       {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
-      {erro && <p className="text-sm text-red-600">Não foi possível carregar agora. O Hub tenta de novo sozinho.</p>}
+      {erro && <p className="text-sm text-red-600">Não foi possível carregar agora. O VAR tenta de novo sozinho.</p>}
       {celular && talhoes && linhas.data && (
         <>
           <ColheitaNoCelular talhoes={talhoes} rows={linhas.data} base={posicaoDaColheita(linhas.data, fim)} fazenda={fazenda} />

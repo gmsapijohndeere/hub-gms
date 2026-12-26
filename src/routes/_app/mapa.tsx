@@ -13,7 +13,7 @@ import { CSS_MAPA_VARIEDADE, corPol, listPoligonosPlantio, localizar, paginasMap
 import { imprimirHtml } from "@/lib/relatorio-html";
 
 export const Route = createFileRoute("/_app/mapa")({
-  head: () => ({ meta: [{ title: "Mapa — HUB GMS" }, { name: "description", content: "Talhões das fazendas GMS coloridos pelo andamento." }] }),
+  head: () => ({ meta: [{ title: "Mapa — VAR GMS" }, { name: "description", content: "Talhões das fazendas GMS coloridos pelo andamento." }] }),
   component: Mapa,
 });
 
@@ -235,7 +235,7 @@ function Mapa() {
             <div className="space-y-3">
               <div className="text-sm font-semibold text-secondary">Variedades plantadas · {CULTURAS_PLANTIO[cultura] ?? cultura}</div>
               {polQ.error ? (
-                <p className="text-sm text-muted-foreground">Os polígonos de plantio não estão disponíveis agora. O Hub tenta de novo sozinho.</p>
+                <p className="text-sm text-muted-foreground">Os polígonos de plantio não estão disponíveis agora. O VAR tenta de novo sozinho.</p>
               ) : !polQ.isLoading && !porVariedade.length ? (
                 <p className="text-sm text-muted-foreground">Nenhum polígono coletado ainda{f.fazenda ? " nesta fazenda" : ""}. Eles aparecem conforme o coletor lê os arquivos de plantio da John Deere.</p>
               ) : (
