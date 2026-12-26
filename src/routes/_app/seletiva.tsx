@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
-import { KpiCard, Painel, Tabela, fmt, type Coluna } from "@/components/gms/kit";
+import { KpiCard, Painel, Tabela, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { FiltroSelect } from "@/components/gms/kit";
 import { FAZENDAS, janelaSafra, useFiltros } from "@/lib/filtros";
 import { listTrabalhoDia } from "@/lib/trabalho";
@@ -28,7 +28,7 @@ function KpisSistema({ s, r }: { s: Sistema; r: ResumoSeletiva }) {
       {r.ha === 0 ? <p className="text-sm text-muted-foreground">Sem operações no período.</p> : (
         <div className="grid grid-cols-2 gap-3">
           <KpiCard titulo="Economia de calda" valor={pct(r.economiaPct)} sub={`${fmt(r.litrosEconomizados, 0)} L de ${fmt(r.litrosPrevistos, 0)} L previstos`} tom="ok" />
-          <KpiCard titulo="Área trabalhada" valor={`${fmt(r.ha, 0)} ha`} sub={ss ? `${pct(r.naoAplicadaPct, 0)} sem calda · ${fmt(r.haAplicada, 0)} ha aplicados` : `${fmt(r.haAplicada, 0)} ha aplicados`} />
+          <KpiCard titulo="Área trabalhada" valor={`${fmtHa(r.ha)} ha`} sub={ss ? `${pct(r.naoAplicadaPct, 0)} sem calda · ${fmtHa(r.haAplicada)} ha aplicados` : `${fmtHa(r.haAplicada)} ha aplicados`} />
           <KpiCard titulo="Uso das máquinas" valor={`${r.maquinas} máq.`} sub={`${r.diasMaquina} dias-máquina · ${fmt(r.horas, 0)} h`} />
           <KpiCard titulo="Rendimento" valor={r.haPorHora == null ? "—" : `${fmt(r.haPorHora, 1)} ha/h`} sub={r.coberturaPct == null ? undefined : `taxa alvo registrada em ${fmt(r.coberturaPct, 0)}% da área`} />
         </div>
@@ -81,7 +81,7 @@ function Seletiva() {
       {q.isLoading && <p className="mb-4 text-sm text-muted-foreground">Carregando…</p>}
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard titulo="Área com seletiva" valor={`${fmt(total.ha, 0)} ha`} sub={`${total.maquinas} máquinas · ${total.dias} dias com operação`} />
+        <KpiCard titulo="Área com seletiva" valor={`${fmtHa(total.ha)} ha`} sub={`${total.maquinas} máquinas · ${total.dias} dias com operação`} />
         <KpiCard titulo="Economia de calda" valor={pct(total.economiaPct)} sub={`${fmt(total.litrosEconomizados, 0)} L economizados`} tom="ok" />
         <KpiCard titulo="Participação na pulverização" valor={pct(particip, 0)} sub={conv.error ? "pulverização convencional indisponível" : "da área pulverizada já é seletiva"} />
         <KpiCard titulo="Calda utilizada" valor={`${fmt(total.litrosUsados / 1000, 1)} mil L`} sub={`previstos ${fmt(total.litrosPrevistos / 1000, 1)} mil L`} />

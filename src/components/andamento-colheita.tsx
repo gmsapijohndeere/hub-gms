@@ -6,7 +6,7 @@ import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
 import { SAFRAS, janelaSafra, nomeFazenda, useFiltros } from "@/lib/filtros";
 import { listAndamento } from "@/lib/andamento";
 import { CSS_COLHEITA, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, nomeArquivoColheita, posicaoDaColheita, resumirColheita, type SitColh, type TalhaoColh } from "@/lib/colheita";
-import { Progresso, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
+import { Progresso, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CULTURAS_PLANTIO, listTalhoesPlantio } from "@/lib/plantio";
 import { listOperacaoMaquina } from "@/lib/relatorio-operacional";
@@ -31,7 +31,7 @@ function ColheitaNoCelular({ talhoes, rows, base, fazenda }: { talhoes: TalhaoCo
         <div key={r.fazenda} className="rounded-xl border bg-card p-3 shadow-sm">
           <div className="flex items-baseline justify-between"><b className="text-secondary">{nomeFazenda(r.fazenda)}</b><span className="text-lg font-bold tabular-nums text-secondary">{fmt(r.pct, 1)}%</span></div>
           <div className="my-1.5"><Progresso pct={r.pct} /></div>
-          <div className="text-sm"><b className="tabular-nums">{fmt(r.colhido, 0)}</b> de {fmt(r.area, 0)} ha · faltam {fmt(r.restante, 0)} ha</div>
+          <div className="text-sm"><b className="tabular-nums">{fmtHa(r.colhido)}</b> de {fmtHa(r.area)} ha · faltam {fmtHa(r.restante)} ha</div>
           <div className="text-xs text-muted-foreground">{r.concluidos} de {r.talhoes} talhões concluídos{r.projecao ? ` · término previsto ${dm(r.projecao)}` : ""}</div>
         </div>
       ))}

@@ -1,5 +1,5 @@
 import { DIAS_COLHEITA_SEMANA } from "@/lib/colheita-prevista";
-import { Painel, dm, fmt } from "@/components/gms/kit";
+import { Painel, dm, fmt, fmtHa } from "@/components/gms/kit";
 import { nomeFazenda, useFiltros } from "@/lib/filtros";
 import { HA_POR_PLANTADEIRA, HORA_LIMITE, acaoDe, quadroEmUso, useQuadroAcao, type LinhaQuadro, type Nivel } from "@/lib/quadro-acao";
 
@@ -14,15 +14,15 @@ export function textosDoQuadro(l: LinhaQuadro, hoje: string, hora: number): [Tex
   const dia = (d: string) => (d === ontem(hoje) ? "ontem" : dm(d));
   const deHoje = q.hoje != null && (hora >= HORA_LIMITE || !q.ultimo);
   return [
-    { nivel: p.nivel, valor: p.talhoes ? `${fmt(p.ha, 0)} ha` : "—", acao: p.nivel === "acao" ? acaoDe.pronto : "",
+    { nivel: p.nivel, valor: p.talhoes ? `${fmtHa(p.ha)} ha` : "—", acao: p.nivel === "acao" ? acaoDe.pronto : "",
       sub: p.talhoes ? `${p.dias == null ? "" : `${fmt(p.dias)} dias de colheita · `}${un(p.talhoes, "talhão", "talhões")}` : p.proxima ? `primeiro previsto em ${dm(p.proxima)}` : "nada pronto no campo" },
     { nivel: q.nivel, acao: q.nivel === "acao" ? acaoDe.frota : "",
       valor: !q.total ? "—" : deHoje ? `${q.hoje} de ${q.total}` : q.ultimo ? `${q.ultimo.ate11} de ${q.ultimo.total}` : `${q.total}`,
       sub: !q.total ? "sem colheita nos últimos 3 dias"
         : deHoje ? `já colheram hoje${q.ultimo ? ` · ${dia(q.ultimo.dia)}, ${q.ultimo.ate11} de ${q.ultimo.total} até as ${HORA_LIMITE}h` : ""}`
         : q.ultimo ? `colhendo até as ${HORA_LIMITE}h de ${dia(q.ultimo.dia)}${q.hoje ? ` · ${q.hoje} já hoje` : ""}` : "na frota da fazenda" },
-    { nivel: e.nivel, valor: e.talhoes ? `${fmt(e.ha, 0)} ha` : "—", acao: e.nivel === "acao" ? acaoDe.espera(e) : "",
-      sub: !e.talhoes ? "nada esperando" : e.porPlantadeira == null ? "nenhuma plantadeira plantando" : `${fmt(e.porPlantadeira, 0)} ha por plantadeira · ${un(e.plantadeiras, "plantadeira", "plantadeiras")}` },
+    { nivel: e.nivel, valor: e.talhoes ? `${fmtHa(e.ha)} ha` : "—", acao: e.nivel === "acao" ? acaoDe.espera(e) : "",
+      sub: !e.talhoes ? "nada esperando" : e.porPlantadeira == null ? "nenhuma plantadeira plantando" : `${fmtHa(e.porPlantadeira)} ha por plantadeira · ${un(e.plantadeiras, "plantadeira", "plantadeiras")}` },
   ];
 }
 export const COLUNAS_QUADRO = ["Pronto e não colhido", "Colheitadeiras colhendo", "Colhido esperando plantio"] as const;

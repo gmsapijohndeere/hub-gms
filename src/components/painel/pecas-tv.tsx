@@ -4,6 +4,7 @@ import { FAZENDAS } from "@/lib/filtros";
 /** Peças do painel da TV (palco de 1920×1080). */
 export const VERDE = "#A0C64B", OURO = "#E1B75A", VERMELHO = "#FF7A5C", LARANJA = "#F2A65A";
 export const fmt = (v: number | null | undefined, d = 0) => (v == null || !Number.isFinite(v) ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+export { fmtHa } from "@/components/gms/kit";
 export const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 export const nomeFaz = (c: string) => FAZENDAS.find((x) => x.codigo === c)?.nome ?? (c || "Sem fazenda");
 

@@ -6,7 +6,7 @@ import { listTrabalhoDia, type TrabalhoDia } from "@/lib/trabalho";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioOperacao } from "@/components/relatorio-operacao";
 import { PageHeader } from "@/components/layout/page-header";
-import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
+import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { fmtUnid } from "@/lib/relatorio-html";
 import { prefetchMapa } from "@/lib/mapa-operacao";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
@@ -120,7 +120,7 @@ function AnalisarTrabalho() {
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard titulo="Talhões trabalhados" valor={String(kpi.talhoes)} />
-        <KpiCard titulo="Área trabalhada" valor={`${fmt(kpi.ha, 0)} ha`} />
+        <KpiCard titulo="Área trabalhada" valor={`${fmtHa(kpi.ha)} ha`} />
         <KpiCard titulo="Rendimento" valor={`${fmt(kpi.rend)} ha/h`} sub={`${fmt(kpi.horas, 0)} h de operação`} />
         <KpiCard titulo="Combustível" valor={`${fmt(kpi.lha, 2)} L/ha`} />
       </div>

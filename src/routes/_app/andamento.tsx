@@ -9,7 +9,7 @@ import { AndamentoPlantio } from "@/components/andamento-plantio";
 import { AjustesAba } from "@/components/ajustes/ajustes-aba";
 import { FormLancamento } from "@/components/ajustes/form-lancamento";
 import { PageHeader } from "@/components/layout/page-header";
-import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Progresso, SITUACAO, StatusDot, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
+import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Progresso, SITUACAO, StatusDot, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
@@ -141,11 +141,11 @@ function Andamento() {
       {aba === "plano" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <KpiCard titulo="Meta" valor={`${fmt(res.meta, 0)} ha`} sub={`${lista.length} talhões`} />
-            <KpiCard titulo="Realizado" valor={`${fmt(res.real, 0)} ha`} sub={`${fmt(res.pct)}% da meta`} tom="ok" />
-            <KpiCard titulo="Restante" valor={`${fmt(res.restante, 0)} ha`} />
+            <KpiCard titulo="Meta" valor={`${fmtHa(res.meta)} ha`} sub={`${lista.length} talhões`} />
+            <KpiCard titulo="Realizado" valor={`${fmtHa(res.real)} ha`} sub={`${fmt(res.pct)}% da meta`} tom="ok" />
+            <KpiCard titulo="Restante" valor={`${fmtHa(res.restante)} ha`} />
             <KpiCard titulo="Concluídos" valor={`${res.cont.CONCLUIDO + res.cont.ENCERRADO_MANUAL}`} sub={`${res.cont.EM_ANDAMENTO} em andamento · ${res.cont.NAO_INICIADO} não iniciados`} />
-            <KpiCard titulo="Sobreposição" valor={`${fmt(res.sobre, 0)} ha`} sub="área passada além do talhão" />
+            <KpiCard titulo="Sobreposição" valor={`${fmtHa(res.sobre)} ha`} sub="área passada além do talhão" />
           </div>
 
           <BarraFiltros>

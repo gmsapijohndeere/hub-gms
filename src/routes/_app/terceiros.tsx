@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
-import { Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
+import { Painel, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { BarraEstadosColheita } from "@/components/colheita/estados";
 import { useAlertasPainel } from "@/lib/alertas";
 import { COR_GRUPO, CULTURA, NOME_GRUPO, PERIODOS_COLHEITA, culturasDe, linhasMaquina, porGrupo, porParceiro, resumirPainel, usePainelColheita, type Grupo, type LinhaMaquina, type PeriodoColheita, type TotalColheita } from "@/lib/colheita-painel";
@@ -22,11 +22,11 @@ const frotaDe = (m: LinhaMaquina) => (m.grupo === "TERCEIROS" ? m.parceiroNome |
 
 function CartaoGrupo({ g, t, total, m }: { g: Grupo; t: TotalColheita; total: number; m: ReturnType<typeof motorDe> }) {
   const uso = m.uso ? pctUso(m.uso) : null;
-  const itens: [string, string][] = [["Eficiência", t.haHora == null ? "—" : `${fmt(t.haHora)} ha/h`], ["Consumo", t.lHa == null ? "—" : `${fmt(t.lHa)} l/ha`], ["Por máquina no dia", t.haDiaMaquina == null ? "—" : `${fmt(t.haDiaMaquina, 0)} ha`], ["Colheitadeiras", String(t.maquinas)]];
+  const itens: [string, string][] = [["Eficiência", t.haHora == null ? "—" : `${fmt(t.haHora)} ha/h`], ["Consumo", t.lHa == null ? "—" : `${fmt(t.lHa)} l/ha`], ["Por máquina no dia", t.haDiaMaquina == null ? "—" : `${fmtHa(t.haDiaMaquina)} ha`], ["Colheitadeiras", String(t.maquinas)]];
   return (
     <section className="rounded-xl border bg-card p-4 shadow-sm" style={{ borderTop: `5px solid ${COR_GRUPO[g]}` }}>
       <div className="flex items-baseline justify-between"><h2 className="text-base font-bold text-secondary">{g === "GMS" ? "Frota GMS" : "Terceiros"}</h2><span className="text-xs text-muted-foreground">{total > 0 ? `${fmt((100 * t.ha) / total, 0)}% da área` : ""}</span></div>
-      <div className="mt-1 text-3xl font-extrabold tabular-nums text-secondary">{fmt(t.ha, 0)} <span className="text-base font-semibold text-muted-foreground">ha colhidos</span></div>
+      <div className="mt-1 text-3xl font-extrabold tabular-nums text-secondary">{fmtHa(t.ha)} <span className="text-base font-semibold text-muted-foreground">ha colhidos</span></div>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">{itens.map(([k, v]) => <div key={k}><dt className="text-[11px] text-muted-foreground">{k}</dt><dd className="text-base font-bold tabular-nums">{v}</dd></div>)}</dl>
       <div className="mt-4 border-t pt-3">
         <div className="mb-1.5 flex items-baseline justify-between text-xs"><b>Motor ligado nos últimos 7 dias</b><span className="text-muted-foreground">trabalhando <b className="text-foreground" style={g === "GMS" && uso != null ? { color: uso >= META_UTILIZACAO ? "#2E7D32" : "#B9741A" } : undefined}>{uso == null ? "—" : `${fmt(uso, 0)}%`}</b>{g === "GMS" ? ` · meta ${META_UTILIZACAO}%` : ""}</span></div>
@@ -110,14 +110,14 @@ function Terceiros() {
             <CartaoGrupo g="TERCEIROS" t={g.TERCEIROS} total={total} m={motor("TERCEIROS")} />
           </div>
 
-          {g.SEM_MAQUINA.ha >= 1 && <p className="text-sm text-muted-foreground"><i className="mr-1.5 inline-block size-2 rounded-full" style={{ background: COR_GRUPO.SEM_MAQUINA }} />Mais <b className="text-foreground">{fmt(g.SEM_MAQUINA.ha, 0)} ha</b> colhidos sem máquina identificada ({fmt((100 * g.SEM_MAQUINA.ha) / total, 0)}% da área).</p>}
+          {g.SEM_MAQUINA.ha >= 1 && <p className="text-sm text-muted-foreground"><i className="mr-1.5 inline-block size-2 rounded-full" style={{ background: COR_GRUPO.SEM_MAQUINA }} />Mais <b className="text-foreground">{fmtHa(g.SEM_MAQUINA.ha)} ha</b> colhidos sem máquina identificada ({fmt((100 * g.SEM_MAQUINA.ha) / total, 0)}% da área).</p>}
 
           <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
             <Painel titulo="Hectares colhidos por dia">
               <div style={{ height: 260 }}>
                 <ResponsiveContainer>
                   <BarChart data={porDia}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis width={44} /><Tooltip formatter={(v) => `${fmt(Number(v), 0)} ha`} /><Legend formatter={(v) => <span style={{ color: "#222" }}>{v}</span>} />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis width={44} /><Tooltip formatter={(v) => `${fmtHa(Number(v))} ha`} /><Legend formatter={(v) => <span style={{ color: "#222" }}>{v}</span>} />
                     <Bar dataKey="GMS" stackId="a" fill={COR_GRUPO.GMS} isAnimationActive={false} /><Bar dataKey="Terceiros" stackId="a" fill={COR_GRUPO.TERCEIROS} isAnimationActive={false} />{porDia.some((d) => d["Sem identificação"] > 0) && <Bar dataKey="Sem identificação" stackId="a" fill={COR_GRUPO.SEM_MAQUINA} isAnimationActive={false} />}
                   </BarChart>
                 </ResponsiveContainer>
@@ -126,12 +126,12 @@ function Terceiros() {
             <Painel titulo="Por fazenda e por parceiro">
               <table className="w-full text-sm">
                 <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left font-medium">Fazenda</th><th className="text-right font-medium">GMS (ha)</th><th className="text-right font-medium">Terceiros (ha)</th><th className="text-right font-medium">% terceiros</th></tr></thead>
-                <tbody>{porFaz.map(({ fz, g: x }) => <tr key={fz.codigo} className="border-t"><td className="py-1.5 font-medium text-secondary">{fz.nome}</td><td className="text-right tabular-nums">{fmt(x.GMS.ha, 0)}</td><td className="text-right tabular-nums">{fmt(x.TERCEIROS.ha, 0)}</td><td className="text-right tabular-nums">{fmt((100 * x.TERCEIROS.ha) / (x.GMS.ha + x.TERCEIROS.ha + x.SEM_MAQUINA.ha), 0)}%</td></tr>)}</tbody>
+                <tbody>{porFaz.map(({ fz, g: x }) => <tr key={fz.codigo} className="border-t"><td className="py-1.5 font-medium text-secondary">{fz.nome}</td><td className="text-right tabular-nums">{fmtHa(x.GMS.ha)}</td><td className="text-right tabular-nums">{fmtHa(x.TERCEIROS.ha)}</td><td className="text-right tabular-nums">{fmt((100 * x.TERCEIROS.ha) / (x.GMS.ha + x.TERCEIROS.ha + x.SEM_MAQUINA.ha), 0)}%</td></tr>)}</tbody>
               </table>
               {parceiros.length > 0 && (
                 <table className="mt-4 w-full text-sm">
                   <thead className="text-xs text-muted-foreground"><tr><th className="py-1 text-left font-medium">Parceiro</th><th className="text-right font-medium">ha</th><th className="text-right font-medium">ha/h</th><th className="text-right font-medium">l/ha</th><th className="text-right font-medium">Máq.</th></tr></thead>
-                  <tbody>{parceiros.map((x) => <tr key={x.parceiro} className="border-t"><td className="py-1.5 font-medium text-secondary">{x.nome}</td><td className="text-right tabular-nums">{fmt(x.ha, 0)}</td><td className="text-right tabular-nums">{fmt(x.haHora)}</td><td className="text-right tabular-nums">{fmt(x.lHa)}</td><td className="text-right tabular-nums">{x.maquinas}</td></tr>)}</tbody>
+                  <tbody>{parceiros.map((x) => <tr key={x.parceiro} className="border-t"><td className="py-1.5 font-medium text-secondary">{x.nome}</td><td className="text-right tabular-nums">{fmtHa(x.ha)}</td><td className="text-right tabular-nums">{fmt(x.haHora)}</td><td className="text-right tabular-nums">{fmt(x.lHa)}</td><td className="text-right tabular-nums">{x.maquinas}</td></tr>)}</tbody>
                 </table>
               )}
             </Painel>

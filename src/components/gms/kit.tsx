@@ -1,3 +1,4 @@
+import { casasHa } from "@/lib/area";
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Download } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -191,4 +192,6 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, linhaAtiva, altura 
 }
 
 export const fmt = (v: number | null | undefined, d = 1) => (v == null ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+/** Área em hectares, igual em todas as telas: uma casa até 100 ha, inteiro acima disso. */
+export const fmtHa = (v: number | null | undefined) => fmt(v, casasHa(v));
 export const dm = (d: string | null | undefined) => (d ? d.split("-").reverse().slice(0, 2).join("/") : "—");

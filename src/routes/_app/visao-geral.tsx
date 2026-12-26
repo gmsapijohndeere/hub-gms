@@ -5,7 +5,7 @@ import { FileDown, Tv } from "lucide-react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
-import { KpiCard, Painel, fmt, dm } from "@/components/gms/kit";
+import { KpiCard, Painel, fmt, fmtHa, dm } from "@/components/gms/kit";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
 import { useFiltros } from "@/lib/filtros";
@@ -16,7 +16,7 @@ import { FazendasOnline } from "@/components/fazendas-online";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
 import { useEstadoDado } from "@/lib/pulso";
-import { casasHa, listAreaChegando, operacoesDeHoje } from "@/lib/operacoes-hoje";
+import { operacoesDeHoje } from "@/lib/operacoes-hoje";
 import { hojeCuiaba } from "@/lib/resumo-dia";
 import { estadoMaquina, monitoradas, useMaquinasStatus } from "@/lib/status-maquinas";
 
@@ -48,9 +48,7 @@ function VisaoGeral() {
   const dTrab = useMemo(() => (trab.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [trab.data, f.fazenda]);
   const dUti = useMemo(() => (uti.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [uti.data, f.fazenda]);
 
-  // total que a John Deere já somou na colheita e no plantio; o detalhe por máquina chega minutos depois
-  const cheg = useQuery({ queryKey: ["area-chegando"], queryFn: listAreaChegando, retry: false, refetchInterval: 180_000 });
-  const operacoes = useMemo(() => operacoesDeHoje(dTrab, hoje, (cheg.data ?? []).filter((c) => !f.fazenda || c.fazenda === f.fazenda)), [dTrab, hoje, cheg.data, f.fazenda]);
+  const operacoes = useMemo(() => operacoesDeHoje(dTrab, hoje), [dTrab, hoje]);
   const trabalhando = dUti.filter((d) => d.trabalhandoS > 0);
 
   const horasS = dUti.reduce((t, d) => t + d.trabalhandoS, 0);
@@ -80,12 +78,12 @@ function VisaoGeral() {
             {operacoes.map((o) => (
               <div key={o.chave} className="rounded-xl border border-l-4 p-3" style={{ borderLeftColor: COR[o.atividade] ?? "#7F7F7F" }}>
                 <div className="text-xs font-medium text-muted-foreground">{o.nome}</div>
-                <div className={`mt-1 text-2xl font-bold tabular-nums tracking-tight ${o.ha > 0 ? "text-secondary" : "text-muted-foreground"}`}>{fmt(o.ha, casasHa(o.ha))} <span className="text-sm font-medium">ha</span></div>
+                <div className={`mt-1 text-2xl font-bold tabular-nums tracking-tight ${o.ha > 0 ? "text-secondary" : "text-muted-foreground"}`}>{fmtHa(o.ha)} <span className="text-sm font-medium">ha</span></div>
                 <div className="mt-0.5 text-xs text-muted-foreground">{o.ha > 0 ? `${plural(o.talhoes, "talhão", "talhões")} · ${plural(o.maquinas, "máquina", "máquinas")}` : "nada hoje"}</div>
-                {o.ha > 0 && !f.fazenda && <div className="mt-0.5 text-xs text-muted-foreground">{o.porFazenda.map((x) => `${x.fazenda} ${fmt(x.ha, casasHa(x.ha))}`).join(" · ")}</div>}
+                {o.ha > 0 && !f.fazenda && <div className="mt-0.5 text-xs text-muted-foreground">{o.porFazenda.map((x) => `${x.fazenda} ${fmtHa(x.ha)}`).join(" · ")}</div>}
                 {(o.media != null || o.haPorHora != null) && (
                   <div className="mt-2 space-y-0.5 border-t pt-1.5 text-xs">
-                    {o.media != null && <div>Média <b>{fmt(o.media, casasHa(o.media))}</b> ha/dia</div>}
+                    {o.media != null && <div>Média <b>{fmtHa(o.media)}</b> ha/dia</div>}
                     {o.haPorHora != null && <div>Rende <b>{fmt(o.haPorHora)}</b> ha/h por máquina</div>}
                   </div>
                 )}

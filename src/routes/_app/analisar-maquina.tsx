@@ -10,7 +10,7 @@ import { LinhaTempoOperacao } from "@/components/gms/linha-tempo-operacao";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioMaquinas } from "@/components/relatorios/relatorio-maquinas";
 import { PageHeader } from "@/components/layout/page-header";
-import { AbasNav, BarraFiltros, FiltroSelect, Painel, Tabela, dm, fmt, type Coluna } from "@/components/gms/kit";
+import { AbasNav, BarraFiltros, FiltroSelect, Painel, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -36,7 +36,7 @@ type Ops = { ha: number; h: number; l: number };
 function FaixaOperacao({ o, compacto = false }: { o: Ops | undefined; compacto?: boolean }) {
   if (!o || (o.ha <= 0 && o.h <= 0)) return null;
   const itens = [
-    { t: "Área", v: `${fmt(o.ha, 0)} ha` }, { t: compacto ? "Horas oper." : "Horas em operação", v: `${fmt(o.h)} h` },
+    { t: "Área", v: `${fmtHa(o.ha)} ha` }, { t: compacto ? "Horas oper." : "Horas em operação", v: `${fmt(o.h)} h` },
     { t: compacto ? "Litros" : "Combustível em operação", v: `${fmt(o.l, 0)} L` }, { t: "L/ha", v: o.ha > 0 ? fmt(o.l / o.ha) : "—" },
   ];
   return (
@@ -261,7 +261,7 @@ function AnalisarMaquina() {
     { id: "transp", titulo: "Transporte", alinhar: "right", valor: (d) => d.transporteS / 3600, celula: (d) => hhmm(d.transporteS) },
     { id: "ocioso", titulo: "Ocioso", alinhar: "right", valor: (d) => d.ociosoS / 3600, celula: (d) => hhmm(d.ociosoS) },
     { id: "motor", titulo: "Motor ligado", alinhar: "right", valor: (d) => d.motorS / 3600, celula: (d) => hhmm(d.motorS) },
-    { id: "ha", titulo: "ha", alinhar: "right", valor: (d) => op(d)?.haDentro ?? null, celula: (d) => fmt(op(d)?.haDentro, 0) },
+    { id: "ha", titulo: "ha", alinhar: "right", valor: (d) => op(d)?.haDentro ?? null, celula: (d) => fmtHa(op(d)?.haDentro) },
     { id: "hop", titulo: "h oper.", alinhar: "right", valor: (d) => op(d)?.horasDentro ?? null, celula: (d) => fmt(op(d)?.horasDentro) },
     { id: "lop", titulo: "L oper.", alinhar: "right", valor: (d) => op(d)?.litrosDentro ?? null, celula: (d) => fmt(op(d)?.litrosDentro, 0) },
     { id: "lha", titulo: "L/ha", alinhar: "right", valor: (d) => op(d)?.lPorHa ?? null, celula: (d) => fmt(op(d)?.lPorHa) },

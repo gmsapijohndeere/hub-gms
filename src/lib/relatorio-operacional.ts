@@ -1,3 +1,4 @@
+import { casasHa } from "./area";
 import { getSupabase } from "./supabase";
 import { COR_JD, FAZ, ORDEM, PADRAO, br, esc, f } from "./relatorio-semanal";
 import { LEGENDA, legendaHtml } from "./relatorio-legenda";
@@ -200,17 +201,17 @@ function linhasGrupo(g: GrupoOp, rows: LinhaOp[], diesel: number, atividade: Ati
 function painelAndamento(p: ParamsRel, a: Andamento, dias: number): string {
   const rotFeito = p.atividade === "PLANTIO" ? "Plantada" : "Colhida", rotPlan = p.atividade === "PLANTIO" ? "Planejada" : "A colher";
   const pct = a.total.pct ?? 0;
-  const lin = a.linhas.map((l) => `<tr><td>${esc(nomeFaz(l.fazenda).replace("Faz ", ""))}</td><td>${f(l.plan, 0)}</td><td>${f(l.feito, 0)}</td><td>${f(l.rest, 0)}</td><td class="pc">${l.pct == null ? "-" : f(l.pct, 1) + "%"}</td></tr>`).join("");
+  const lin = a.linhas.map((l) => `<tr><td>${esc(nomeFaz(l.fazenda).replace("Faz ", ""))}</td><td>${f(l.plan, casasHa(l.plan))}</td><td>${f(l.feito, casasHa(l.feito))}</td><td>${f(l.rest, casasHa(l.rest))}</td><td class="pc">${l.pct == null ? "-" : f(l.pct, 1) + "%"}</td></tr>`).join("");
   return `<div class="ssec"><b>ANDAMENTO DA OPERAÇÃO</b></div>
 <div class="apct">${f(pct, 2)}%</div><div class="sbar abar"><div style="width:${Math.min(pct, 100)}%;background:#9DC83F"></div></div>
-<div class="akp"><div><span>Área ${p.atividade === "PLANTIO" ? "plantada" : "colhida"}</span><b>${f(a.total.feito, 0)} ha</b></div><div><span>Área restante</span><b>${f(a.total.rest, 0)} ha</b></div><div><span>Dias corridos</span><b>${dias}</b></div></div>
+<div class="akp"><div><span>Área ${p.atividade === "PLANTIO" ? "plantada" : "colhida"}</span><b>${f(a.total.feito, casasHa(a.total.feito))} ha</b></div><div><span>Área restante</span><b>${f(a.total.rest, casasHa(a.total.rest))} ha</b></div><div><span>Dias corridos</span><b>${dias}</b></div></div>
 <table class="stab atab"><thead><tr><th class="l">Fazenda</th><th>${rotPlan}</th><th>${rotFeito}</th><th>Restante</th><th>%</th></tr></thead><tbody>${lin}
-<tr class="stot"><td>Total</td><td>${f(a.total.plan, 0)}</td><td>${f(a.total.feito, 0)}</td><td>${f(a.total.rest, 0)}</td><td class="pc">${a.total.pct == null ? "-" : f(a.total.pct, 1) + "%"}</td></tr></tbody></table>`;
+<tr class="stot"><td>Total</td><td>${f(a.total.plan, casasHa(a.total.plan))}</td><td>${f(a.total.feito, casasHa(a.total.feito))}</td><td>${f(a.total.rest, casasHa(a.total.rest))}</td><td class="pc">${a.total.pct == null ? "-" : f(a.total.pct, 1) + "%"}</td></tr></tbody></table>`;
 }
 
 function painelResumoSemAndamento(p: ParamsRel, ha: number, dias: number, maqs: number): string {
   return `<div class="ssec"><b>${p.atividade === "PLANTIO" ? "PLANTIO" : "COLHEITA"} NO PERÍODO</b></div>
-<div class="apct">${f(ha, 0)} <small>ha</small></div>
+<div class="apct">${f(ha, casasHa(ha))} <small>ha</small></div>
 <div class="akp"><div><span>Dias corridos</span><b>${dias}</b></div><div><span>Máquinas</span><b>${maqs}</b></div></div>`;
 }
 

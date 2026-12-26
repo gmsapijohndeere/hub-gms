@@ -1,3 +1,4 @@
+import { casasHa } from "./area";
 import { nomeCultura } from "./ajustes";
 import { tituloPt } from "./alertas";
 import { COR_JD, cabecalhoGms, escHtml as esc, nomeArquivoPdf } from "./brand";
@@ -12,6 +13,7 @@ export const diaPorExtenso = (d: string) => { const t = new Date(`${d}T12:00:00Z
 export const horaCuiaba = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Cuiaba" }) : "—");
 
 const n = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const nHa = (v: number) => n(v, casasHa(v));
 const hm = (s: number) => { const m = Math.round(s / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`; };
 const corUso = (v: number) => (Math.round(v) >= META_USO ? "#3E5923" : v >= 50 ? "#8A5A00" : "#C23B22");
 
@@ -37,7 +39,7 @@ export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): strin
 
   if (rs.length > 1) {
     const ops = ORDEM_OP.filter((x) => rs.some((r) => somaHa(r, x) > 0)), tot = somarMotor(rs.flatMap((r) => r.maquinas));
-    const lin = (nome: string, ha: (x: string) => number, uso: number | null, al: number, cls = "") => `<tr class="${cls}"><td class="l">${esc(nome)}</td>${ops.map((x) => `<td>${ha(x) > 0 ? n(ha(x)) : "—"}</td>`).join("")}<td style="color:${uso == null ? "#777" : corUso(uso)}"><b>${uso == null ? "—" : `${n(uso)}%`}</b></td><td${al ? ` style="color:#C23B22"` : ""}>${al ? `<b>${al}</b>` : "0"}</td></tr>`;
+    const lin = (nome: string, ha: (x: string) => number, uso: number | null, al: number, cls = "") => `<tr class="${cls}"><td class="l">${esc(nome)}</td>${ops.map((x) => `<td>${ha(x) > 0 ? nHa(ha(x)) : "—"}</td>`).join("")}<td style="color:${uso == null ? "#777" : corUso(uso)}"><b>${uso == null ? "—" : `${n(uso)}%`}</b></td><td${al ? ` style="color:#C23B22"` : ""}>${al ? `<b>${al}</b>` : "0"}</td></tr>`;
     folha(cab(o.escopo),
       `<div class="card"><table class="tb gr"><thead><tr><th class="l">Fazenda</th>${ops.map((x) => `<th>${NOME_OP[x]} (ha)</th>`).join("")}<th>Utilização</th><th>Alertas graves</th></tr></thead><tbody>${rs.map((r) => lin(r.nome, (x) => somaHa(r, x), somarMotor(r.maquinas).uso, r.alertas.length)).join("")}${lin("Total", (x) => rs.reduce((t, r) => t + somaHa(r, x), 0), tot.uso, rs.reduce((t, r) => t + r.alertas.length, 0), "tt")}</tbody></table></div>`);
   }
@@ -46,17 +48,17 @@ export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): strin
     const m = somarMotor(r.maquinas), maq = maquinasDoDia(r), comInicio = r.colheita.length > 0;
     const cartoes = r.atividades.map((a) => {
       const d = o.comparar ? contraMedia(a) : null;
-      return `<div class="kc" style="border-left-color:${COR_OP[a.atividade] ?? "#777"}"><small>${esc(nomeOp(a.atividade, a.cultura))}</small><b>${n(a.ha)} ha</b><span>${d == null ? "" : `<i style="color:${d >= 0 ? "#3E5923" : "#C23B22"}">${d === 0 ? "igual à" : `${Math.abs(d)}% ${d > 0 ? "acima" : "abaixo"} da`} média de 7 dias</i>`}${a.maquinas} ${a.maquinas === 1 ? "máquina" : "máquinas"} · ${horaCuiaba(a.ini)} às ${horaCuiaba(a.fim)}</span></div>`;
+      return `<div class="kc" style="border-left-color:${COR_OP[a.atividade] ?? "#777"}"><small>${esc(nomeOp(a.atividade, a.cultura))}</small><b>${nHa(a.ha)} ha</b><span>${d == null ? "" : `<i style="color:${d >= 0 ? "#3E5923" : "#C23B22"}">${d === 0 ? "igual à" : `${Math.abs(d)}% ${d > 0 ? "acima" : "abaixo"} da`} média de 7 dias</i>`}${a.maquinas} ${a.maquinas === 1 ? "máquina" : "máquinas"} · ${horaCuiaba(a.ini)} às ${horaCuiaba(a.fim)}</span></div>`;
     });
     if (m.uso != null) cartoes.push(`<div class="kc" style="border-left-color:${corUso(m.uso)}"><small>Utilização das máquinas</small><b style="color:${corUso(m.uso)}">${n(m.uso)}%</b><span>meta ${META_USO}% · ${hm(m.ociosoS)} paradas ligadas${m.litrosOcioso >= 1 ? ` · ${n(m.litrosOcioso)} L` : ""}</span></div>`);
     const fileiras = Math.max(1, Math.ceil(cartoes.length / 4));
     const al = r.alertas.slice(0, 5), hAlertas = al.length ? 11 + al.length * ALERTA + 3 : 0;
     const alertas = al.length ? `<div class="al"><div class="ct">${r.alertas.length === 1 ? "1 alerta grave" : `${r.alertas.length} alertas graves`}</div>${al.map((a) => `<div class="ali"><b>${esc(a.maquina.split(" - ")[0]!)}</b><span>${esc(tituloPt(a.descricao).texto)}</span><em>${horaCuiaba(a.inicio)}${a.vezes > 1 ? ` · ${a.vezes} vezes` : ""}</em></div>`).join("")}</div>` : "";
 
-    const talhoes = r.talhoes.map((t) => `<tr><td class="l"><i class="pt" style="background:${COR_OP[t.atividade] ?? "#777"}"></i><b>${esc(t.talhao)}</b></td><td class="l">${esc(nomeOp(t.atividade, t.cultura))}</td><td>${n(t.ha, 1)}</td><td>${t.concluido ? `<b style="color:#3E5923">concluído</b>` : t.falta != null && t.falta >= 2 ? `faltam ${n(t.falta)} ha` : ""}</td></tr>`);
+    const talhoes = r.talhoes.map((t) => `<tr><td class="l"><i class="pt" style="background:${COR_OP[t.atividade] ?? "#777"}"></i><b>${esc(t.talhao)}</b></td><td class="l">${esc(nomeOp(t.atividade, t.cultura))}</td><td>${nHa(t.ha)}</td><td>${t.concluido ? `<b style="color:#3E5923">concluído</b>` : t.falta != null && t.falta >= 2 ? `faltam ${nHa(t.falta)} ha` : ""}</td></tr>`);
     const maquinas = maq.map((x) => {
       const uso = x.motorS ? (100 * (x.trabS ?? 0)) / x.motorS : null;
-      return `<tr><td class="l">${esc(x.nome)}${x.terceiro ? ` <span class="sub">terceiro</span>` : ""}</td>${comInicio ? `<td>${x.ini == null ? "" : `<b style="color:${x.ini >= 11 ? "#C23B22" : "#3E5923"}">${x.ini}h</b>`}</td>` : ""}<td>${x.ha == null ? "" : n(x.ha)}</td><td>${x.motorS == null ? "" : hm(x.motorS)}</td><td>${x.ociosoS == null ? "" : hm(x.ociosoS)}</td><td class="us">${uso == null ? "" : `<div class="br"><i style="width:${uso}%;background:${COR_JD.trabalho}"></i></div><b style="color:${corUso(uso)}">${n(uso)}%</b>`}</td><td>${x.litros == null ? "" : n(x.litros)}</td></tr>`;
+      return `<tr><td class="l">${esc(x.nome)}${x.terceiro ? ` <span class="sub">terceiro</span>` : ""}</td>${comInicio ? `<td>${x.ini == null ? "" : `<b style="color:${x.ini >= 11 ? "#C23B22" : "#3E5923"}">${x.ini}h</b>`}</td>` : ""}<td>${x.ha == null ? "" : nHa(x.ha)}</td><td>${x.motorS == null ? "" : hm(x.motorS)}</td><td>${x.ociosoS == null ? "" : hm(x.ociosoS)}</td><td class="us">${uso == null ? "" : `<div class="br"><i style="width:${uso}%;background:${COR_JD.trabalho}"></i></div><b style="color:${corUso(uso)}">${n(uso)}%</b>`}</td><td>${x.litros == null ? "" : n(x.litros)}</td></tr>`;
     });
     const quadro = (t: string[], q: string[]) => `<div class="cols">${t.length ? `<div class="card"><div class="ct">Talhões trabalhados</div><table class="tb"><thead><tr><th class="l">Talhão</th><th class="l">Operação</th><th>Área (ha)</th><th>Situação</th></tr></thead><tbody>${t.join("")}</tbody></table></div>` : ""}${q.length ? `<div class="card mq"><div class="ct">Máquinas</div><table class="tb"><thead><tr><th class="l">Máquina</th>${comInicio ? "<th>Começou</th>" : ""}<th>ha</th><th>Motor ligado</th><th>Parada ligada</th><th>Utilização</th><th>Diesel (L)</th></tr></thead><tbody>${q.join("")}</tbody></table></div>` : ""}</div>`;
 

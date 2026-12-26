@@ -42,7 +42,7 @@ export async function versaoMapa(): Promise<string | null> {
 
 /** Que telas dependem de cada fonte (primeiro item da chave da consulta). */
 export const CONSULTAS: Record<Fonte, string[]> = {
-  operacoes: ["area-chegando", "resumo-dia", "andamento", "colheita-painel", "inicio-colheita", "trabalho-dia", "fora-plano", "plantio-talhoes", "plantio-dias", "prazos-plantio-dias", "plantio-turnos", "colheita-op", "op-maq", "adubacao", "maquina-dia", "rel-maquinas", "economia-seletiva", "ajustes-linhas", "ajustes-regras", "ajuste-previa", "terceiras", "operacao-linhas", "pendencias"],
+  operacoes: ["resumo-dia", "andamento", "colheita-painel", "inicio-colheita", "trabalho-dia", "fora-plano", "plantio-talhoes", "plantio-dias", "prazos-plantio-dias", "plantio-turnos", "colheita-op", "op-maq", "adubacao", "maquina-dia", "rel-maquinas", "economia-seletiva", "ajustes-linhas", "ajustes-regras", "ajuste-previa", "terceiras", "operacao-linhas", "pendencias"],
   utilizacao: ["utilizacao", "utilizacao-colheita", "util-op", "util-colh", "util-semanal", "horas-operacao"],
   alertas: ["alertas-grupos", "alertas-graves", "alertas-painel", "alertas-eventos"],
   status: ["maquinas-status", "terceiras"],

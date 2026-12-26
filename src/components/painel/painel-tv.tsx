@@ -22,7 +22,7 @@ import { medirPalco } from "@/lib/palco-tv";
 import { useEstadoDado } from "@/lib/pulso";
 import { quadroEmUso, useQuadroAcao } from "@/lib/quadro-acao";
 import { SlideAcao } from "./slide-acao";
-import { Barra, BarraPartes, Cartao, Grande, LARANJA, OURO, VERDE, VERMELHO, dm, fmt, nomeFaz } from "./pecas-tv";
+import { Barra, BarraPartes, Cartao, Grande, LARANJA, OURO, VERDE, VERMELHO, dm, fmt, fmtHa, nomeFaz } from "./pecas-tv";
 import { SlideColheita } from "./slide-colheita";
 import { SlideTerceiros } from "./slide-terceiros";
 
@@ -195,7 +195,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const slideResumo = (
     <div className="grid h-full grid-rows-[auto_1fr] gap-6">
       <div className="grid grid-cols-4 gap-6">
-        <Grande titulo="Área trabalhada hoje" valor={semTrab || (dado.parado && !temHoje) ? "—" : <>{fmt(temHoje ? haDia : 0)}<span className="ml-2 text-[34px] font-bold opacity-70">ha</span></>} sub={semTrab ? "sem conexão com o banco" : temHoje ? `${new Set(doDia.map((d) => d.talhao)).size} talhões · ${new Set(doDia.map((d) => d.maquina)).size} máquinas` : dias.length ? `sem operação hoje · ${dm(diaRef)}: ${fmt(haDia)} ha` : "sem operação nos últimos 7 dias"} cor={VERDE} />
+        <Grande titulo="Área trabalhada hoje" valor={semTrab || (dado.parado && !temHoje) ? "—" : <>{fmtHa(temHoje ? haDia : 0)}<span className="ml-2 text-[34px] font-bold opacity-70">ha</span></>} sub={semTrab ? "sem conexão com o banco" : temHoje ? `${new Set(doDia.map((d) => d.talhao)).size} talhões · ${new Set(doDia.map((d) => d.maquina)).size} máquinas` : dias.length ? `sem operação hoje · ${dm(diaRef)}: ${fmtHa(haDia)} ha` : "sem operação nos últimos 7 dias"} cor={VERDE} />
         <Grande titulo="Máquinas online agora" valor={fr.erroStatus && !st.data ? "—" : <>{nOnline}<span className="ml-2 text-[34px] font-bold opacity-70">/ {maq.length}</span></>} sub={st.data ? `${nHoje} vistas nas últimas 24 h` : undefined} cor={COR_ESTADO.online} />
         <Grande titulo="Trabalhando hoje" valor={uti.error ? "—" : trabSerial.size} sub={uti.error ? undefined : `${hhmm((uti.data ?? []).reduce((s, d) => s + d.trabalhandoS, 0))} de trabalho somadas`} cor={OURO} />
         <Grande titulo="Alertas graves · 24 h" valor={graves.error ? "—" : graves24} sub={grupos.data ? `${ativosNaoInfo} alertas médios/graves ativos` : undefined} cor={graves24 ? VERMELHO : "#F1F0E7"} />
@@ -205,7 +205,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
           <div className="space-y-5">
             {camadas.slice(0, 5).map((c) => (
               <div key={c.nome}>
-                <div className="mb-1.5 flex items-baseline justify-between text-[26px]"><b>{c.nome}</b><span className="text-[22px] opacity-75">{fmt(c.real)} de {fmt(c.meta)} ha · <b style={{ color: VERDE }}>{fmt((100 * c.real) / c.meta)}%</b></span></div>
+                <div className="mb-1.5 flex items-baseline justify-between text-[26px]"><b>{c.nome}</b><span className="text-[22px] opacity-75">{fmtHa(c.real)} de {fmtHa(c.meta)} ha · <b style={{ color: VERDE }}>{fmt((100 * c.real) / c.meta)}%</b></span></div>
                 <Barra pct={(100 * c.real) / c.meta} alt={18} />
               </div>
             ))}
@@ -217,7 +217,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             {porAtivDia.slice(0, 4).map(([a, x]) => (
               <div key={a} className="rounded-2xl px-4 py-3" style={{ background: "rgba(255,255,255,0.07)", borderLeft: `6px solid ${COR_ATIV[a] ?? "#9aa"}` }}>
                 <div className="text-[20px] font-semibold opacity-80">{NOME[a] ?? a}</div>
-                <div className="text-[46px] font-extrabold leading-none tabular-nums">{fmt(x.ha)}<span className="ml-1 text-[22px] font-bold opacity-65">ha</span></div>
+                <div className="text-[46px] font-extrabold leading-none tabular-nums">{fmtHa(x.ha)}<span className="ml-1 text-[22px] font-bold opacity-65">ha</span></div>
                 <div className="mt-1 text-[17px] opacity-70">{x.talhoes.size} {x.talhoes.size === 1 ? "talhão" : "talhões"} · {x.maquinas.size} máq.</div>
               </div>
             ))}
@@ -229,7 +229,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
               return (
                 <div key={fz.codigo} className="rounded-xl px-3 py-2 text-center" style={{ background: "rgba(255,255,255,0.05)" }}>
                   <div className="text-[18px] font-bold opacity-85">{fz.codigo}</div>
-                  <div className="text-[30px] font-extrabold leading-tight tabular-nums" style={{ color: x ? "#F1F0E7" : "rgba(241,240,231,0.35)" }}>{x ? fmt(x.ha) : "—"}</div>
+                  <div className="text-[30px] font-extrabold leading-tight tabular-nums" style={{ color: x ? "#F1F0E7" : "rgba(241,240,231,0.35)" }}>{x ? fmtHa(x.ha) : "—"}</div>
                   <div className="text-[15px] opacity-60">{x ? `${x.talhoes.size} ${x.talhoes.size === 1 ? "talhão" : "talhões"}` : semTrab ? "" : "sem operação"}</div>
                 </div>
               );
@@ -412,7 +412,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
       <div className="grid grid-cols-4 gap-6">
         <div className="rounded-[22px] px-7 py-3" style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)" }}>
           <div className="text-[21px] font-semibold opacity-75">Hectares aplicados</div>
-          <div className="text-[58px] font-extrabold leading-none tabular-nums">{fmt(selTotal.ha)}</div>
+          <div className="text-[58px] font-extrabold leading-none tabular-nums">{fmtHa(selTotal.ha)}</div>
           <div className="mt-1 text-[19px] opacity-70">{selTotal.maquinas} máquinas · desde 01/09</div>
         </div>
         <div className="rounded-[22px] px-7 py-3" style={{ background: "rgba(255,255,255,0.065)", border: "1px solid rgba(255,255,255,0.09)" }}>
@@ -431,7 +431,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             {LISTA_SISTEMAS.map((s) => (
               <div key={s} className="flex items-baseline justify-between gap-3">
                 <span className="flex items-center gap-2 font-bold"><i className="inline-block size-3.5 rounded-sm" style={{ background: SISTEMAS[s].cor }} />{SISTEMAS[s].nome}</span>
-                <span className="tabular-nums opacity-85">{fmt(selSist[s].ha)} ha · <b style={{ color: corEc(selSist[s].economiaPct) }}>{pctS(selSist[s].economiaPct)}</b></span>
+                <span className="tabular-nums opacity-85">{fmtHa(selSist[s].ha)} ha · <b style={{ color: corEc(selSist[s].economiaPct) }}>{pctS(selSist[s].economiaPct)}</b></span>
               </div>
             ))}
           </div>
@@ -447,11 +447,11 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             {r.ha === 0 ? <p className="mt-6 text-[22px] opacity-55">Nenhuma aplicação seletiva no período.</p> : (
               <>
                 <div className="mt-1 grid grid-cols-2 gap-4">
-                  <div><div className="text-[44px] font-extrabold leading-none tabular-nums">{fmt(r.ha)}</div><div className="text-[18px] opacity-70">ha aplicados</div></div>
+                  <div><div className="text-[44px] font-extrabold leading-none tabular-nums">{fmtHa(r.ha)}</div><div className="text-[18px] opacity-70">ha aplicados</div></div>
                   <div><div className="text-[44px] font-extrabold leading-none tabular-nums" style={{ color: corEc(r.economiaPct) }}>{pctS(r.economiaPct)}</div><div className="text-[18px] opacity-70">economia média</div></div>
                 </div>
                 <div className="mt-1 text-[17px] opacity-65">
-                  {sf.ha > 0 && <span>SaveFarm {fmt(sf.ha)} ha · {pctS(sf.economiaPct)}</span>}{sf.ha > 0 && ss.ha > 0 && "   |   "}{ss.ha > 0 && <span>See &amp; Spray {fmt(ss.ha)} ha · {pctS(ss.economiaPct)}</span>}
+                  {sf.ha > 0 && <span>SaveFarm {fmtHa(sf.ha)} ha · {pctS(sf.economiaPct)}</span>}{sf.ha > 0 && ss.ha > 0 && "   |   "}{ss.ha > 0 && <span>See &amp; Spray {fmtHa(ss.ha)} ha · {pctS(ss.economiaPct)}</span>}
                 </div>
                 <div className="mt-2 border-t pt-1.5 text-[16px] font-bold uppercase tracking-wide opacity-60" style={{ borderColor: "rgba(255,255,255,0.12)" }}>Últimas aplicações</div>
                 <div className="mt-0.5 space-y-0 text-[18px]">
@@ -460,7 +460,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
                     return (
                       <div key={i} className="flex items-baseline justify-between gap-2">
                         <span className="truncate"><b className="tabular-nums">{dm(u.dia)}</b> · {u.maquina.split(" - ")[0]} · <b>{talhoesCurto(u) || "sem talhão"}</b> · <i className="not-italic" style={{ color: SISTEMAS[u.sistema].cor }}>{u.sistema === "SAVEFARM" ? "SaveFarm" : "S&S"}</i></span>
-                        <span className="shrink-0 tabular-nums">{fmt(u.ha)} ha · <b style={{ color: corEc(e) }}>{pctS(e)}</b></span>
+                        <span className="shrink-0 tabular-nums">{fmtHa(u.ha)} ha · <b style={{ color: corEc(e) }}>{pctS(e)}</b></span>
                       </div>
                     );
                   })}
@@ -489,10 +489,10 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
                 </div>
                 <div className="my-2"><Barra pct={a.pct} cor={r.cor} alt={18} /></div>
                 <div className="flex justify-between text-[21px] opacity-85">
-                  <span><b className="tabular-nums">{fmt(a.realizado, 0)}</b> de {fmt(a.meta, 0)} ha · {fmt(a.pct)}%</span>
+                  <span><b className="tabular-nums">{fmtHa(a.realizado)}</b> de {fmtHa(a.meta)} ha · {fmt(a.pct)}%</span>
                   {a.diasRestantes < 0 || feito
-                    ? <span style={{ color: feito ? undefined : VERMELHO }}>{fmt(a.pctAtePrazo)}% plantado até {dmPrazo(a.prazo)}{a.restante > 0.5 ? ` · faltam ${fmt(a.restante, 0)} ha` : a.haAposPrazo > 0.5 ? ` · ${fmt(a.haAposPrazo, 0)} ha após o prazo` : ""}</span>
-                    : <span>faltam {fmt(a.restante, 0)} ha · {a.diasRestantes} dias{a.haPorDiaNecessario ? ` · precisa de ${fmt(a.haPorDiaNecessario, 0)} ha/dia` : ""}{a.ritmoAtual ? ` (ritmo ${fmt(a.ritmoAtual, 0)})` : ""}</span>}
+                    ? <span style={{ color: feito ? undefined : VERMELHO }}>{fmt(a.pctAtePrazo)}% plantado até {dmPrazo(a.prazo)}{a.restante > 0.5 ? ` · faltam ${fmtHa(a.restante)} ha` : a.haAposPrazo > 0.5 ? ` · ${fmtHa(a.haAposPrazo)} ha após o prazo` : ""}</span>
+                    : <span>faltam {fmtHa(a.restante)} ha · {a.diasRestantes} dias{a.haPorDiaNecessario ? ` · precisa de ${fmtHa(a.haPorDiaNecessario)} ha/dia` : ""}{a.ritmoAtual ? ` (ritmo ${fmt(a.ritmoAtual, 0)})` : ""}</span>}
                 </div>
               </div>
             );
@@ -539,7 +539,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
       <div className="grid min-h-0 grid-rows-[auto_1fr] gap-6">
         <div className="grid grid-cols-2 gap-6">
           <Grande titulo="Início previsto" valor={dmv(colh?.inicio ?? null)} sub={`fim ${dmv(colh?.fim ?? null)}`} cor={VERDE} />
-          <Grande titulo={`Previsto até ${dmv(corteAno)}`} valor={colh ? `${fmt((100 * haAte(colh, corteAno)) / Math.max(1, colh.totalHa))}%` : "—"} sub={colh ? `${fmt(haAte(colh, corteAno))} de ${fmt(colh.totalHa)} ha` : undefined} cor={OURO} />
+          <Grande titulo={`Previsto até ${dmv(corteAno)}`} valor={colh ? `${fmt((100 * haAte(colh, corteAno)) / Math.max(1, colh.totalHa))}%` : "—"} sub={colh ? `${fmtHa(haAte(colh, corteAno))} de ${fmtHa(colh.totalHa)} ha` : undefined} cor={OURO} />
         </div>
         <Cartao titulo="Previsão por mês e por fazenda" className="min-h-0">
           {colh && (
@@ -554,7 +554,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
                   return (
                     <tr key={fz.codigo} className="border-t first:border-0" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
                       <td className="py-2 font-bold"><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_FAZ[fz.codigo] }} />{fz.nome}</td>
-                      <td className="text-right tabular-nums">{fmt(ha)} ha</td>
+                      <td className="text-right tabular-nums">{fmtHa(ha)} ha</td>
                       <td className="w-36 text-right text-[19px] opacity-80">{dmv(ds[0] ?? null)} a {dmv(ds[ds.length - 1] ?? null)}</td>
                       <td className="w-40 text-right text-[18px] font-bold tabular-nums" style={{ color: dias > DIAS_COLHEITA_SEMANA ? VERMELHO : undefined }}>pico {fmt(dias, 1)} d/sem</td>
                     </tr>
@@ -613,7 +613,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     <div className="grid h-full grid-cols-2 gap-6 overflow-hidden">
       {camadas.slice(0, 4).map((c) => (
         <Cartao key={c.nome} titulo={c.nome} className="min-h-0">
-          <div className="mb-4 flex items-end justify-between"><div className="text-[64px] font-extrabold leading-none" style={{ color: VERDE }}>{fmt((100 * c.real) / c.meta)}%</div><div className="text-[24px] opacity-75">{fmt(c.real)} de {fmt(c.meta)} ha</div></div>
+          <div className="mb-4 flex items-end justify-between"><div className="text-[64px] font-extrabold leading-none" style={{ color: VERDE }}>{fmt((100 * c.real) / c.meta)}%</div><div className="text-[24px] opacity-75">{fmtHa(c.real)} de {fmtHa(c.meta)} ha</div></div>
           <Barra pct={(100 * c.real) / c.meta} alt={20} />
           <div className="mt-5 grid grid-cols-2 gap-x-8 gap-y-2">
             {[...c.faz.entries()].sort().map(([fz, v]) => (
@@ -637,7 +637,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
       <Cartao titulo={`Área por fazenda · ${rotuloDia}`}>
         <div className="space-y-7">
           {FAZENDAS.map((fz) => (
-            <div key={fz.codigo} className="flex items-center gap-4 text-[30px]"><span className="w-44 font-bold">{fz.nome}</span><div className="flex-1"><Barra pct={(100 * (porFazDia.get(fz.codigo) ?? 0)) / maxFaz} alt={24} /></div><span className="w-40 text-right font-extrabold tabular-nums">{fmt(porFazDia.get(fz.codigo) ?? 0)} ha</span></div>
+            <div key={fz.codigo} className="flex items-center gap-4 text-[30px]"><span className="w-44 font-bold">{fz.nome}</span><div className="flex-1"><Barra pct={(100 * (porFazDia.get(fz.codigo) ?? 0)) / maxFaz} alt={24} /></div><span className="w-40 text-right font-extrabold tabular-nums">{fmtHa(porFazDia.get(fz.codigo) ?? 0)} ha</span></div>
           ))}
         </div>
       </Cartao>
@@ -648,7 +648,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             {topMaq.map(([nome, x], i) => (
               <tr key={nome} className="border-t first:border-0" style={{ borderColor: "rgba(255,255,255,0.1)" }}>
                 <td className="w-10 py-3.5 text-[20px] opacity-60">{i + 1}</td><td className="font-bold">{nome}</td><td className="text-[20px] opacity-70">{nomeFaz(x.faz)} · {NOME[x.ativ] ?? x.ativ}</td>
-                <td className="text-right font-extrabold tabular-nums">{fmt(x.ha)} ha</td><td className="w-36 text-right text-[20px] opacity-70">{x.h > 0 ? `${fmt(x.ha / x.h, 1)} ha/h` : ""}</td>
+                <td className="text-right font-extrabold tabular-nums">{fmtHa(x.ha)} ha</td><td className="w-36 text-right text-[20px] opacity-70">{x.h > 0 ? `${fmt(x.ha / x.h, 1)} ha/h` : ""}</td>
               </tr>
             ))}
           </tbody>

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlarmClock, CalendarDays, Check, ChevronLeft, ChevronRight, FileDown, Siren } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Painel, fmt } from "@/components/gms/kit";
+import { Painel, fmt, fmtHa } from "@/components/gms/kit";
 import { tituloPt } from "@/lib/alertas";
 import { COR_JD } from "@/lib/brand";
 import { useFiltros } from "@/lib/filtros";
@@ -129,11 +129,11 @@ function Comparativo({ linhas, abrir }: { linhas: ResumoFazenda[]; abrir: (f: st
             {linhas.map((r) => { const m = somarMotor(r.maquinas); return (
               <tr key={r.fazenda} onClick={() => abrir(r.fazenda)} className="cursor-pointer border-t hover:bg-muted/50">
                 <td className="whitespace-nowrap px-3 py-2.5 font-medium">{r.nome}</td>
-                {ops.map((o) => { const v = somaHa(r, o); return <td key={o} className={td}>{v > 0 ? fmt(v, 0) : <span className="text-muted-foreground">—</span>}</td>; })}
+                {ops.map((o) => { const v = somaHa(r, o); return <td key={o} className={td}>{v > 0 ? fmtHa(v) : <span className="text-muted-foreground">—</span>}</td>; })}
                 <td className={cn(td, "font-semibold")} style={{ color: corUso(m.uso) }}>{m.uso == null ? "—" : `${fmt(m.uso, 0)}%`}</td>
                 <td className={td}>{r.alertas.length ? <b className="text-[#C23B22]">{r.alertas.length}</b> : <span className="text-muted-foreground">0</span>}</td>
               </tr>); })}
-            <tr className="border-t-2 bg-muted/60 font-semibold"><td className="px-3 py-2.5">Total</td>{ops.map((o) => <td key={o} className={td}>{fmt(linhas.reduce((t, r) => t + somaHa(r, o), 0), 0)}</td>)}<td className={td}>{total.uso == null ? "—" : `${fmt(total.uso, 0)}%`}</td><td className={td}>{graves}</td></tr>
+            <tr className="border-t-2 bg-muted/60 font-semibold"><td className="px-3 py-2.5">Total</td>{ops.map((o) => <td key={o} className={td}>{fmtHa(linhas.reduce((t, r) => t + somaHa(r, o), 0))}</td>)}<td className={td}>{total.uso == null ? "—" : `${fmt(total.uso, 0)}%`}</td><td className={td}>{graves}</td></tr>
           </tbody>
         </table>
       </div>
@@ -153,7 +153,7 @@ function Fazenda({ r, titulo, comparar }: { r: ResumoFazenda; titulo: boolean; c
           <div key={`${a.atividade}${a.cultura}`} className="relative overflow-hidden rounded-xl border bg-card p-4 pl-5 shadow-sm">
             <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: COR_OP[a.atividade] ?? "#7F7F7F" }} />
             <div className="text-xs font-medium text-muted-foreground">{nomeOp(a.atividade, a.cultura)}</div>
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-2"><span className="text-2xl font-bold tracking-tight text-secondary">{fmt(a.ha, 0)} ha</span>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2"><span className="text-2xl font-bold tracking-tight text-secondary">{fmtHa(a.ha)} ha</span>
               {d != null && <span className="text-xs font-semibold" style={{ color: d >= 0 ? "#3E5923" : "#C23B22" }}>{d === 0 ? "igual à" : `${d > 0 ? "▲" : "▼"} ${Math.abs(d)}% ${d > 0 ? "acima" : "abaixo"} da`} média de 7 dias</span>}</div>
             <div className="mt-0.5 text-xs text-muted-foreground">{a.maquinas} {a.maquinas === 1 ? "máquina" : "máquinas"} · {hora(a.ini)} às {hora(a.fim)}</div>
           </div>); })}
@@ -183,8 +183,8 @@ function Fazenda({ r, titulo, comparar }: { r: ResumoFazenda; titulo: boolean; c
                   <span className="size-2.5 shrink-0 rounded-full" style={{ background: COR_OP[t.atividade] ?? "#7F7F7F" }} />
                   <span className="min-w-0 flex-1"><b>{t.talhao}</b> <span className="text-muted-foreground">{NOME_OP[t.atividade] ?? t.atividade}</span></span>
                   {t.concluido ? <span className="inline-flex items-center gap-1 rounded-full bg-primary/25 px-2 py-0.5 text-xs font-semibold text-secondary"><Check className="size-3" />Concluído</span>
-                    : t.falta != null && t.falta >= 2 ? <span className="text-xs text-muted-foreground">faltam {fmt(t.falta, 0)} ha</span> : null}
-                  <span className="w-16 shrink-0 text-right font-semibold tabular-nums">{fmt(t.ha, 0)} ha</span>
+                    : t.falta != null && t.falta >= 2 ? <span className="text-xs text-muted-foreground">faltam {fmtHa(t.falta)} ha</span> : null}
+                  <span className="w-16 shrink-0 text-right font-semibold tabular-nums">{fmtHa(t.ha)} ha</span>
                 </li>
               ))}
             </ul>
@@ -208,7 +208,7 @@ function Fazenda({ r, titulo, comparar }: { r: ResumoFazenda; titulo: boolean; c
         {tarde.length > 0 && (
           <Painel titulo={<span className="inline-flex items-center gap-2"><AlarmClock className="size-4" />Hora em que cada colheitadeira começou</span>} className="lg:col-span-2">
             <ul className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-3">
-              {tarde.map((c) => <li key={c.maquina} className="flex items-baseline justify-between gap-3 border-b pb-1.5"><span className="min-w-0 truncate">{c.maquina}{c.parceiro ? <span className="text-muted-foreground"> · terceiro</span> : ""}</span><span className="shrink-0 tabular-nums"><b style={{ color: c.ini! >= 11 ? "#C23B22" : "#3E5923" }}>{c.ini}h</b><span className="text-muted-foreground"> · {fmt(c.ha, 0)} ha</span></span></li>)}
+              {tarde.map((c) => <li key={c.maquina} className="flex items-baseline justify-between gap-3 border-b pb-1.5"><span className="min-w-0 truncate">{c.maquina}{c.parceiro ? <span className="text-muted-foreground"> · terceiro</span> : ""}</span><span className="shrink-0 tabular-nums"><b style={{ color: c.ini! >= 11 ? "#C23B22" : "#3E5923" }}>{c.ini}h</b><span className="text-muted-foreground"> · {fmtHa(c.ha)} ha</span></span></li>)}
             </ul>
           </Painel>
         )}
