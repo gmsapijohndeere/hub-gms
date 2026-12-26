@@ -65,13 +65,14 @@ async function registrar(chave: string): Promise<void> {
   try { localStorage.setItem(LIGADO, "1"); } catch { /* sem armazenamento */ }
 }
 
-/** Precisa ser chamado no toque do botão: o navegador só mostra o pedido de permissão assim. */
-export async function ligarAparelho(chave: string): Promise<EstadoAparelho> {
-  const p = await Notification.requestPermission();
-  if (p === "denied") return "bloqueado";
-  if (p !== "granted") return "desligado";
+/** Abre o pedido de autorização do navegador. Tem de ser chamado direto no toque do botão, antes de qualquer espera. Depois de um "não", o navegador não pergunta mais. */
+export const pedirAutorizacao = (): Promise<NotificationPermission> => (temPush() ? Notification.requestPermission() : Promise.resolve("denied" as const));
+export const autorizacao = (): NotificationPermission | null => (temPush() ? Notification.permission : null);
+
+/** Registra este aparelho; `doZero` refaz o endereço de envio, para quando ele está ligado e os avisos não chegam. */
+export async function ligarAparelho(chave: string, doZero = false): Promise<void> {
+  if (doZero) await desligarAparelho();
   await registrar(chave);
-  return "ligado";
 }
 
 export async function desligarAparelho(): Promise<void> {
