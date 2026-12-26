@@ -60,7 +60,7 @@ function Notificacoes() {
 
       {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p>
         : q.error ? <p className="text-sm text-destructive">Notificações indisponíveis agora. O VAR tenta de novo sozinho.</p>
-        : dias.length === 0 ? <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground"><img src="/var-agronomo.svg" alt="" className="mx-auto mb-3 h-40" />Nenhuma notificação nos últimos 30 dias{f.fazenda ? ` em ${nomeFazenda(f.fazenda)}` : ""}.</div>
+        : dias.length === 0 ? <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground"><img src="/var-agronomo-cabine.webp" alt="" className="mx-auto mb-3 h-40" />Nenhuma notificação nos últimos 30 dias{f.fazenda ? ` em ${nomeFazenda(f.fazenda)}` : ""}.</div>
         : dias.map((d) => (
           <section key={d.dia} className="mb-5">
             <h2 className="mb-2 text-sm font-semibold text-secondary">{titulo(d.dia)}</h2>

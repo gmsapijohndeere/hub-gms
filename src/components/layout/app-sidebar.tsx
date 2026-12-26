@@ -78,7 +78,7 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter className={state === "collapsed" ? "items-center border-t p-1.5" : "border-t p-3"}>
         <div className="flex items-center gap-3">
-          <img src="/var-agronomo-campo.svg" alt="" className={state === "collapsed" ? "size-9 rounded-full" : "size-14 shrink-0 rounded-full border-2 border-primary"} />
+          <img src="/var-agronomo-rosto.webp" alt="" className={state === "collapsed" ? "size-9 rounded-full" : "size-14 shrink-0 rounded-full border-2 border-primary"} />
           {state !== "collapsed" && <div className="min-w-0 leading-tight"><div className="text-base font-bold text-secondary">VAR</div><div className="text-xs text-muted-foreground">Verificação Agrícola Remota</div></div>}
         </div>
       </SidebarFooter>

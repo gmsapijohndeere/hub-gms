@@ -100,7 +100,7 @@ function RelatorioDiario() {
         : q.error ? <p className="text-sm text-destructive">Relatório indisponível agora. O VAR tenta de novo sozinho.</p>
         : !linhas.length ? (
           <div className="flex flex-col items-center rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
-            <img src="/var-agronomo.svg" alt="" className="mb-3 h-40" />
+            <img src="/var-agronomo-cabine.webp" alt="" className="mb-3 h-40" />
             {ultimo && dia > ultimo ? "A John Deere ainda não enviou dados deste dia." : "Nenhuma operação registrada neste dia."}
             {ultimo && dia > ultimo && <button onClick={() => ir(ultimo)} className="mt-3 block h-10 rounded-md bg-secondary px-4 font-medium text-secondary-foreground">Ver {ultimo.split("-").reverse().slice(0, 2).join("/")}, último dia com dados</button>}
           </div>

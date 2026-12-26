@@ -12,7 +12,7 @@ export function TelaEntrada({ children }: { children: ReactNode }) {
         </svg>
         <div className="relative flex flex-col items-center gap-4 text-center lg:gap-6 text-secondary-foreground">
           <BrandMark branca altura="h-14 lg:h-20" />
-          <img src="/var-agronomo-campo.svg" alt="Agrônomo consultando o VAR no campo" width={800} height={800} className="size-44 rounded-full border-4 border-primary object-cover lg:size-80" />
+          <img src="/var-agronomo-cabine.webp" alt="Agrônomo conferindo a lavoura na cabine do VAR" width={900} height={898} className="h-52 w-auto lg:h-96" />
           <div><p className="text-3xl font-bold tracking-wide lg:text-4xl">VAR</p><p className="text-sm opacity-90 lg:text-base">Verificação Agrícola Remota</p></div>
         </div>
       </div>
