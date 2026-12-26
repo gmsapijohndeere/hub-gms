@@ -8,7 +8,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(
     self.registration.showNotification(d.titulo || "VAR GMS", {
       body: d.corpo || "", tag: d.tag || undefined, renotify: Boolean(d.tag), lang: "pt-BR",
-      icon: "/icones/hub-192.png", badge: "/icones/hub-selo.png", data: { url: d.url || "/notificacoes", ids: d.ids || [] },
+      icon: "/icones/var-192.png", badge: "/icones/hub-selo.png", data: { url: d.url || "/notificacoes", ids: d.ids || [] },
     }),
   );
 });

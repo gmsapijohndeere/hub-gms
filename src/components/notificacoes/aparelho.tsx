@@ -24,7 +24,7 @@ function ComoInstalar() {
     <ol className="space-y-3 text-sm">
       <Passo n={1} icone={<Share className="size-5 text-secondary" />}>No Safari, toque em <b>Compartilhar</b></Passo>
       <Passo n={2} icone={<SquarePlus className="size-5 text-secondary" />}>Toque em <b>Adicionar à Tela de Início</b></Passo>
-      <Passo n={3} icone={<img src="/icones/hub-192.png" alt="" className="size-8 rounded-lg border" />}>Abra o VAR pelo ícone novo, entre com sua senha e volte aqui</Passo>
+      <Passo n={3} icone={<img src="/icones/var-192.png" alt="" className="size-8 rounded-lg border" />}>Abra o VAR pelo ícone novo, entre com sua senha e volte aqui</Passo>
     </ol>
   ) : (
     <ol className="space-y-3 text-sm">
