@@ -5,23 +5,18 @@ import { FileDown, Tv } from "lucide-react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
-import { KpiCard, Painel, Progresso, fmt, dm } from "@/components/gms/kit";
-import { listAndamento } from "@/lib/andamento";
+import { KpiCard, Painel, fmt, dm } from "@/components/gms/kit";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
 import { useFiltros } from "@/lib/filtros";
-import { PainelAlertasGraves } from "@/components/alertas/painel-graves";
 import { PainelTv } from "@/components/painel/painel-tv";
 import { deitarCelular } from "@/lib/palco-tv";
 import { useFrota } from "@/lib/frota-uso";
-import { CartaoColheita } from "@/components/colheita/cartao-colheita";
-import { QuadroAcao } from "@/components/colheita/quadro-acao";
 import { FazendasOnline } from "@/components/fazendas-online";
-import { DIAS_COLHEITA_SEMANA, HA_DIA_MAQUINA, capacidadeSemanal, colheitadeirasDe, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
-import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
 import { useEstadoDado } from "@/lib/pulso";
+import { casasHa, operacoesDeHoje } from "@/lib/operacoes-hoje";
 import { hojeCuiaba } from "@/lib/resumo-dia";
 import { estadoMaquina, monitoradas, useMaquinasStatus } from "@/lib/status-maquinas";
 
@@ -32,12 +27,7 @@ export const Route = createFileRoute("/_app/visao-geral")({
 
 const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
 const COR: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#6D4B16", PLANTIO: "#A0C64B", COLHEITA: "#3E5923" };
-const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
-const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
 
-/** Falta menor que isto é sobra de bordadura ou de medida, não serviço por terminar. */
-const SOBRA_HA = 2;
-const LISTA_PARADOS = 8;
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 function VisaoGeral() {
@@ -51,51 +41,29 @@ function VisaoGeral() {
   const fr = useFrota(agoraMs);
   const hoje = format(new Date(), "yyyy-MM-dd");
   const ini7 = format(subDays(new Date(), 6), "yyyy-MM-dd");
-  const and = useQuery({ queryKey: ["andamento", f.safra], queryFn: () => listAndamento(f.safra) });
-  const prazos = usePrazosPlantio(f.safra, and.data, hoje);
-  const colh = usePrevisaoColheita(and.data?.filter((d) => !f.fazenda || d.fazenda === f.fazenda)).previsao;
-  const trab = useQuery({ queryKey: ["trabalho-dia", ini7, hoje], queryFn: () => listTrabalhoDia(ini7, hoje) });
+  const ini8 = format(subDays(new Date(), 7), "yyyy-MM-dd"); // os 7 dias anteriores, para a média, e hoje
+  const trab = useQuery({ queryKey: ["trabalho-dia", ini8, hoje], queryFn: () => listTrabalhoDia(ini8, hoje) });
   const uti = useQuery({ queryKey: ["utilizacao", hoje, hoje], queryFn: () => listUtilizacao(hoje, hoje), retry: false });
 
-  const dAnd = useMemo(() => (and.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [and.data, f.fazenda]);
   const dTrab = useMemo(() => (trab.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [trab.data, f.fazenda]);
   const dUti = useMemo(() => (uti.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [uti.data, f.fazenda]);
 
-  const hojeT = dTrab.filter((d) => d.dia === hoje);
-  const haHoje = hojeT.reduce((s, d) => s + d.ha, 0);
+  const operacoes = useMemo(() => operacoesDeHoje(dTrab, hoje), [dTrab, hoje]);
   const trabalhando = dUti.filter((d) => d.trabalhandoS > 0);
 
-  const camadas = useMemo(() => {
-    const m = new Map<string, { nome: string; meta: number; real: number; ult: string; faz: Map<string, { meta: number; real: number }> }>();
-    dAnd.forEach((d) => {
-      const k = `${d.tipo}|${d.cultura}`;
-      const x = m.get(k) ?? { nome: `${TIPO[d.tipo] ?? d.tipo} · ${CULT[d.cultura] ?? d.cultura}`, meta: 0, real: 0, ult: "", faz: new Map() };
-      const r = Math.min(d.realizado, d.meta);
-      x.meta += d.meta; x.real += r; if (d.ultimoDia > x.ult) x.ult = d.ultimoDia;
-      const z = x.faz.get(d.fazenda) ?? { meta: 0, real: 0 }; z.meta += d.meta; z.real += r; x.faz.set(d.fazenda, z);
-      m.set(k, x);
-    });
-    const viva = (v: { ult: string; meta: number; real: number }) => Number(v.ult >= ini7 && v.meta - v.real > 0.5); // o que está andando nesta semana vem primeiro
-    return [...m.entries()].filter(([, v]) => v.real > 0 || v.meta > 0).sort((a, b) => viva(b[1]) - viva(a[1]) || b[1].real - a[1].real);
-  }, [dAnd, ini7]);
+  const horasS = dUti.reduce((t, d) => t + d.trabalhandoS, 0);
 
   const porDia = useMemo(() => {
     const m = new Map<string, Record<string, number | string>>();
-    dTrab.forEach((d) => { const x = m.get(d.dia) ?? { dia: dm(d.dia), _k: d.dia }; x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha; m.set(d.dia, x); });
+    dTrab.filter((d) => d.dia >= ini7).forEach((d) => { const x = m.get(d.dia) ?? { dia: dm(d.dia), _k: d.dia }; x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha; m.set(d.dia, x); });
     return [...m.values()].sort((a, b) => String(a["_k"]).localeCompare(String(b["_k"])));
-  }, [dTrab]);
-  const ativs = [...new Set(dTrab.map((d) => d.atividade))];
+  }, [dTrab, ini7]);
+  const ativs = [...new Set(dTrab.filter((d) => d.dia >= ini7).map((d) => d.atividade))];
 
   const dado = useEstadoDado();
   const diaDado = dado.ate ? format(dado.ate, "yyyy-MM-dd") : "";
   const semHoje = dado.parado && diaDado < hoje; // a coleta parou: hoje não é zero, é sem dado
   const semDado = `sem dado novo desde ${dm(diaDado)}`;
-
-  // serviço começado e sem operação de 3 a 30 dias antes do último dado; sobra de medida e talhão largado há meses ficam só no Andamento
-  const parados = useMemo(() => {
-    const ref = new Date(`${diaDado && diaDado < hoje ? diaDado : hoje}T12:00:00`), ate = format(subDays(ref, 3), "yyyy-MM-dd"), de = format(subDays(ref, 30), "yyyy-MM-dd");
-    return dAnd.filter((d) => d.situacao === "EM_ANDAMENTO" && d.restante >= SOBRA_HA && d.ultimoDia >= de && d.ultimoDia <= ate).sort((a, b) => b.restante - a.restante);
-  }, [dAnd, diaDado, hoje]);
 
   return (
     <div className="space-y-5">
@@ -104,71 +72,36 @@ function VisaoGeral() {
         <Link to="/resumo-diario" search={{ dia: hojeCuiaba() }} className="inline-flex h-11 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-secondary md:h-9"><FileDown className="size-4" />Relatório do dia</Link>
         {!f.limitado && <button onClick={() => { setTv(true); void deitarCelular(); }} className="inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium md:h-9" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" /><span className="md:hidden">Painel TV</span><span className="hidden md:inline">Abrir painel (TV)</span></button>}
       </PageHeader>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiCard titulo="Máquinas online agora" valor={!st.data || semHoje ? "—" : `${online}`} sub={semHoje ? semDado : !st.data ? (st.error ? "sem conexão com o banco" : "carregando") : `de ${monit.length} acompanhadas · leitura nas últimas 3 h`} tom={online && !semHoje ? "ok" : "neutro"} />
-        <KpiCard titulo="Área trabalhada hoje" valor={trab.data && !semHoje ? `${fmt(haHoje, 0)} ha` : "—"} sub={semHoje ? semDado : trab.data ? `${plural(new Set(hojeT.map((d) => d.talhao)).size, "talhão", "talhões")} · ${plural(new Set(hojeT.map((d) => d.maquina)).size, "máquina", "máquinas")}` : trab.error ? "sem conexão com o banco" : "carregando"} />
-        <KpiCard titulo="Máquinas trabalhando hoje" valor={!uti.data || semHoje ? "—" : String(trabalhando.length)} sub={semHoje ? semDado : !uti.data ? (uti.error ? "sem conexão com o banco" : "carregando") : `de ${dUti.length} com sinal`} />
-        <KpiCard titulo="Horas trabalhando hoje" valor={!uti.data || semHoje ? "—" : hhmm(dUti.reduce((s, d) => s + d.trabalhandoS, 0))} sub={semHoje ? semDado : "soma das máquinas, parcial do dia"} />
-        <KpiCard titulo="Talhões parados" valor={and.data ? String(parados.length) : "—"} sub={parados.length ? `faltam ${fmt(parados.reduce((s, d) => s + d.restante, 0), 0)} ha, sem operação há 3+ dias` : "em andamento, sem operação há 3+ dias"} tom={!and.data ? "neutro" : parados.length ? "alerta" : "ok"} />
+      <Painel titulo="Operações de hoje" acoes={<Link to="/analisar-trabalho" className="text-xs text-secondary underline">Analisar trabalho</Link>}>
+        {!trab.data || semHoje ? <p className="text-sm text-muted-foreground">{semHoje ? `Sem dado novo desde ${dm(diaDado)}.` : trab.error ? "Sem conexão com o banco." : "Carregando…"}</p> : (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {operacoes.map((o) => (
+              <div key={o.chave} className="rounded-xl border border-l-4 p-3" style={{ borderLeftColor: COR[o.atividade] ?? "#7F7F7F" }}>
+                <div className="text-xs font-medium text-muted-foreground">{o.nome}</div>
+                <div className={`mt-1 text-2xl font-bold tabular-nums tracking-tight ${o.ha > 0 ? "text-secondary" : "text-muted-foreground"}`}>{fmt(o.ha, casasHa(o.ha))} <span className="text-sm font-medium">ha</span></div>
+                <div className="mt-0.5 text-xs text-muted-foreground">{o.ha > 0 ? `${plural(o.talhoes, "talhão", "talhões")} · ${plural(o.maquinas, "máquina", "máquinas")}` : "nada hoje"}</div>
+                {o.ha > 0 && !f.fazenda && <div className="mt-0.5 text-xs text-muted-foreground">{o.porFazenda.map((x) => `${x.fazenda} ${fmt(x.ha, casasHa(x.ha))}`).join(" · ")}</div>}
+                {(o.media != null || o.haPorHora != null) && (
+                  <div className="mt-2 space-y-0.5 border-t pt-1.5 text-xs">
+                    {o.media != null && <div>Média <b>{fmt(o.media, casasHa(o.media))}</b> ha/dia</div>}
+                    {o.haPorHora != null && <div>Rende <b>{fmt(o.haPorHora)}</b> ha/h por máquina</div>}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="mt-3 text-[11px] text-muted-foreground">Média: dias com a operação nos 7 dias anteriores</div>
+      </Painel>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard titulo="Total de máquinas" valor={st.data ? String(monit.length) : "—"} sub={st.data ? "com sinal nos últimos 30 dias" : st.error ? "sem conexão com o banco" : "carregando"} />
+        <KpiCard titulo="Online agora" valor={!st.data || semHoje ? "—" : String(online)} sub={semHoje ? semDado : "sinal nas últimas 3 h"} tom={online && !semHoje ? "ok" : "neutro"} />
+        <KpiCard titulo="Trabalhando hoje" valor={!uti.data || semHoje ? "—" : String(trabalhando.length)} sub={semHoje ? semDado : !uti.data ? (uti.error ? "sem conexão com o banco" : "carregando") : `de ${dUti.length} com sinal hoje`} />
+        <KpiCard titulo="Horas trabalhando hoje" valor={!uti.data || semHoje ? "—" : hhmm(horasS)} sub={semHoje ? semDado : trabalhando.length ? `média de ${hhmm(Math.round(horasS / trabalhando.length))} por máquina` : "soma das máquinas"} />
       </div>
 
-      <QuadroAcao agora={agoraMs} />
-      <CartaoColheita />
-      <PainelAlertasGraves />
       {st.data && <FazendasOnline maquinas={st.data} agora={agoraMs} />}
-
-      {prazos.length > 0 && (
-        <Painel titulo={`Metas da safra ${f.safra} · prazos de plantio`} acoes={<Link to="/andamento" className="text-xs text-secondary underline">Abrir andamento</Link>}>
-          <div className="grid gap-4 md:grid-cols-3">
-            {prazos.map((a) => {
-              const r = ROTULO_PRAZO[a.status];
-              const feito = a.status === "concluido" || a.status === "concluido-atrasado";
-              return (
-                <div key={a.cultura} className="rounded-lg border p-3">
-                  <div className="flex items-center justify-between gap-2"><b>{a.nome}</b><span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${r.cor}33`, color: "#222" }}>{r.texto}</span></div>
-                  <div className="mb-1 mt-0.5 text-xs text-muted-foreground">prazo {a.prazo.slice(8, 10)}/{a.prazo.slice(5, 7)}/{a.prazo.slice(0, 4)}</div>
-                  <Progresso pct={a.pct} />
-                  <div className="mt-1.5 text-xs text-muted-foreground">
-                    {fmt(a.realizado, 0)} de {fmt(a.meta, 0)} ha
-                    {feito || a.diasRestantes < 0 ? ` · ${fmt(a.pctAtePrazo)}% plantado até o prazo${a.restante > 0.5 ? `, faltam ${fmt(a.restante, 0)} ha` : a.haAposPrazo > 0.5 ? `, ${fmt(a.haAposPrazo, 0)} ha depois` : ""}`
-                      : ` · faltam ${fmt(a.restante, 0)} ha em ${a.diasRestantes} dias${a.haPorDiaNecessario ? ` (precisa de ${fmt(a.haPorDiaNecessario, 0)} ha/dia${a.ritmoAtual ? `, ritmo atual ${fmt(a.ritmoAtual, 0)}` : ""})` : ""}`}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Painel>
-      )}
-
-      {colh && colh.talhoes.length > 0 && (() => {
-        const corte = `${2000 + Number(f.safra.slice(3, 5))}-01-20`;
-        const ha20 = haAte(colh, corte);
-        const dmx = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
-        const mx = Math.max(1, ...colh.semanas.map((w) => w.total));
-        const quais = f.fazenda || f.fazendas.map((x) => x.codigo), cap = capacidadeSemanal(quais), maqs = colheitadeirasDe(quais);
-        return (
-          <Painel titulo={`Previsão de colheita da soja ${f.safra}`}>
-            <div className="grid gap-4 lg:grid-cols-[1fr_1.6fr]">
-              <div className="grid grid-cols-2 gap-3">
-                <KpiCard titulo="Início → fim previsto" valor={`${dmx(colh.inicio)} → ${dmx(colh.fim)}`} sub={`${fmt(colh.totalHa, 0)} ha de soja`} />
-                <KpiCard titulo={`Previsto até ${dmx(corte)}`} valor={`${fmt((100 * ha20) / Math.max(1, colh.totalHa), 0)}%`} sub={`${fmt(ha20, 0)} ha`} />
-                <KpiCard titulo="Semana de pico" valor={colh.picoSemana ? `${fmt(colh.picoSemana.total, 0)} ha` : "—"} sub={colh.picoSemana ? `${dmx(colh.picoSemana.ini)} a ${dmx(colh.picoSemana.fim)} · capacidade ${fmt(cap, 0)} ha` : undefined} tom={colh.picoSemana && colh.picoSemana.total > cap ? "alerta" : "neutro"} />
-                <KpiCard titulo="Por mês" valor={colh.porMes.map((m) => fmt(m.ha, 0)).join(" · ")} sub={colh.porMes.map((m) => ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(m.mes.slice(5, 7))]).join(" · ")} />
-              </div>
-              <div className="space-y-1.5">
-                {colh.semanas.map((w) => (
-                  <div key={w.ini} className="flex items-center gap-3 text-xs">
-                    <span className="w-24 shrink-0 text-muted-foreground">{w.rotulo}</span>
-                    <div className="relative h-3.5 flex-1 overflow-hidden rounded bg-muted"><div className="h-full" style={{ width: `${(100 * w.total) / mx}%`, background: w.total > cap ? "#E8744F" : "#A0C64B" }} /></div>
-                    <span className="w-28 shrink-0 text-right tabular-nums"><b>{fmt(w.total, 0)}</b> ha · {fmt((100 * w.acum) / Math.max(1, colh.totalHa), 0)}%</span>
-                  </div>
-                ))}
-                <div className="pt-1 text-[11px] text-muted-foreground">Barra vermelha = semana acima da capacidade de {fmt(cap, 0)} ha ({maqs} colheitadeiras × {fmt(HA_DIA_MAQUINA)} ha × {fmt(DIAS_COLHEITA_SEMANA)} dias de colheita por semana). Datas por talhão vêm das planilhas de semente{colh.haEstimada > 0 ? `; ${fmt(colh.haEstimada, 0)} ha fora das planilhas foram estimados pelo plantio` : ""}.</div>
-              </div>
-            </div>
-          </Painel>
-        );
-      })()}
 
       {!fr.erroUso && (
         <Painel titulo={`Eficiência da frota GMS · últimos 7 dias${f.fazenda && !f.limitado ? " · todas as fazendas" : ""}`} acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
@@ -209,40 +142,6 @@ function VisaoGeral() {
           )}
         </Painel>
       )}
-
-      <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
-        <Painel titulo="Andamento da safra" acoes={<Link to="/andamento" className="text-xs text-secondary underline">Abrir andamento</Link>}>
-          {and.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
-          <div className="space-y-4">
-            {camadas.map(([k, c]) => (
-              <div key={k}>
-                <div className="mb-1 flex items-baseline justify-between text-sm"><b>{c.nome}</b><span className="text-xs text-muted-foreground">{fmt(c.real, 0)} de {fmt(c.meta, 0)} ha</span></div>
-                <Progresso pct={c.meta > 0 ? (100 * c.real) / c.meta : null} />
-                {!f.fazenda && c.faz.size > 1 && (
-                  <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-3">
-                    {[...c.faz.entries()].sort().map(([fz, v]) => (
-                      <div key={fz} className="flex items-center gap-2 text-xs text-muted-foreground"><span className="w-6">{fz}</span><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-secondary/70" style={{ width: `${v.meta > 0 ? Math.min(100, (100 * v.real) / v.meta) : 0}%` }} /></div><span className="w-8 text-right tabular-nums">{v.meta > 0 ? fmt((100 * v.real) / v.meta, 0) : "—"}%</span></div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </Painel>
-
-        <Painel titulo="Talhões parados" acoes={<Link to="/andamento" className="text-xs text-secondary underline">Abrir andamento</Link>}>
-          {!and.data ? <p className="text-sm text-muted-foreground">{and.error ? "Sem conexão com o banco." : "Carregando…"}</p> : parados.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum talhão parado no momento.</p> : (
-            <>
-            <ul className="divide-y text-sm">
-              {parados.slice(0, LISTA_PARADOS).map((d) => (
-                <li key={d.id} className="flex items-center justify-between py-1.5"><span><b>{d.talhao}</b> <span className="text-xs text-muted-foreground">{TIPO[d.tipo] ?? d.tipo} · {CULT[d.cultura] ?? d.cultura}</span></span><span className="text-right text-xs text-muted-foreground">faltam <b className="text-foreground">{fmt(d.restante, 0)} ha</b> · parado desde {dm(d.ultimoDia)}</span></li>
-              ))}
-            </ul>
-            {parados.length > LISTA_PARADOS && <p className="mt-2 text-xs text-muted-foreground">+ {parados.length - LISTA_PARADOS} talhões</p>}
-            </>
-          )}
-        </Painel>
-      </div>
 
       <Painel titulo="Área trabalhada nos últimos 7 dias (ha)" acoes={<Link to="/analisar-trabalho" className="text-xs text-secondary underline">Analisar trabalho</Link>}>
         <div style={{ height: 250 }}>
