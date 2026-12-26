@@ -16,7 +16,7 @@ import { FazendasOnline } from "@/components/fazendas-online";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
 import { useEstadoDado } from "@/lib/pulso";
-import { casasHa, operacoesDeHoje } from "@/lib/operacoes-hoje";
+import { casasHa, listAreaChegando, operacoesDeHoje } from "@/lib/operacoes-hoje";
 import { hojeCuiaba } from "@/lib/resumo-dia";
 import { estadoMaquina, monitoradas, useMaquinasStatus } from "@/lib/status-maquinas";
 
@@ -48,7 +48,9 @@ function VisaoGeral() {
   const dTrab = useMemo(() => (trab.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [trab.data, f.fazenda]);
   const dUti = useMemo(() => (uti.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [uti.data, f.fazenda]);
 
-  const operacoes = useMemo(() => operacoesDeHoje(dTrab, hoje), [dTrab, hoje]);
+  // total que a John Deere já somou na colheita e no plantio; o detalhe por máquina chega minutos depois
+  const cheg = useQuery({ queryKey: ["area-chegando"], queryFn: listAreaChegando, retry: false, refetchInterval: 180_000 });
+  const operacoes = useMemo(() => operacoesDeHoje(dTrab, hoje, (cheg.data ?? []).filter((c) => !f.fazenda || c.fazenda === f.fazenda)), [dTrab, hoje, cheg.data, f.fazenda]);
   const trabalhando = dUti.filter((d) => d.trabalhandoS > 0);
 
   const horasS = dUti.reduce((t, d) => t + d.trabalhandoS, 0);

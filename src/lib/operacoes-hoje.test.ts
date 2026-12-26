@@ -22,5 +22,10 @@ describe("operações de hoje", () => {
   it("operação fora da época e sem área hoje não vira cartão", () => {
     expect(operacoesDeHoje([l("2026-12-24", "PREPARO_SOLO", "", 60)], HOJE)).toHaveLength(3);
   });
+  it("soma a área que a John Deere já totalizou, sem mexer no rendimento", () => {
+    const r = operacoesDeHoje([l(HOJE, "COLHEITA", "SOYBEANS", 13.64, { horas: 2 })], HOJE, [{ fazenda: "VS", talhao: "VS 01", atividade: "COLHEITA", cultura: "SOYBEANS", ha: 2.26 }]);
+    expect(r[0]?.ha).toBeCloseTo(15.9);
+    expect(r[0]).toMatchObject({ talhoes: 1, haPorHora: 6.82, porFazenda: [{ fazenda: "VS" }] });
+  });
   it("casas da área", () => expect([casasHa(0), casasHa(6.03), casasHa(386)]).toEqual([0, 1, 0]));
 });
