@@ -7,7 +7,7 @@ import { Painel, fmt, fmtHa } from "@/components/gms/kit";
 import { tituloPt } from "@/lib/alertas";
 import { listGeoTalhoes, type GeoTalhao } from "@/lib/adubacao";
 import { COR_JD } from "@/lib/brand";
-import { imgMaquina, svgTalhao } from "@/lib/icones-relatorio";
+import { imgMaquina, plataformaDe, svgTalhao } from "@/lib/icones-relatorio";
 import { useFiltros } from "@/lib/filtros";
 import { useEstadoDado } from "@/lib/pulso";
 import { COR_OP, CSS_DIARIO, NOME_OP, ORDEM_OP, diaPorExtenso, horaCuiaba as hora, htmlRelatorioDiario, nomeOp, nomeRelatorioDiario } from "@/lib/relatorio-diario";
@@ -153,6 +153,7 @@ const Figura = ({ svg, className }: { svg: string; className?: string }) => <spa
 function Fazenda({ r, comparar, geo }: { r: ResumoFazenda; comparar: boolean; geo: GeoTalhao[] }) {
   const m = somarMotor(r.maquinas);
   const ociosas = r.maquinas.filter((x) => x.ociosoS >= 1800).sort((a, b) => b.ociosoS - a.ociosoS).slice(0, 5);
+  const colheu = new Set(r.colheita.map((c) => c.maquina)), plataforma = plataformaDe(r.atividades);
   const tarde = r.colheita.filter((c) => c.ini != null).sort((a, b) => b.ini! - a.ini!);
   return (
     <section className="space-y-3">
@@ -204,7 +205,7 @@ function Fazenda({ r, comparar, geo }: { r: ResumoFazenda; comparar: boolean; ge
             <ul className="space-y-3 text-sm">
               {ociosas.map((x) => (
                 <li key={x.maquina}>
-                  <div className="mb-1 flex items-baseline justify-between gap-3"><span className="flex min-w-0 items-center gap-2 font-medium"><Figura className="w-12 text-center" svg={imgMaquina(x.maquina, x.tipo, 48, 24)} /><span className="truncate">{x.maquina}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: "#B4590B" }}>{hhmm(x.ociosoS)}</b><span className="text-muted-foreground"> de {hhmm(x.motorS)}</span></span></div>
+                  <div className="mb-1 flex items-baseline justify-between gap-3"><span className="flex min-w-0 items-center gap-2 font-medium"><Figura className="w-14 text-center" svg={imgMaquina(x.maquina, x.tipo, 56, 24, colheu.has(x.maquina) ? plataforma : null)} /><span className="truncate">{x.maquina}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: "#B4590B" }}>{hhmm(x.ociosoS)}</b><span className="text-muted-foreground"> de {hhmm(x.motorS)}</span></span></div>
                   <BarraMotor m={x} />
                 </li>
               ))}
@@ -217,7 +218,7 @@ function Fazenda({ r, comparar, geo }: { r: ResumoFazenda; comparar: boolean; ge
         {tarde.length > 0 && (
           <Painel titulo={<span className="inline-flex items-center gap-2"><AlarmClock className="size-4" />Hora em que cada colheitadeira começou</span>} className="lg:col-span-2">
             <ul className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-3">
-              {tarde.map((c) => <li key={c.maquina} className="flex items-center justify-between gap-3 border-b pb-1.5"><span className="flex min-w-0 items-center gap-2"><Figura className="w-12 text-center" svg={imgMaquina(c.maquina, "Combine", 48, 24)} /><span className="truncate">{c.maquina}{c.parceiro ? <span className="text-muted-foreground"> · terceiro</span> : ""}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: c.ini! >= 11 ? "#C23B22" : "#3E5923" }}>{c.ini}h</b><span className="text-muted-foreground"> · {fmtHa(c.ha)} ha</span></span></li>)}
+              {tarde.map((c) => <li key={c.maquina} className="flex items-center justify-between gap-3 border-b pb-1.5"><span className="flex min-w-0 items-center gap-2"><Figura className="w-14 text-center" svg={imgMaquina(c.maquina, "Combine", 56, 24, plataforma)} /><span className="min-w-0 leading-tight"><span className="block truncate">{c.maquina}</span>{c.parceiro && <span className="block text-xs text-muted-foreground">terceiro</span>}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: c.ini! >= 11 ? "#C23B22" : "#3E5923" }}>{c.ini}h</b><span className="text-muted-foreground"> · {fmtHa(c.ha)} ha</span></span></li>)}
             </ul>
           </Painel>
         )}

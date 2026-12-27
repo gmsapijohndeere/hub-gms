@@ -4,7 +4,7 @@ import { nomeCultura } from "./ajustes";
 import { tituloPt } from "./alertas";
 import { COR_JD, cabecalhoGms, escHtml as esc, nomeArquivoPdf } from "./brand";
 import { COR_OP } from "./cores-operacao";
-import { imgMaquina, svgTalhao } from "./icones-relatorio";
+import { imgMaquina, plataformaDe, svgTalhao } from "./icones-relatorio";
 import { META_USO, contraMedia, somaHa, somarMotor, type ResumoFazenda } from "./resumo-dia";
 
 /** Relatório diário da fazenda em PDF: o que foi feito no dia, talhão por talhão e máquina por máquina. A4 paisagem, uma folha por fazenda quando cabe. */
@@ -50,6 +50,7 @@ export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): strin
 
   for (const r of rs) {
     const m = somarMotor(r.maquinas), maq = maquinasDoDia(r), comInicio = r.colheita.length > 0;
+    const colheu = new Set(r.colheita.map((c) => c.maquina)), plataforma = plataformaDe(r.atividades);
     const cartoes = r.atividades.map((a) => {
       const d = o.comparar ? contraMedia(a) : null;
       return `<div class="kc" style="border-left-color:${COR_OP[a.atividade] ?? "#777"}"><small>${esc(nomeOp(a.atividade, a.cultura))}</small><b>${nHa(a.ha)} ha</b><span>${d == null ? "" : `<i style="color:${d >= 0 ? "#3E5923" : "#C23B22"}">${d === 0 ? "igual à" : `${Math.abs(d)}% ${d > 0 ? "acima" : "abaixo"} da`} média de 7 dias</i>`}${a.maquinas} ${a.maquinas === 1 ? "máquina" : "máquinas"} · ${horaCuiaba(a.ini)} às ${horaCuiaba(a.fim)}</span></div>`;
@@ -62,7 +63,7 @@ export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): strin
     const talhoes = r.talhoes.map((t) => `<tr><td class="l"><span class="ft">${svgTalhao(geo, r.fazenda, t.talhao, t.atividade, 26, 20) || `<i class="pt" style="background:${COR_OP[t.atividade] ?? "#777"}"></i>`}</span><b>${esc(t.talhao)}</b></td><td class="l">${esc(nomeOp(t.atividade, t.cultura))}</td><td>${nHa(t.ha)}</td><td>${t.concluido ? `<b style="color:#3E5923">concluído</b>` : t.falta != null && t.falta >= 2 ? `faltam ${nHa(t.falta)} ha` : ""}</td></tr>`);
     const maquinas = maq.map((x) => {
       const uso = x.motorS ? (100 * (x.trabS ?? 0)) / x.motorS : null;
-      return `<tr><td class="l"><span class="fm">${imgMaquina(x.nome, x.tipo)}</span>${esc(x.nome)}${x.terceiro ? ` <span class="sub">terceiro</span>` : ""}</td>${comInicio ? `<td>${x.ini == null ? "" : `<b style="color:${x.ini >= 11 ? "#C23B22" : "#3E5923"}">${x.ini}h</b>`}</td>` : ""}<td>${x.ha == null ? "" : nHa(x.ha)}</td><td>${x.motorS == null ? "" : hm(x.motorS)}</td><td>${x.ociosoS == null ? "" : hm(x.ociosoS)}</td><td class="us">${uso == null ? "" : `<div class="br"><i style="width:${uso}%;background:${COR_JD.trabalho}"></i></div><b style="color:${corUso(uso)}">${n(uso)}%</b>`}</td><td>${x.litros == null ? "" : n(x.litros)}</td></tr>`;
+      return `<tr><td class="l"><span class="fm">${imgMaquina(x.nome, x.tipo, 46, 20, colheu.has(x.nome) ? plataforma : null)}</span>${esc(x.nome)}${x.terceiro ? ` <span class="sub">terceiro</span>` : ""}</td>${comInicio ? `<td>${x.ini == null ? "" : `<b style="color:${x.ini >= 11 ? "#C23B22" : "#3E5923"}">${x.ini}h</b>`}</td>` : ""}<td>${x.ha == null ? "" : nHa(x.ha)}</td><td>${x.motorS == null ? "" : hm(x.motorS)}</td><td>${x.ociosoS == null ? "" : hm(x.ociosoS)}</td><td class="us">${uso == null ? "" : `<div class="br"><i style="width:${uso}%;background:${COR_JD.trabalho}"></i></div><b style="color:${corUso(uso)}">${n(uso)}%</b>`}</td><td>${x.litros == null ? "" : n(x.litros)}</td></tr>`;
     });
     const quadro = (t: string[], q: string[]) => `<div class="cols">${t.length ? `<div class="card"><div class="ct">Talhões trabalhados</div><table class="tb"><thead><tr><th class="l">Talhão</th><th class="l">Operação</th><th>Área (ha)</th><th>Situação</th></tr></thead><tbody>${t.join("")}</tbody></table></div>` : ""}${q.length ? `<div class="card mq"><div class="ct">Máquinas</div><table class="tb"><thead><tr><th class="l">Máquina</th>${comInicio ? "<th>Começou</th>" : ""}<th>ha</th><th>Motor ligado</th><th>Parada ligada</th><th>Utilização</th><th>Diesel (L)</th></tr></thead><tbody>${q.join("")}</tbody></table></div>` : ""}</div>`;
 
@@ -90,7 +91,7 @@ export const CSS_DIARIO = `
 .rd .cols { display:flex; gap:3mm; align-items:flex-start; } .rd .cols .card { flex:1 1 0; min-width:0; } .rd .cols .mq { flex:1.5 1 0; }
 .rd .tb { font-size:9.5px; } .rd .tb th { height:6mm; padding:0 6px; text-align:right; box-sizing:border-box; } .rd .tb td { height:6.6mm; padding:0 6px; text-align:right; box-sizing:border-box; white-space:nowrap; } .rd .tb .l { text-align:left; }
 .rd .gr { font-size:12px; } .rd .gr th { height:9mm; padding:0 10px; } .rd .gr td { height:9mm; padding:0 10px; } .rd .tt td { font-weight:700; background:#EDEBDD; }
-.rd .ft, .rd .fm { display:inline-block; vertical-align:middle; line-height:0; margin-right:6px; text-align:center; } .rd .ft { width:26px; } .rd .fm { width:40px; } .rd .ft .pt { margin:0; }
+.rd .ft, .rd .fm { display:inline-block; vertical-align:middle; line-height:0; margin-right:6px; text-align:center; } .rd .ft { width:26px; } .rd .fm { width:46px; } .rd .ft .pt { margin:0; }
 .rd .pt { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; } .rd .sub { color:#6b6b60; font-size:8px; }
 .rd .us { min-width:30mm; } .rd .us b { display:inline-block; width:9mm; text-align:right; } .rd .br { position:relative; display:inline-block; width:17mm; height:5px; border-radius:3px; background:#E3E2D6; vertical-align:middle; margin-right:1mm; text-align:left; } .rd .br i { position:absolute; left:0; top:0; height:5px; border-radius:3px; }
 `;
