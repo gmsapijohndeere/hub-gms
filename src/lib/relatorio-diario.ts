@@ -90,7 +90,7 @@ export const CSS_DIARIO = `
 .rd .cols { display:flex; gap:3mm; align-items:flex-start; } .rd .cols .card { flex:1 1 0; min-width:0; } .rd .cols .mq { flex:1.5 1 0; }
 .rd .tb { font-size:9.5px; } .rd .tb th { height:6mm; padding:0 6px; text-align:right; box-sizing:border-box; } .rd .tb td { height:6.6mm; padding:0 6px; text-align:right; box-sizing:border-box; white-space:nowrap; } .rd .tb .l { text-align:left; }
 .rd .gr { font-size:12px; } .rd .gr th { height:9mm; padding:0 10px; } .rd .gr td { height:9mm; padding:0 10px; } .rd .tt td { font-weight:700; background:#EDEBDD; }
-.rd .ft, .rd .fm { display:inline-block; vertical-align:middle; line-height:0; margin-right:6px; text-align:center; } .rd .ft { width:26px; } .rd .fm { width:34px; } .rd .ft .pt { margin:0; }
+.rd .ft, .rd .fm { display:inline-block; vertical-align:middle; line-height:0; margin-right:6px; text-align:center; } .rd .ft { width:26px; } .rd .fm { width:40px; } .rd .ft .pt { margin:0; }
 .rd .pt { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; } .rd .sub { color:#6b6b60; font-size:8px; }
 .rd .us { min-width:30mm; } .rd .us b { display:inline-block; width:9mm; text-align:right; } .rd .br { position:relative; display:inline-block; width:17mm; height:5px; border-radius:3px; background:#E3E2D6; vertical-align:middle; margin-right:1mm; text-align:left; } .rd .br i { position:absolute; left:0; top:0; height:5px; border-radius:3px; }
 `;

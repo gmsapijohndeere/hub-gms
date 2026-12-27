@@ -513,7 +513,7 @@ function legendaStatus(cores: CoresStatus, nomeCultura: string, porVariedade = f
 const ICONE_PLANTA = (x: number, y: number) => `<path d="M${x} ${y}V${y - 13}M${x} ${y - 6}q-5 -1 -6 -6q5 0 6 6M${x} ${y - 9}q5 -1 6 -6q-5 0 -6 6" stroke="#4C8F2A" stroke-width="1.3" fill="#8DB63C" stroke-linecap="round"/>`;
 /** Trator 8R puxando a plantadeira, parado no último dia de plantio (a frente é para a direita). `x` = último dia, `yb` = chão. */
 const CONJUNTO_PLANTIO = (x: number, yb: number) =>
-  `<image href="/icones/plantadeira.png" x="${x + 2}" y="${yb - 17}" width="24" height="17" preserveAspectRatio="xMidYMax meet"/><image href="/icones/trator-8r.png" x="${x + 24}" y="${yb - 24}" width="35" height="24" preserveAspectRatio="xMidYMax meet"/>`;
+  `<image href="/icones/plantadeira.png" x="${x + 2}" y="${yb - 17}" width="24" height="17" preserveAspectRatio="xMidYMax meet"/><image href="/icones/maquinas/trator.png?v=2" x="${x + 24}" y="${yb - 24}" width="35" height="24" preserveAspectRatio="xMidYMax meet"/>`;
 
 interface EscalaTl { ini: number; fim: number; W: number; pad: number; X: (d: string | number) => number }
 function escalaTl(ini: number, fim: number, W = 740, pad = 14): EscalaTl {
@@ -545,7 +545,7 @@ function linhaTl(f: string, r: ResumoFaz, es: EscalaTl, H = 60): string {
   return `<div class="tl"><div class="tln"><b>${esc(f)}</b><small>${esc(NOME_FAZENDA[f] ?? f)}</small></div><div class="tls"><svg viewBox="0 0 ${es.W} ${H}" style="width:100%;display:block">${svg}</svg></div>
 <div class="tli"><div><b>${r.diasEfetivos}</b> dias em plantio <small>${esc(cal)}</small></div><div><b>${r.maquinas}</b> máquinas</div><div><b>${fmt(r.plantado, 0)}</b> de ${fmt(r.area, 0)} ha</div><div>Início ${dmy(r.inicio)} · último ${dmy(r.ultimo)}</div><div>Término est. <b>${textoTermino(r).data}</b></div><div class="tlp">${pct1(r.pct)} ${chipStatus(r.status)}</div></div></div>`;
 }
-const legendaTl = () => `<div class="legmapa"><span><svg width="12" height="14" viewBox="-8 -15 16 16" style="vertical-align:-3px">${ICONE_PLANTA(0, 0)}</svg> Dia efetivo de plantio (≥ 1 ha)</span><span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> Fim previsto no Planejamento</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span><span><img src="/icones/trator-8r.png" alt="" style="height:11px;width:auto;vertical-align:-2px"> Plantio em andamento (última posição)</span></div>`;
+const legendaTl = () => `<div class="legmapa"><span><svg width="12" height="14" viewBox="-8 -15 16 16" style="vertical-align:-3px">${ICONE_PLANTA(0, 0)}</svg> Dia efetivo de plantio (≥ 1 ha)</span><span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> Fim previsto no Planejamento</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span><span><img src="/icones/maquinas/trator.png?v=2" alt="" style="height:11px;width:auto;vertical-align:-2px"> Plantio em andamento (última posição)</span></div>`;
 const tlInicio = (safra: string) => ms(`20${safra.slice(0, 2)}-09-01`);
 
 function paginaTimeline(e: EntradaRelatorio, res: Map<string, ResumoFaz>, base: string, titulo: string, rodape: string, nomeCultura: string): Pagina {

@@ -204,7 +204,7 @@ function Fazenda({ r, comparar, geo }: { r: ResumoFazenda; comparar: boolean; ge
             <ul className="space-y-3 text-sm">
               {ociosas.map((x) => (
                 <li key={x.maquina}>
-                  <div className="mb-1 flex items-baseline justify-between gap-3"><span className="flex min-w-0 items-center gap-2 font-medium"><Figura className="w-10 text-center" svg={imgMaquina(x.maquina, x.tipo, 24)} /><span className="truncate">{x.maquina}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: "#B4590B" }}>{hhmm(x.ociosoS)}</b><span className="text-muted-foreground"> de {hhmm(x.motorS)}</span></span></div>
+                  <div className="mb-1 flex items-baseline justify-between gap-3"><span className="flex min-w-0 items-center gap-2 font-medium"><Figura className="w-12 text-center" svg={imgMaquina(x.maquina, x.tipo, 48, 24)} /><span className="truncate">{x.maquina}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: "#B4590B" }}>{hhmm(x.ociosoS)}</b><span className="text-muted-foreground"> de {hhmm(x.motorS)}</span></span></div>
                   <BarraMotor m={x} />
                 </li>
               ))}
@@ -217,7 +217,7 @@ function Fazenda({ r, comparar, geo }: { r: ResumoFazenda; comparar: boolean; ge
         {tarde.length > 0 && (
           <Painel titulo={<span className="inline-flex items-center gap-2"><AlarmClock className="size-4" />Hora em que cada colheitadeira começou</span>} className="lg:col-span-2">
             <ul className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-3">
-              {tarde.map((c) => <li key={c.maquina} className="flex items-center justify-between gap-3 border-b pb-1.5"><span className="flex min-w-0 items-center gap-2"><Figura className="w-10 text-center" svg={imgMaquina(c.maquina, "Combine", 24)} /><span className="truncate">{c.maquina}{c.parceiro ? <span className="text-muted-foreground"> · terceiro</span> : ""}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: c.ini! >= 11 ? "#C23B22" : "#3E5923" }}>{c.ini}h</b><span className="text-muted-foreground"> · {fmtHa(c.ha)} ha</span></span></li>)}
+              {tarde.map((c) => <li key={c.maquina} className="flex items-center justify-between gap-3 border-b pb-1.5"><span className="flex min-w-0 items-center gap-2"><Figura className="w-12 text-center" svg={imgMaquina(c.maquina, "Combine", 48, 24)} /><span className="truncate">{c.maquina}{c.parceiro ? <span className="text-muted-foreground"> · terceiro</span> : ""}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: c.ini! >= 11 ? "#C23B22" : "#3E5923" }}>{c.ini}h</b><span className="text-muted-foreground"> · {fmtHa(c.ha)} ha</span></span></li>)}
             </ul>
           </Painel>
         )}

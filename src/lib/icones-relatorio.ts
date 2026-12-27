@@ -29,18 +29,21 @@ export function svgTalhao(geo: GeoTalhao[], fazenda: string, talhao: string, ati
   return svg(w, h, `<path d="${caixa(g.aneis, w, h, 1).d(g.aneis)}" fill="${cor}" fill-opacity="0.35" fill-rule="evenodd" stroke="${cor}" stroke-width="1.3" stroke-linejoin="round"/>`);
 }
 
-export type FiguraMaquina = "colheitadeira" | "algodao" | "pulverizador" | "trator-8r" | "trator-9r";
-/** O distribuidor autopropelido (DN) usa o mesmo chassi do pulverizador, por isso a mesma figura. */
+export type FiguraMaquina = "colheitadeira" | "algodao" | "pulverizador" | "distribuidor" | "trator" | "caminhao";
 export function figuraDe(nome: string, tipoJd = ""): FiguraMaquina {
-  const n = nome.toUpperCase(), t = tipoJd.toUpperCase();
+  const n = nome.trim().toUpperCase(), t = tipoJd.toUpperCase();
+  if (/^VC\b/.test(n) || /TRUCK|VE[IÍ]CULO/.test(t)) return "caminhao";
   if (/\bCP ?\d{3}\b/.test(n) || /COTTON|ALGOD/.test(t)) return "algodao";
-  if (/^PV\b|\bDN\b|\d+DN\b/.test(n) || /SPRAYER|PULVER|SPREADER/.test(t)) return "pulverizador";
+  // o distribuidor de sólidos (4040DN, 400R DN) chega da John Deere como pulverizador: quem diz é o nome
+  if (/\bDN\b|\d+R?DN\b/.test(n) || /SPREADER/.test(t)) return "distribuidor";
+  if (/^PV\b/.test(n) || /SPRAYER|PULVER/.test(t)) return "pulverizador";
   if (/^(CL|TC)\b|^(CL|TC) ?\d|\b[ST]\d{3}\b|\bSTS\b/.test(n) || /COMBINE|COLHEDORA/.test(t)) return "colheitadeira";
-  return /\b9\d{3}R?/.test(n) ? "trator-9r" : "trator-8r";
+  return "trator";
 }
 /** largura ÷ altura de cada figura: o PDF do celular não respeita object-fit */
-const PROPORCAO: Record<FiguraMaquina, number> = { colheitadeira: 1.438, algodao: 1.458, pulverizador: 1.448, "trator-8r": 1.458, "trator-9r": 1.448 };
-export function imgMaquina(nome: string, tipoJd = "", h = 19): string {
-  const f = figuraDe(nome, tipoJd);
-  return `<img src="/icones/maquinas/${f}.png" width="${Math.round(h * PROPORCAO[f])}" height="${h}" alt="" style="display:inline-block;max-width:none">`;
+const PROPORCAO: Record<FiguraMaquina, number> = { colheitadeira: 1.955, algodao: 1.875, pulverizador: 2.259, distribuidor: 1.83, trator: 1.518, caminhao: 2.232 };
+/** Figura da máquina dentro de uma caixa de `w` × `h`. */
+export function imgMaquina(nome: string, tipoJd = "", w = 40, h = 20): string {
+  const f = figuraDe(nome, tipoJd), p = PROPORCAO[f], alt = Math.min(h, w / p);
+  return `<img src="/icones/maquinas/${f}.png?v=2" width="${Math.round(alt * p)}" height="${Math.round(alt)}" alt="" style="display:inline-block;max-width:none">`;
 }

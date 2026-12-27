@@ -7,8 +7,9 @@ const geo = [{ fazenda: "VS", talhao: "VS 01", areaHa: 100, aneis: quadrado(-55)
 
 describe("figuras do relatório", () => {
   it("reconhece a máquina pelo nome", () => {
-    expect(["CL 040 - S690", "CL 043 - CP690", "CL08 TC184 - STS9770", "TC 01 - S680", "TR 053 - 4040DN", "TR 171 - 400R DN", "TR 128 - 8400R", "TR 010 - 9540RX", "PV 028 - 4040M"].map((n) => figuraDe(n)))
-      .toEqual(["colheitadeira", "algodao", "colheitadeira", "colheitadeira", "pulverizador", "pulverizador", "trator-8r", "trator-9r", "pulverizador"]);
+    expect(["CL 040 - S690", "CL 043 - CP690", "CL08 TC184 - STS9770", "TC 01 - S680", "TR 128 - 8400R", "TR 010 - 9540RX", "PV 028 - 4040M", "VC 117"].map((n) => figuraDe(n)))
+      .toEqual(["colheitadeira", "algodao", "colheitadeira", "colheitadeira", "trator", "trator", "pulverizador", "caminhao"]);
+    expect(["TR 053 - 4040DN", "TR 171 - 400R DN"].map((n) => figuraDe(n, "Sprayer"))).toEqual(["distribuidor", "distribuidor"]);
     expect(figuraDe("X", "Sprayer")).toBe("pulverizador");
   });
   it("talhão sai na cor da operação e sem desenho não quebra", () => {
