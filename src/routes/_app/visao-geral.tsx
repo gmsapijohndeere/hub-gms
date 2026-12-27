@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { FileDown, Tv } from "lucide-react";
 import { format, subDays } from "date-fns";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
 import { KpiCard, Painel, fmt, fmtHa, dm } from "@/components/gms/kit";
 import { listTrabalhoDia } from "@/lib/trabalho";
@@ -58,7 +58,12 @@ function VisaoGeral() {
     dTrab.filter((d) => d.dia >= ini7).forEach((d) => { const x = m.get(d.dia) ?? { dia: dm(d.dia), _k: d.dia }; x[d.atividade] = ((x[d.atividade] as number) ?? 0) + d.ha; m.set(d.dia, x); });
     return [...m.values()].sort((a, b) => String(a["_k"]).localeCompare(String(b["_k"])));
   }, [dTrab, ini7]);
-  const ativs = [...new Set(dTrab.filter((d) => d.dia >= ini7).map((d) => d.atividade))];
+  const totais = useMemo(() => {
+    const m = new Map<string, number>();
+    dTrab.filter((d) => d.dia >= ini7).forEach((d) => m.set(d.atividade, (m.get(d.atividade) ?? 0) + d.ha));
+    return [...m].filter(([, ha]) => ha > 0).sort((a, b) => b[1] - a[1]);
+  }, [dTrab, ini7]);
+  const ativs = totais.map(([a]) => a);
 
   const dado = useEstadoDado();
   const diaDado = dado.ate ? format(dado.ate, "yyyy-MM-dd") : "";
@@ -135,7 +140,7 @@ function VisaoGeral() {
               <div className="mb-2 text-sm"><b>{fr.meta.lista.length}</b> de {fr.meta.avaliadas} máquinas abaixo da meta de {META_UTILIZACAO}% <span className="text-xs text-muted-foreground">(ligadas 4 h+ na semana)</span></div>
               <div className="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2 xl:grid-cols-3">
                 {fr.meta.lista.slice(0, 9).map((m) => (
-                  <div key={m.principalId} className="flex items-center justify-between gap-2"><span className="truncate"><b>{m.maquina}</b> <span className="text-muted-foreground">· {m.fazenda || "—"}</span></span><span className="tabular-nums" style={{ color: m.usoPct < META_UTILIZACAO - 20 ? "#C0392B" : "#B9741A" }}>{fmt(m.usoPct, 0)}% <span className="text-muted-foreground">· faltou {hhmm(m.faltaS)}</span></span></div>
+                  <div key={m.principalId} className="flex items-center justify-between gap-2"><span className="min-w-0 truncate"><b>{m.maquina}</b>{!f.limitado && <span className="text-muted-foreground"> · {m.fazenda || "—"}</span>}</span><span className="shrink-0 whitespace-nowrap tabular-nums" style={{ color: m.usoPct < META_UTILIZACAO - 20 ? "#C0392B" : "#B9741A" }}>{fmt(m.usoPct, 0)}% <span className="text-muted-foreground">· {hhmm(m.faltaS)} abaixo da meta</span></span></div>
                 ))}
               </div>
             </div>
@@ -143,15 +148,18 @@ function VisaoGeral() {
         </Painel>
       )}
 
-      <Painel titulo="Área trabalhada nos últimos 7 dias (ha)" acoes={<Link to="/analisar-trabalho" className="text-xs text-secondary underline">Analisar trabalho</Link>}>
+      <Painel titulo={`Área trabalhada nos últimos 7 dias (ha) · ${f.rotuloFazenda}`} acoes={<Link to="/analisar-trabalho" className="text-xs text-secondary underline">Analisar trabalho</Link>}>
         <div style={{ height: 250 }}>
           <ResponsiveContainer>
             <BarChart data={porDia}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend formatter={(v) => <span style={{ color: "#222222" }}>{v}</span>} />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip formatter={(v, n) => [`${fmtHa(Number(v))} ha`, n]} />
               {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR_OP[a] ?? "#7F7F7F"} />)}
             </BarChart>
           </ResponsiveContainer>
         </div>
+        <ul className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          {totais.map(([a, ha]) => <li key={a} className="flex items-center gap-2"><i className="size-3 shrink-0 rounded-sm" style={{ background: COR_OP[a] ?? "#7F7F7F" }} /><span className="flex-1">{NOME[a] ?? a}</span><b className="whitespace-nowrap tabular-nums">{fmtHa(ha)} ha</b></li>)}
+        </ul>
       </Painel>
     </div>
   );

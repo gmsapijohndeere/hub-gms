@@ -508,7 +508,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
               <td className="py-2 font-bold">{m.maquina}</td><td className="text-[18px] opacity-70">{nomeFaz(m.fazenda)}</td>
               <td className="w-44 text-[18px] opacity-70">{m.tipo}</td>
               <td className="text-right font-extrabold tabular-nums" style={{ color: m.usoPct < META_UTILIZACAO - 20 ? VERMELHO : LARANJA }}>{fmt(m.usoPct, 0)}%</td>
-              <td className="w-32 text-right text-[18px] opacity-75">faltou {hhmm(m.faltaS)}</td>
+              <td className="whitespace-nowrap pl-4 text-right text-[18px] opacity-75">{hhmm(m.faltaS)} abaixo da meta</td>
             </tr>
           ))}
         </tbody></table>
