@@ -53,15 +53,16 @@ export function FiltrosProvider({ children }: { children: ReactNode }) {
   const set = (p: Partial<Estado>) => setE((a) => { const n = { ...a, ...p }; try { localStorage.setItem(CHAVE, JSON.stringify(n)); } catch { /* ignora */ } return n; });
   const v = useMemo<Ctx>(() => {
     const hoje = new Date();
+    const safra = permitidas ? SAFRAS[0] : e.safra; // quem só vê a própria fazenda não escolhe safra
     let ini = e.de, fim = e.ate;
     if (e.periodo === "hoje") { ini = fim = ymd(hoje); }
     else if (e.periodo === "7d") { ini = ymd(subDays(hoje, 6)); fim = ymd(hoje); }
     else if (e.periodo === "14d") { ini = ymd(subDays(hoje, 13)); fim = ymd(hoje); }
     else if (e.periodo === "30d") { ini = ymd(subDays(hoje, 29)); fim = ymd(hoje); }
-    else if (e.periodo === "safra") { const j = janelaSafra(e.safra, hoje); ini = j.ini; fim = j.fim; }
+    else if (e.periodo === "safra") { const j = janelaSafra(safra, hoje); ini = j.ini; fim = j.fim; }
     const dm = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
     const { fazendas, fazenda } = aplicarAcesso(permitidas, e.fazenda);
-    return { ...e, fazenda, fazendas, limitado: permitidas != null, rotuloFazenda: fazenda ? nomeFazenda(fazenda) : permitidas ? "suas fazendas" : "todas as fazendas", ini, fim, set, rotuloPeriodo: ini === fim ? dm(ini) : `${dm(ini)} a ${dm(fim)}` };
+    return { ...e, safra, fazenda, fazendas, limitado: permitidas != null, rotuloFazenda: fazenda ? nomeFazenda(fazenda) : permitidas ? "suas fazendas" : "todas as fazendas", ini, fim, set, rotuloPeriodo: ini === fim ? dm(ini) : `${dm(ini)} a ${dm(fim)}` };
   }, [e, permitidas]);
   return <F.Provider value={v}>{children}</F.Provider>;
 }

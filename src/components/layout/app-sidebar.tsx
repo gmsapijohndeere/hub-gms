@@ -24,15 +24,20 @@ const grupos = [
     { title: "Seletiva", url: "/seletiva", icon: Target },
   ] },
   { titulo: "Planejar", itens: [
-    { title: "Planejamento", url: "/planejamento", icon: CalendarRange, interno: true },
+    { title: "Planejamento", url: "/planejamento", icon: CalendarRange },
     { title: "Andamento", url: "/andamento", icon: ListChecks },
   ] },
   { titulo: "Configurar", itens: [
-    { title: "Cadastros", url: "/cadastros", icon: Database, interno: true },
+    { title: "Cadastros", url: "/cadastros", icon: Database },
     { title: "Usuários", url: "/usuarios", icon: Users, admin: true },
     { title: "Sistema", url: "/sistema", icon: Gauge, gestao: true },
   ] },
 ] as const;
+
+/** Menu de quem acessa só a própria fazenda: curto, na ordem do uso diário e sem telas da equipe (terceiros, seletiva, planejamento, cadastros). */
+const MENU_FAZENDA = ["/visao-geral", "/resumo-diario", "/andamento", "/mapa", "/analisar-maquina", "/alertas", "/notificacoes"];
+const todosItens = grupos.flatMap((g) => [...g.itens]);
+const menuFazenda = [{ titulo: "", itens: MENU_FAZENDA.map((u) => todosItens.find((i) => i.url === u)!) }];
 
 export function AppSidebar() {
   const { state, setOpenMobile } = useSidebar();
@@ -40,9 +45,9 @@ export function AppSidebar() {
   const { user } = useAuth();
   const ehAdmin = user?.role === "admin";
   const ehGestao = ehAdmin || user?.role === "editor";
-  const daFazenda = user?.fazendas != null; // acesso limitado: planejamento e cadastros são da equipe
+  const daFazenda = user?.fazendas != null;
   const graves = useGravesRecentes(), naoLidas = useNaoLidas();
-  const visiveis = grupos.map((g) => ({ ...g, itens: g.itens.filter((item) => (!("admin" in item && item.admin) || ehAdmin) && (!("gestao" in item && item.gestao) || ehGestao) && (!("interno" in item && item.interno) || !daFazenda)) })).filter((g) => g.itens.length);
+  const visiveis = daFazenda ? menuFazenda : grupos.map((g) => ({ ...g, itens: g.itens.filter((item) => (!("admin" in item && item.admin) || ehAdmin) && (!("gestao" in item && item.gestao) || ehGestao)) })).filter((g) => g.itens.length);
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className={state === "collapsed" ? "h-14 items-center justify-center border-b p-0" : "h-24 items-center justify-center border-b p-0"}>

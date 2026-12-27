@@ -118,8 +118,8 @@ function Alertas() {
 
       {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora. O VAR tenta de novo sozinho.</div>}
 
-      {/* Raio-X das fazendas */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+      {/* Raio-X das fazendas: só compara quando há mais de uma */}
+      {f.fazendas.length > 1 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
         {(f.fazendas.length > 1 ? [{ codigo: "", nome: "Todas" }, ...f.fazendas] : f.fazendas).map((fz) => {
           const x = fz.codigo ? raioX.get(fz.codigo) : [...raioX.values()].reduce((s, v) => ({ GRAVE: s.GRAVE + v.GRAVE, MEDIO: s.MEDIO + v.MEDIO, INFO: s.INFO + v.INFO, ativos: s.ativos + v.ativos }), { GRAVE: 0, MEDIO: 0, INFO: 0, ativos: 0 });
           const t = (x?.GRAVE ?? 0) + (x?.MEDIO ?? 0) + (x?.INFO ?? 0);
@@ -135,18 +135,18 @@ function Alertas() {
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {/* Indicadores que também funcionam como atalho de filtro */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className={cn("grid gap-3", f.limitado ? "grid-cols-3" : "grid-cols-2 md:grid-cols-3 xl:grid-cols-6")}>
         {([
           { id: "g", t: "Graves", v: cont.GRAVE, cor: CAT.GRAVE.cor, ic: <Siren className="size-4" />, on: () => escolher("GRAVE", ""), ativo: cat === "GRAVE" },
           { id: "m", t: "Médios", v: cont.MEDIO, cor: CAT.MEDIO.cor, ic: <Zap className="size-4" />, on: () => escolher("MEDIO", ""), ativo: cat === "MEDIO" },
           { id: "i", t: "Informações", v: cont.INFO, cor: CAT.INFO.cor, ic: <Search className="size-4" />, on: () => escolher("INFO", ""), ativo: cat === "INFO" },
-          { id: "a", t: "Ativos nas últimas 24 h", v: cont.ativo, cor: "#C23B22", ic: <span className="size-2 animate-pulse rounded-full bg-[#C23B22]" />, on: () => escolher("", "ativo"), ativo: sit === "ativo" },
+          { id: "a", t: f.limitado ? "Últimas 24 h" : "Ativos nas últimas 24 h", v: cont.ativo, cor: "#C23B22", ic: <span className="size-2 animate-pulse rounded-full bg-[#C23B22]" />, on: () => escolher("", "ativo"), ativo: sit === "ativo" },
           { id: "r", t: "Recorrentes (3+ dias na semana)", v: cont.recorrente, cor: "#D9822B", ic: <Repeat className="size-4" />, on: () => escolher("", "recorrente"), ativo: sit === "recorrente" },
           { id: "p", t: "Persistentes (2+ semanas)", v: cont.persistente, cor: "#6D4B16", ic: <Hourglass className="size-4" />, on: () => escolher("", "persistente"), ativo: sit === "persistente" },
-        ]).map((k) => (
+        ]).filter((k) => !f.limitado || "gma".includes(k.id)).map((k) => (
           <button key={k.id} onClick={k.ativo ? limpar : k.on} className={cn("rounded-xl border bg-card p-3 text-left shadow-sm transition hover:shadow-md", k.ativo && "ring-2")} style={k.ativo ? { borderColor: k.cor, ["--tw-ring-color" as string]: `${k.cor}55` } : undefined}>
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground"><span>{k.t}</span><span style={{ color: k.cor }}>{k.ic}</span></div>
             <div className="mt-1 text-2xl font-bold tabular-nums" style={{ color: k.cor }}>{k.v}</div>
@@ -156,15 +156,15 @@ function Alertas() {
 
       <BarraFiltros>
         <FiltroSelect valor={dias} onChange={(v) => setDias(v || "7")} opcoes={PERIODOS} todos="Últimos 7 dias" className={cn(dias === "7" && "border-input text-foreground")} />
-        <FiltroSelect valor={tipo} onChange={setTipo} opcoes={tiposDisp} todos="Todos os tipos de máquina" />
+        {!f.limitado && <><FiltroSelect valor={tipo} onChange={setTipo} opcoes={tiposDisp} todos="Todos os tipos de máquina" />
         <FiltroSelect valor={cat} onChange={(v) => setCat(v as Cat | "")} opcoes={(["GRAVE", "MEDIO", "INFO"] as Cat[]).map((c) => ({ value: c, label: CAT[c].nome }))} todos="Todas as categorias" />
-        <FiltroSelect valor={sit} onChange={(v) => setSit(v as Sit)} opcoes={[{ value: "ativo", label: "Ativos (24 h)" }, { value: "recorrente", label: "Recorrentes" }, { value: "persistente", label: "Persistentes" }]} todos="Qualquer situação" />
+        <FiltroSelect valor={sit} onChange={(v) => setSit(v as Sit)} opcoes={[{ value: "ativo", label: "Ativos (24 h)" }, { value: "recorrente", label: "Recorrentes" }, { value: "persistente", label: "Persistentes" }]} todos="Qualquer situação" /></>}
         <div className="relative"><Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <input value={busca} onChange={(e) => { setBusca(e.target.value); setMostrar(LIMITE); }} placeholder="Buscar máquina ou falha" className="h-9 w-56 rounded-md border bg-card pl-8 pr-2 text-sm md:h-8" /></div>
         {(filtrado || busca || tipo || dias !== "7") && <button onClick={() => { limpar(); setBusca(""); setTipo(""); setDias("7"); }} className="text-xs text-secondary underline">Limpar filtros</button>}
       </BarraFiltros>
 
-      <AbasNav<Aba> abas={[{ id: "problemas", titulo: "Problemas", contagem: lista.length }, { id: "maquinas", titulo: "Por máquina", contagem: maquinas.length }]} valor={aba} onChange={setAba} />
+      {!f.limitado && <AbasNav<Aba> abas={[{ id: "problemas", titulo: "Problemas", contagem: lista.length }, { id: "maquinas", titulo: "Por máquina", contagem: maquinas.length }]} valor={aba} onChange={setAba} />}
 
       {q.isLoading && <p className="text-sm text-muted-foreground">Carregando alertas…</p>}
 
@@ -220,10 +220,10 @@ function Alertas() {
         </Painel>
       )}
 
-      <div className="rounded-lg border border-dashed p-3 text-xs leading-relaxed text-muted-foreground">
+      {!f.limitado && <div className="rounded-lg border border-dashed p-3 text-xs leading-relaxed text-muted-foreground">
         <b className="text-foreground">Como ler:</b>{" "}
         <b style={{ color: CAT.GRAVE.cor }}>Grave</b> exige parada ou atenção imediata (alerta vermelho da John Deere); <b style={{ color: CAT.MEDIO.cor }}>Médio</b> é falha que reduz desempenho ou precisa de revisão (amarelo); <b style={{ color: CAT.INFO.cor }}>Informação</b> são avisos e calibrações (azul/cinza). Um mesmo problema numa máquina aparece uma vez só, com a contagem de registros. <b>Ativo</b>: registrado nas últimas 24 h. <b>Recorrente</b>: apareceu em 3 ou mais dos últimos 7 dias. <b>Persistente</b>: vem se repetindo há mais de 2 semanas, em 10 ou mais dias diferentes, e ainda ocorreu nos últimos 3 dias.
-      </div>
+      </div>}
 
       <GavetaAlerta g={aberto} onClose={() => setAberto(null)} />
     </div>

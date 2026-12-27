@@ -40,10 +40,11 @@ const CORES_PROG: Record<Situacao, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENT
 
 function Andamento() {
   const qc = useQueryClient();
-  const { aba = "plano", talhao = "" } = Route.useSearch();
+  const { aba: abaUrl = "plano", talhao = "" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const f = useFiltros();
   const safra = f.safra;
+  const aba: Aba = f.limitado && (abaUrl === "ajustes" || abaUrl === "fora") ? "plano" : abaUrl; // correções e conferência são da equipe
   const [cultura, setCultura] = useState("");
   const [atividade, setAtividade] = useState("");
   const [situacao, setSituacao] = useState("");
@@ -130,7 +131,7 @@ function Andamento() {
       </PageHeader>
 
       <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "plano" ? {} : { aba: v }, replace: true })}
-        abas={[{ id: "plano", titulo: "Planejado × realizado" }, { id: "ajustes", titulo: "Ajustes" }, { id: "plantio", titulo: "Relatório de plantio" }, { id: "colheita", titulo: "Relatório de colheita" }, { id: "adub", titulo: "Adubação sólida" }, { id: "fora", titulo: "Fora do planejamento", contagem: fora.length }]} />
+        abas={[{ id: "plano", titulo: "Planejado × realizado" }, { id: "ajustes", titulo: "Ajustes" }, { id: "plantio", titulo: "Relatório de plantio" }, { id: "colheita", titulo: "Relatório de colheita" }, { id: "adub", titulo: "Adubação sólida" }, { id: "fora", titulo: "Fora do planejamento", contagem: fora.length }].filter((x) => !f.limitado || (x.id !== "ajustes" && x.id !== "fora")) as { id: Aba; titulo: string; contagem?: number }[]} />
 
       {aba !== "ajustes" && (a.isLoading || fp.isLoading) && <p className="text-sm text-muted-foreground">Carregando…</p>}
       {aba !== "ajustes" && a.error && <p className="text-sm text-destructive">Erro: {(a.error as Error).message}</p>}
@@ -145,7 +146,7 @@ function Andamento() {
             <KpiCard titulo="Realizado" valor={`${fmtHa(res.real)} ha`} sub={`${fmt(res.pct)}% da meta`} tom="ok" />
             <KpiCard titulo="Restante" valor={`${fmtHa(res.restante)} ha`} />
             <KpiCard titulo="Concluídos" valor={`${res.cont.CONCLUIDO + res.cont.ENCERRADO_MANUAL}`} sub={`${res.cont.EM_ANDAMENTO} em andamento · ${res.cont.NAO_INICIADO} não iniciados`} />
-            <KpiCard titulo="Sobreposição" valor={`${fmtHa(res.sobre)} ha`} sub="área passada além do talhão" />
+            {!f.limitado && <KpiCard titulo="Sobreposição" valor={`${fmtHa(res.sobre)} ha`} sub="área passada além do talhão" />}
           </div>
 
           <BarraFiltros>
@@ -161,9 +162,9 @@ function Andamento() {
 
           <Tabela colunas={colunas} linhas={lista} chave={(d) => String(d.id)} onLinha={setSel} linhaAtiva={(d) => d.id === sel?.id} exportar={`andamento-${safra.replace("/", "-")}`} altura={620}
             cartao={{ titulo: (d) => d.talhao, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["tipo", "cultura", "janela", "meta", "real", "prog", "restante"] }} />
-          <p className="no-print text-xs text-muted-foreground">
+          {!f.limitado && <p className="no-print text-xs text-muted-foreground">
             Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. Clique numa linha para ver detalhes, lançar área à mão ou encerrar. Para tirar testes da conta, use a aba Ajustes.
-          </p>
+          </p>}
         </div>
       )}
 
@@ -205,12 +206,12 @@ function Andamento() {
                       setSel(null);
                     }}>Lançar área à mão</Button>
                   )}
-                  <Button variant="outline" className="h-10" onClick={() => { const alvo = sel.talhao; setSel(null); void navigate({ search: { aba: "ajustes", talhao: alvo } }); }}>Ver dados da máquina</Button>
+                  {!f.limitado && <Button variant="outline" className="h-10" onClick={() => { const alvo = sel.talhao; setSel(null); void navigate({ search: { aba: "ajustes", talhao: alvo } }); }}>Ver dados da máquina</Button>}
                   {podeEditar && sel.situacao !== "CONCLUIDO" && (
                     <Button variant="outline" className="h-10" disabled={enc.isPending} onClick={() => enc.mutate({ id: sel.id, concluir: !sel.encerradoManual })}>{sel.encerradoManual ? "Reabrir" : "Encerrar manualmente"}</Button>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">{podeEditar ? "Em Ver dados da máquina você tira da conta um teste ou registro errado deste talhão, corrige ou retira um lançamento." : "Seu perfil é de leitura: lançamentos e encerramentos ficam com editores e admins."}</p>
+                {!f.limitado && <p className="text-xs text-muted-foreground">{podeEditar ? "Em Ver dados da máquina você tira da conta um teste ou registro errado deste talhão, corrige ou retira um lançamento." : "Seu perfil é de leitura: lançamentos e encerramentos ficam com editores e admins."}</p>}
               </div>
             </>
           )}

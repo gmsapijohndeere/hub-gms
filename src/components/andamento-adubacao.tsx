@@ -137,7 +137,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
                     <td className="hidden px-2 py-1 font-medium sm:table-cell" style={{ color: COR[r.situacao] }}>{NOME[r.situacao] ?? r.situacao}</td>
                     <td className="px-2 py-1">
                       <div className="flex justify-end gap-2">
-                        {(r.manualHa ?? 0) > 0 && <Link to="/andamento" search={{ aba: "ajustes", talhao: r.talhao }} className="inline-flex min-h-10 items-center rounded border px-2.5 text-xs hover:bg-muted md:min-h-7">Ver lançamento</Link>}
+                        {podeEditar && (r.manualHa ?? 0) > 0 && <Link to="/andamento" search={{ aba: "ajustes", talhao: r.talhao }} className="inline-flex min-h-10 items-center rounded border px-2.5 text-xs hover:bg-muted md:min-h-7">Ver lançamento</Link>}
                         {podeEditar && <button onClick={() => setLanc(lancamentoVazio({ fazenda: r.fazenda, talhao: r.talhao, atividade: "FERTILIZANTE", produtoId: produtoId == null ? "" : String(produtoId) }))} className="min-h-10 rounded border px-2.5 text-xs hover:bg-muted md:min-h-7">Lançar</button>}
                       </div>
                     </td>

@@ -178,7 +178,8 @@ function CartaoMaquina({ g, ops }: { g: GrupoMaq; ops: Ops | undefined }) {
 function AnalisarMaquina() {
   const f = useFiltros();
   const celular = useIsMobile();
-  const { aba = "utilizacao" } = Route.useSearch();
+  const { aba: abaUrl = "utilizacao" } = Route.useSearch();
+  const aba: Aba = f.limitado ? "utilizacao" : abaUrl; // o relatório por classe é da equipe; a fazenda exporta o PDF desta tela
   const navigate = Route.useNavigate();
   const [tipo, setTipo] = useState("");
   const [maquina, setMaquina] = useState("");
@@ -283,8 +284,8 @@ function AnalisarMaquina() {
         {aba === "utilizacao" && <ExportarPdf titulo="Analisar Máquinas" areaRef={areaRef} aplicar={aplicarEscopo} descricaoAtual={descAtual} gerar={aba === "utilizacao" ? gerarPdfUtilizacao : undefined}
           opcoes={[...f.fazendas.map((x) => ({ value: `f:${x.codigo}`, label: `Fazenda ${x.nome}` })), ...tiposU.map((x) => ({ value: `t:${x}`, label: `Tipo ${x}` })), ...maquinasU.map((x) => ({ value: `m:${x}`, label: `Máquina ${x}` }))]} />}
       </PageHeader>
-      <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "utilizacao" ? {} : { aba: v }, replace: true })}
-        abas={[{ id: "utilizacao", titulo: "Utilização e operação" }, { id: "relatorio", titulo: "Relatórios (PDF)" }]} />
+      {!f.limitado && <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "utilizacao" ? {} : { aba: v }, replace: true })}
+        abas={[{ id: "utilizacao", titulo: "Utilização e operação" }, { id: "relatorio", titulo: "Relatórios (PDF)" }]} />}
 
       {aba === "utilizacao" && (
         <div className="space-y-4">
@@ -298,7 +299,7 @@ function AnalisarMaquina() {
             </div>
           )}
           {!verTodas && grupos.length > 24 && <button className="rounded-md border bg-card px-3 py-2 text-sm hover:bg-muted" onClick={() => setVerTodas(true)}>Mostrar as {grupos.length - 24} máquinas restantes</button>}
-          <details open={!celular && grupos.length === 0} className="rounded-xl border bg-card p-3">
+          {!f.limitado && <><details open={!celular && grupos.length === 0} className="rounded-xl border bg-card p-3">
             <summary className="cursor-pointer text-sm font-semibold">Detalhe por dia (tabela)</summary>
             <div className="mt-3">
               <Tabela colunas={colUtil} linhas={listaU} chave={(d) => `${d.dia}|${d.principalId}`} exportar="utilizacao-maquinas" altura={560} ordemInicial={{ id: "dia", dir: "desc" }}
@@ -307,7 +308,7 @@ function AnalisarMaquina() {
           </details>
           <p className="text-xs text-muted-foreground">
             Dia de Cuiabá (UTC−4). “Trabalhando” bate com o Operations Center. A divisão entre Transporte e Ocioso segue a API da John Deere, que não reclassifica o transporte lento como o Operations Center faz; a soma dos dois confere. * dia em fechamento: a John Deere ainda pode enviar dados atrasados.
-          </p>
+          </p></>}
         </div>
       )}
 

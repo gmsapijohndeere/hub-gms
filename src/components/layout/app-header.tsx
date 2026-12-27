@@ -32,7 +32,8 @@ export function AppHeader() {
   const navigate = useNavigate();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const f = useFiltros();
-  const uso = USO[Object.keys(USO).find((k) => path.startsWith(k)) ?? ""] ?? {};
+  const daTela = USO[Object.keys(USO).find((k) => path.startsWith(k)) ?? ""] ?? {};
+  const uso = f.limitado ? { ...daTela, safra: false } : daTela; // a fazenda vê sempre a safra atual
 
   const { ate: ult, parado } = useEstadoDado();
   const deHoje = ult ? format(ult, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd") : false;

@@ -104,13 +104,13 @@ function VisaoGeral() {
       {st.data && <FazendasOnline maquinas={st.data} agora={agoraMs} />}
 
       {!fr.erroUso && (
-        <Painel titulo={`Eficiência da frota GMS · últimos 7 dias${f.fazenda && !f.limitado ? " · todas as fazendas" : ""}`} acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
+        <Painel titulo={`${f.limitado ? "Eficiência das máquinas" : "Eficiência da frota GMS"} · últimos 7 dias${f.fazenda && !f.limitado ? " · todas as fazendas" : ""}`} acoes={<Link to="/analisar-maquina" className="text-xs text-secondary underline">Analisar máquinas</Link>}>
           <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
             <div className="grid grid-cols-2 gap-3">
               <KpiCard titulo="Utilização da frota" valor={fr.geral ? `${fmt(pctUso(fr.geral), 0)}%` : "—"} sub={`meta ${META_UTILIZACAO}% do tempo ligado`} tom={fr.geral && (pctUso(fr.geral) ?? 0) >= META_UTILIZACAO ? "ok" : "neutro"} />
               <KpiCard titulo="Tempo ocioso" valor={fr.geral ? `${fmt(pctOcioso(fr.geral), 0)}%` : "—"} sub={fr.geral ? `${fmt(fr.geral.ociosoL, 0)} l de diesel parado` : undefined} />
-              <KpiCard titulo="Colheitadeiras colhendo" valor={fr.colhGeral && totalColheita(fr.colhGeral) > 0 ? `${fmt((100 * fr.colhGeral.colhendo) / totalColheita(fr.colhGeral), 0)}%` : "—"} sub={fr.colhGeral && totalColheita(fr.colhGeral) > 0 ? `${fmt((100 * fr.colhGeral.descarga) / totalColheita(fr.colhGeral), 0)}% parada em descarga` : "sem dados no período"} />
-              <KpiCard titulo="Frota em risco" valor={String(fr.risco.length)} sub={`${fr.sem7.length} sem sinal há 7+ dias`} tom={fr.risco.length ? "alerta" : "ok"} />
+              {!f.limitado && <><KpiCard titulo="Colheitadeiras colhendo" valor={fr.colhGeral && totalColheita(fr.colhGeral) > 0 ? `${fmt((100 * fr.colhGeral.colhendo) / totalColheita(fr.colhGeral), 0)}%` : "—"} sub={fr.colhGeral && totalColheita(fr.colhGeral) > 0 ? `${fmt((100 * fr.colhGeral.descarga) / totalColheita(fr.colhGeral), 0)}% parada em descarga` : "sem dados no período"} />
+              <KpiCard titulo="Frota em risco" valor={String(fr.risco.length)} sub={`${fr.sem7.length} sem sinal há 7+ dias`} tom={fr.risco.length ? "alerta" : "ok"} /></>}
             </div>
             <div className="space-y-2.5">
               {f.fazendas.map((fz) => {
