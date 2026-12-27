@@ -18,6 +18,7 @@ import { Route as AppAnalisarMaquinaRouteImport } from './routes/_app/analisar-m
 import { Route as AppAnalisarTrabalhoRouteImport } from './routes/_app/analisar-trabalho'
 import { Route as AppAndamentoRouteImport } from './routes/_app/andamento'
 import { Route as AppCadastrosRouteImport } from './routes/_app/cadastros'
+import { Route as AppConectividadeRouteImport } from './routes/_app/conectividade'
 import { Route as AppMapaRouteImport } from './routes/_app/mapa'
 import { Route as AppNotificacoesRouteImport } from './routes/_app/notificacoes'
 import { Route as AppPlanejamentoRouteImport } from './routes/_app/planejamento'
@@ -70,6 +71,11 @@ const AppAndamentoRoute = AppAndamentoRouteImport.update({
 const AppCadastrosRoute = AppCadastrosRouteImport.update({
   id: '/cadastros',
   path: '/cadastros',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppConectividadeRoute = AppConectividadeRouteImport.update({
+  id: '/conectividade',
+  path: '/conectividade',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMapaRoute = AppMapaRouteImport.update({
@@ -127,6 +133,7 @@ export interface FileRoutesByFullPath {
   '/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/andamento': typeof AppAndamentoRoute
   '/cadastros': typeof AppCadastrosRoute
+  '/conectividade': typeof AppConectividadeRoute
   '/mapa': typeof AppMapaRoute
   '/notificacoes': typeof AppNotificacoesRoute
   '/planejamento': typeof AppPlanejamentoRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/andamento': typeof AppAndamentoRoute
   '/cadastros': typeof AppCadastrosRoute
+  '/conectividade': typeof AppConectividadeRoute
   '/mapa': typeof AppMapaRoute
   '/notificacoes': typeof AppNotificacoesRoute
   '/planejamento': typeof AppPlanejamentoRoute
@@ -167,6 +175,7 @@ export interface FileRoutesById {
   '/_app/analisar-trabalho': typeof AppAnalisarTrabalhoRoute
   '/_app/andamento': typeof AppAndamentoRoute
   '/_app/cadastros': typeof AppCadastrosRoute
+  '/_app/conectividade': typeof AppConectividadeRoute
   '/_app/mapa': typeof AppMapaRoute
   '/_app/notificacoes': typeof AppNotificacoesRoute
   '/_app/planejamento': typeof AppPlanejamentoRoute
@@ -188,6 +197,7 @@ export interface FileRouteTypes {
     | '/analisar-trabalho'
     | '/andamento'
     | '/cadastros'
+    | '/conectividade'
     | '/mapa'
     | '/notificacoes'
     | '/planejamento'
@@ -207,6 +217,7 @@ export interface FileRouteTypes {
     | '/analisar-trabalho'
     | '/andamento'
     | '/cadastros'
+    | '/conectividade'
     | '/mapa'
     | '/notificacoes'
     | '/planejamento'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/_app/analisar-trabalho'
     | '/_app/andamento'
     | '/_app/cadastros'
+    | '/_app/conectividade'
     | '/_app/mapa'
     | '/_app/notificacoes'
     | '/_app/planejamento'
@@ -310,6 +322,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCadastrosRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/conectividade': {
+      id: '/_app/conectividade'
+      path: '/conectividade'
+      fullPath: '/conectividade'
+      preLoaderRoute: typeof AppConectividadeRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/mapa': {
       id: '/_app/mapa'
       path: '/mapa'
@@ -382,6 +401,7 @@ interface AppRouteChildren {
   AppAnalisarTrabalhoRoute: typeof AppAnalisarTrabalhoRoute
   AppAndamentoRoute: typeof AppAndamentoRoute
   AppCadastrosRoute: typeof AppCadastrosRoute
+  AppConectividadeRoute: typeof AppConectividadeRoute
   AppMapaRoute: typeof AppMapaRoute
   AppNotificacoesRoute: typeof AppNotificacoesRoute
   AppPlanejamentoRoute: typeof AppPlanejamentoRoute
@@ -399,6 +419,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAnalisarTrabalhoRoute: AppAnalisarTrabalhoRoute,
   AppAndamentoRoute: AppAndamentoRoute,
   AppCadastrosRoute: AppCadastrosRoute,
+  AppConectividadeRoute: AppConectividadeRoute,
   AppMapaRoute: AppMapaRoute,
   AppNotificacoesRoute: AppNotificacoesRoute,
   AppPlanejamentoRoute: AppPlanejamentoRoute,

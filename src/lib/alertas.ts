@@ -109,7 +109,7 @@ export const urlMapa = (lat: number, lon: number) => `https://www.google.com/map
 
 export const TIPO_MAQUINA: Record<string, string> = {
   Combine: "Colheitadeira", "Cotton Harvester": "Colhedora de algodão", Tractor: "Trator", Sprayer: "Pulverizador", Planter: "Plantadeira",
-  "Dry Spreader": "Distribuidor", "Self-Propelled Forage Harvester": "Forrageira", Loader: "Carregadeira",
+  "Dry Spreader": "Distribuidor", "Self-Propelled Forage Harvester": "Forrageira", Loader: "Carregadeira", Truck: "Caminhão",
 };
 export const tipoMaquina = (t: string) => TIPO_MAQUINA[t] ?? (t || "Outro");
 

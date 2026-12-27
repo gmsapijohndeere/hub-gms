@@ -43,12 +43,12 @@ export async function versaoMapa(): Promise<string | null> {
 /** Que telas dependem de cada fonte (primeiro item da chave da consulta). */
 export const CONSULTAS: Record<Fonte, string[]> = {
   operacoes: ["resumo-dia", "andamento", "colheita-painel", "inicio-colheita", "trabalho-dia", "fora-plano", "plantio-talhoes", "plantio-dias", "prazos-plantio-dias", "plantio-turnos", "colheita-op", "op-maq", "adubacao", "maquina-dia", "rel-maquinas", "economia-seletiva", "ajustes-linhas", "ajustes-regras", "ajuste-previa", "terceiras", "operacao-linhas", "pendencias"],
-  utilizacao: ["utilizacao", "utilizacao-colheita", "util-op", "util-colh", "util-semanal", "horas-operacao"],
+  utilizacao: ["conectividade", "maquinas-status", "utilizacao", "utilizacao-colheita", "util-op", "util-colh", "util-semanal", "horas-operacao"],
   alertas: ["alertas-grupos", "alertas-graves", "alertas-painel", "alertas-eventos"],
-  status: ["maquinas-status", "terceiras"],
+  status: ["conectividade", "maquinas-status", "terceiras"],
   plano: ["andamento", "colheita-painel", "colheita-prevista", "planejamentos", "fora-plano", "adubacao", "plantio-talhoes"],
   ajustes: ["andamento", "colheita-painel", "inicio-colheita", "trabalho-dia", "fora-plano", "plantio-talhoes", "plantio-dias", "prazos-plantio-dias", "colheita-op", "op-maq", "adubacao", "maquina-dia", "economia-seletiva", "ajustes-linhas", "ajustes-regras", "utilizacao", "utilizacao-colheita", "util-op", "util-colh"],
-  cadastro: ["maquinas", "terceiras", "parceiros", "maquinas-status", "colheita-painel", "utilizacao", "utilizacao-colheita", "alertas-painel", "trabalho-dia", "pendencias", "variedades-rows", "produtos-rows", "nomes-maquina"],
+  cadastro: ["maquinas", "terceiras", "parceiros", "conectividade", "maquinas-status", "colheita-painel", "utilizacao", "utilizacao-colheita", "alertas-painel", "trabalho-dia", "pendencias", "variedades-rows", "produtos-rows", "nomes-maquina"],
   mapa: ["plantio-poligonos", "geo-talhoes", "talhoes"],
   avisos: ["avisos-sistema", "uso", "uso-dias", "frescor"],
   notificacoes: ["notificacoes"],
@@ -56,7 +56,7 @@ export const CONSULTAS: Record<Fonte, string[]> = {
 /** Minutos mínimos entre duas buscas da mesma consulta (as pesadas esperam mais). */
 const MINIMO: Record<string, number> = {
   andamento: 10, "inicio-colheita": 10, "fora-plano": 10, "trabalho-dia": 8, utilizacao: 8, "utilizacao-colheita": 8, "maquina-dia": 10, "alertas-painel": 6, "alertas-grupos": 10, "economia-seletiva": 15, "resumo-dia": 15, notificacoes: 0,
-  "plantio-talhoes": 15, "plantio-dias": 30, "prazos-plantio-dias": 30, "plantio-poligonos": 60, "geo-talhoes": 60, "colheita-op": 6, "op-maq": 6, terceiras: 10, pendencias: 15,
+  "plantio-talhoes": 15, "plantio-dias": 30, "prazos-plantio-dias": 30, "plantio-poligonos": 60, "geo-talhoes": 60, "colheita-op": 6, "op-maq": 6, terceiras: 10, conectividade: 10, "maquinas-status": 8, pendencias: 15,
 };
 const PADRAO = 4;
 
