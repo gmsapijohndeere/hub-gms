@@ -51,7 +51,11 @@ export type Maquina = {
   nome: string;
   tipo: string;
   modelo: string;
+  /** Arquivada na John Deere ou no VAR: fora das listas, alertas e conectividade; o trabalho já feito continua contando. */
   arquivada: boolean;
+  arquivadaJd: boolean;
+  /** Quando foi arquivada no VAR; vazio = não foi. */
+  arquivadaEm: string;
   fazenda: string;
   /** Código do parceiro quando a máquina é de terceiro; vazio = frota GMS. */
   parceiro: string;
@@ -73,12 +77,22 @@ export async function listMaquinas(): Promise<Maquina[]> {
     tipo: String(r["tipo"] ?? ""),
     modelo: String(r["modelo"] ?? ""),
     arquivada: Boolean(r["arquivada"]),
+    arquivadaJd: Boolean(r["arquivada_jd"]),
+    arquivadaEm: String(r["arquivada_em"] ?? ""),
     fazenda: String(r["fazenda_codigo"] ?? ""),
     parceiro: String(r["parceiro"] ?? ""),
     nomeOriginal: String(r["nome_original"] ?? ""),
     emUso: r["em_uso"] == null ? true : Boolean(r["em_uso"]),
     fazendaManual: r["fazenda_manual"] == null ? null : Boolean(r["fazenda_manual"]),
   }));
+}
+
+/** Arquiva (true) ou traz de volta (false) uma máquina da frota GMS no VAR. */
+export async function arquivarMaquina(serial: string, arquivar: boolean): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) throw new Error("não conectado");
+  const { error } = await sb.rpc("app_arquivar_maquina", { p_serial: serial, p_arquivar: arquivar });
+  if (error) throw new Error(error.message);
 }
 
 export async function definirMaquinaFazenda(serial: string, fazenda: string): Promise<void> {

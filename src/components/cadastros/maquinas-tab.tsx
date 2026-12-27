@@ -1,9 +1,10 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Info, Pencil, Search, Undo2, X } from "lucide-react";
+import { Archive, Check, Info, Pencil, Search, Undo2, X } from "lucide-react";
 import { FiltroSelect, Tabela, fmt, type Coluna } from "@/components/gms/kit";
 import { useAuth } from "@/hooks/use-auth";
-import { definirMaquinaFazenda, listMaquinas, type Maquina } from "@/lib/maquina";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { arquivarMaquina, definirMaquinaFazenda, listMaquinas, type Maquina } from "@/lib/maquina";
 import { listFazendas } from "@/lib/api";
 import { QK_CLASSES, definirClasseMaquina, useClassesMaquina } from "@/lib/maquina-classe";
 import { QK_PARCEIROS, definirNomeMaquina, definirParceiroMaquina, definirUsoMaquina, listParceiros, useTerceiras, type Terceira } from "@/lib/terceiras";
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils";
 export type GrupoMaquinas = "gms" | "terceiros";
 
 /** Tudo que mostra nome, fazenda ou presença de máquina e precisa ser lido de novo depois de uma mudança no cadastro. */
-const CHAVES_MAQUINA = ["colheita-painel", "maquinas", "terceiras", "parceiros", "maquinas-status", "utilizacao", "utilizacao-colheita", "colheita-op", "op-maq", "trabalho-dia", "alertas-grupos", "alertas-graves", "alertas-painel"];
+const CHAVES_MAQUINA = ["colheita-painel", "maquinas", "terceiras", "parceiros", "maquinas-status", "utilizacao", "utilizacao-colheita", "colheita-op", "op-maq", "trabalho-dia", "alertas-grupos", "alertas-graves", "alertas-painel", "conectividade", "pendencias"];
 function useSalvarMaquina<V>(salvar: (v: V) => Promise<unknown>, aoSalvar?: () => void) {
   const qc = useQueryClient();
   return useMutation({
@@ -238,12 +239,21 @@ function Terceiros({ maquinas }: { maquinas: Maquina[] }) {
 // Frota GMS
 // ------------------------------------------------------------------------------------------------
 
-function FrotaGms({ frota, carregando, erro }: { frota: Maquina[]; carregando: boolean; erro: Error | null }) {
+type Situacao = "ativas" | "var" | "jd";
+type MaquinaTipo = Maquina & { tipoPt: string };
+
+export function FrotaGms({ frota, carregando, erro }: { frota: Maquina[]; carregando: boolean; erro: Error | null }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const podeEditar = user?.role === "admin" || user?.role === "editor";
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState("");
   const [semFazenda, setSemFazenda] = useState(false);
-  const [arquivadas, setArquivadas] = useState(false);
+  const [situacao, setSituacao] = useState<Situacao>("ativas");
+  const [mostrar, setMostrar] = useState(LOTE_CELULAR);
+  /** máquina esperando a confirmação para arquivar */
+  const [confirmar, setConfirmar] = useState<Maquina | null>(null);
+  const [ultima, setUltima] = useState<{ m: Maquina; arquivou: boolean } | null>(null);
 
   const faz = useQuery({ queryKey: ["fazendas-codigo"], queryFn: listFazendas });
   const salvar = useMutation({
@@ -253,21 +263,46 @@ function FrotaGms({ frota, carregando, erro }: { frota: Maquina[]; carregando: b
       void qc.invalidateQueries({ queryKey: ["maquina-dia"] });
     },
   });
+  const arquivar = useSalvarMaquina(async (v: { m: Maquina; arquivar: boolean }) => { await arquivarMaquina(v.m.serial, v.arquivar); setUltima({ m: v.m, arquivou: v.arquivar }); });
 
   const { classes, manual, faltaSql, tipoDe, tipoAutoDe } = useClassesMaquina();
   const salvarTipo = useMutation({
     mutationFn: (v: { serial: string; classe: string }) => definirClasseMaquina(v.serial, v.classe),
     onSuccess: () => void qc.invalidateQueries({ queryKey: QK_CLASSES }),
   });
-  const lista = useMemo(() => frota.map((m) => ({ ...m, tipoPt: tipoDe({ serial: m.serial, nome: m.nome, modelo: m.modelo }) })), [frota, tipoDe]);
+  const lista = useMemo<MaquinaTipo[]>(() => frota.map((m) => ({ ...m, tipoPt: tipoDe({ serial: m.serial, nome: m.nome, modelo: m.modelo }) })), [frota, tipoDe]);
   const tipos = useMemo(() => classes.filter((c) => lista.some((m) => m.tipoPt === c.nome)).map((c) => c.nome), [lista, classes]);
+  const naSituacao = (m: Maquina) => (situacao === "ativas" ? !m.arquivada : situacao === "var" ? !!m.arquivadaEm : m.arquivadaJd && !m.arquivadaEm);
   const filtrada = lista
-    .filter((m) => arquivadas || !m.arquivada)
+    .filter(naSituacao)
     .filter((m) => !tipo || m.tipoPt === tipo)
     .filter((m) => !semFazenda || !m.fazenda)
     .filter((m) => !busca || (m.nome + m.serial + m.modelo).toLowerCase().includes(busca.toLowerCase()))
     .sort((a, b) => a.tipoPt.localeCompare(b.tipoPt, "pt-BR") || a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
   const pendentes = lista.filter((m) => !m.arquivada && !m.fazenda).length;
+  const nVar = lista.filter((m) => m.arquivadaEm).length;
+
+  const selTipo = (m: MaquinaTipo) => (
+    <select value={manual[m.serial] ?? ""} disabled={faltaSql || salvarTipo.isPending} onChange={(e) => salvarTipo.mutate({ serial: m.serial, classe: e.target.value })}
+      className={cn(campo, "w-full md:max-w-[13rem]")} aria-label={`Tipo de ${m.nome}`} title={manual[m.serial] ? "Tipo definido manualmente" : "Tipo automático, pelas regras de Tipos de máquina"}>
+      <option value="">{tipoAutoDe({ serial: m.serial, nome: m.nome, modelo: m.modelo })} · automático</option>
+      {classes.map((c) => <option key={c.codigo} value={c.codigo}>{c.nome}</option>)}
+    </select>
+  );
+  const selFazenda = (m: MaquinaTipo) => (
+    <select value={m.fazenda} disabled={salvar.isPending} onChange={(e) => salvar.mutate({ serial: m.serial, fazenda: e.target.value })} className={cn(campo, "w-full md:w-auto")} aria-label={`Fazenda de ${m.nome}`}>
+      <option value="">— sem fazenda —</option>
+      {(faz.data ?? []).map((f) => <option key={f.id} value={f.sigla}>{f.sigla} · {f.nome}</option>)}
+    </select>
+  );
+  const btn = "inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border bg-card px-3 text-sm hover:bg-muted disabled:opacity-60 md:h-8 md:text-[13px]";
+  const acao = (m: Maquina) => {
+    if (m.arquivadaEm) return podeEditar ? <button className={btn} disabled={arquivar.isPending} onClick={() => arquivar.mutate({ m, arquivar: false })} aria-label={`Trazer de volta ${m.nome}`}><Undo2 className="size-3.5" />Trazer de volta</button> : null;
+    if (m.arquivadaJd) return <span className="text-xs text-muted-foreground">Arquivada na John Deere</span>;
+    return podeEditar ? <button className={btn} disabled={arquivar.isPending} onClick={() => setConfirmar(m)} aria-label={`Arquivar ${m.nome}`}><Archive className="size-3.5" />Arquivar</button> : null;
+  };
+  const quando = (m: Maquina) => (m.arquivadaEm ? `arquivada em ${new Date(m.arquivadaEm).toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba" })}` : "");
+  const vazio = situacao === "var" ? "Nenhuma máquina arquivada no VAR." : "Nenhuma máquina com esses filtros.";
 
   return (
     <div className="space-y-4">
@@ -276,59 +311,75 @@ function FrotaGms({ frota, carregando, erro }: { frota: Maquina[]; carregando: b
         usam a fazenda do talhão trabalhado. O nome vem do Operations Center. Pendentes: <b>{pendentes}</b>
       </p>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <input placeholder="Buscar nome, série ou modelo" aria-label="Buscar máquina" value={busca} onChange={(e) => setBusca(e.target.value)} className={cn(campo, "w-full sm:w-60")} />
-        <select value={tipo} aria-label="Tipo" onChange={(e) => setTipo(e.target.value)} className={campo}>
+        <input placeholder="Buscar nome, série ou modelo" aria-label="Buscar máquina" value={busca} onChange={(e) => { setBusca(e.target.value); setMostrar(LOTE_CELULAR); }} className={cn(campo, "w-full sm:w-60")} />
+        <select value={tipo} aria-label="Tipo" onChange={(e) => { setTipo(e.target.value); setMostrar(LOTE_CELULAR); }} className={campo}>
           <option value="">Todos os tipos</option>
           {tipos.map((t) => <option key={t}>{t}</option>)}
         </select>
+        <select value={situacao} aria-label="Situação" onChange={(e) => { setSituacao(e.target.value as Situacao); setMostrar(LOTE_CELULAR); }} className={campo}>
+          <option value="ativas">Ativas</option>
+          <option value="var">Arquivadas no VAR ({nVar})</option>
+          <option value="jd">Arquivadas na John Deere</option>
+        </select>
         <label className="flex min-h-10 items-center gap-1.5 md:min-h-0"><input type="checkbox" checked={semFazenda} onChange={(e) => setSemFazenda(e.target.checked)} /> Sem fazenda</label>
-        <label className="flex min-h-10 items-center gap-1.5 md:min-h-0"><input type="checkbox" checked={arquivadas} onChange={(e) => setArquivadas(e.target.checked)} /> Mostrar arquivadas</label>
       </div>
       {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
       {erro && <p className="text-sm text-destructive">Erro: {erro.message}</p>}
-      {(salvar.error ?? salvarTipo.error) && <p className="text-sm text-destructive">Erro ao salvar: {((salvar.error ?? salvarTipo.error) as Error).message}</p>}
-      <div className="overflow-x-auto rounded-lg border">
+      {(salvar.error ?? salvarTipo.error ?? arquivar.error) && <p role="alert" className="text-sm text-destructive">Erro ao salvar: {((salvar.error ?? salvarTipo.error ?? arquivar.error) as Error).message}</p>}
+      {ultima && !arquivar.error && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-primary/10 px-3 py-2 text-sm">
+          <span><b>{ultima.m.nome}</b> {ultima.arquivou ? "foi arquivada." : "voltou para o VAR."}</span>
+          {ultima.arquivou && <button className="min-h-10 font-medium text-secondary underline md:min-h-0" disabled={arquivar.isPending} onClick={() => arquivar.mutate({ m: ultima.m, arquivar: false })}>Desfazer</button>}
+        </div>
+      )}
+      <div className="hidden overflow-x-auto rounded-lg border md:block">
         <table className="w-full text-sm">
           <thead style={{ background: "#3E5923", color: "#F1F0E7" }}>
-            <tr>{["Máquina", "Tipo", "Modelo", "Série", "Fazenda"].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
+            <tr>{["Máquina", "Tipo", "Modelo", "Série", "Fazenda", "Arquivar"].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr>
           </thead>
           <tbody>
             {filtrada.map((m) => (
               <tr key={m.serial} className="border-t bg-card">
-                <td className="whitespace-nowrap px-2 py-1">{m.nome}{m.arquivada ? " (arquivada)" : ""}</td>
-                <td className="px-2 py-1">
-                  <select
-                    value={manual[m.serial] ?? ""}
-                    disabled={faltaSql || salvarTipo.isPending}
-                    onChange={(e) => salvarTipo.mutate({ serial: m.serial, classe: e.target.value })}
-                    className={cn(campo, "max-w-[13rem]")}
-                    aria-label={`Tipo de ${m.nome}`}
-                    title={manual[m.serial] ? "Tipo definido manualmente" : "Tipo automático, pelas regras de Tipos de máquina"}
-                  >
-                    <option value="">{tipoAutoDe({ serial: m.serial, nome: m.nome, modelo: m.modelo })} · automático</option>
-                    {classes.map((c) => <option key={c.codigo} value={c.codigo}>{c.nome}</option>)}
-                  </select>
-                </td>
+                <td className="whitespace-nowrap px-2 py-1">{m.nome}{quando(m) && <span className="block text-xs text-muted-foreground">{quando(m)}</span>}</td>
+                <td className="px-2 py-1">{selTipo(m)}</td>
                 <td className="px-2 py-1">{m.modelo}</td>
                 <td className="px-2 py-1 text-xs">{m.serial}</td>
-                <td className="px-2 py-1">
-                  <select
-                    value={m.fazenda}
-                    disabled={salvar.isPending}
-                    onChange={(e) => salvar.mutate({ serial: m.serial, fazenda: e.target.value })}
-                    className={campo}
-                    aria-label={`Fazenda de ${m.nome}`}
-                  >
-                    <option value="">— sem fazenda —</option>
-                    {(faz.data ?? []).map((f) => <option key={f.id} value={f.sigla}>{f.sigla} · {f.nome}</option>)}
-                  </select>
-                </td>
+                <td className="px-2 py-1">{selFazenda(m)}</td>
+                <td className="px-2 py-1">{acao(m)}</td>
               </tr>
             ))}
-            {!carregando && filtrada.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">Nenhuma máquina com esses filtros.</td></tr>}
+            {!carregando && filtrada.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">{vazio}</td></tr>}
           </tbody>
         </table>
       </div>
+      <div className="space-y-3 md:hidden">
+        {filtrada.slice(0, mostrar).map((m) => (
+          <article key={m.serial} className="rounded-xl border bg-card p-3 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0"><div className="font-semibold text-secondary">{m.nome}</div><div className="break-all text-xs text-muted-foreground">{[m.modelo, m.serial, quando(m)].filter(Boolean).join(" · ")}</div></div>
+              <div className="shrink-0">{acao(m)}</div>
+            </div>
+            <div className="mt-3 space-y-2 border-t pt-3 text-sm">
+              {([["Tipo", selTipo(m)], ["Fazenda", selFazenda(m)]] as const).map(([r, c]) => <div key={r} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2"><span className="text-xs text-muted-foreground">{r}</span>{c}</div>)}
+            </div>
+          </article>
+        ))}
+        {!carregando && filtrada.length === 0 && <div className="rounded-xl border bg-card px-3 py-8 text-center text-sm text-muted-foreground">{vazio}</div>}
+        {filtrada.length > mostrar && <button onClick={() => setMostrar((n) => n + LOTE_CELULAR)} className="h-11 w-full rounded-lg border bg-card text-sm font-medium text-secondary">Mostrar mais ({filtrada.length - mostrar})</button>}
+      </div>
+
+      <AlertDialog open={confirmar != null} onOpenChange={(a) => { if (!a) setConfirmar(null); }}>
+        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Arquivar {confirmar?.nome}?</AlertDialogTitle>
+            <AlertDialogDescription>Ela sai das listas de máquinas, da Conectividade, dos alertas e das notificações do VAR. O trabalho já feito continua nos relatórios e nos totais. Nada muda na John Deere, e dá para trazer de volta quando quiser.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11 md:h-9">Cancelar</AlertDialogCancel>
+            <AlertDialogAction className="h-11 md:h-9" onClick={() => { if (confirmar) arquivar.mutate({ m: confirmar, arquivar: true }); }}>Arquivar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
