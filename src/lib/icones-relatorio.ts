@@ -1,7 +1,7 @@
 import type { GeoTalhao } from "./adubacao";
 import { corOp } from "./cores-operacao";
 
-/** Desenhos do relatório diário: contorno do talhão, mapa da fazenda e a figura de cada tipo de máquina. Só atributos no SVG: o PDF do celular não lê CSS dentro dele. */
+/** Desenhos do relatório diário: contorno do talhão e a figura de cada tipo de máquina. Só atributos no SVG: o PDF do celular não lê CSS dentro dele. */
 type Anel = number[][];
 interface Caixa { d: (aneis: Anel[]) => string }
 
@@ -27,17 +27,6 @@ export function svgTalhao(geo: GeoTalhao[], fazenda: string, talhao: string, ati
   if (!g) return "";
   const cor = corOp(atividade);
   return svg(w, h, `<path d="${caixa(g.aneis, w, h, 1).d(g.aneis)}" fill="${cor}" fill-opacity="0.35" fill-rule="evenodd" stroke="${cor}" stroke-width="1.3" stroke-linejoin="round"/>`);
-}
-
-const PESO = ["COLHEITA", "PLANTIO", "PREPARO_SOLO", "FERTILIZANTE", "PULVERIZACAO"];
-/** Mapa da fazenda: os talhões trabalhados no dia na cor da operação, os outros em cinza. */
-export function svgFazenda(geo: GeoTalhao[], fazenda: string, feitos: { talhao: string; atividade: string }[], w = 120, h = 54): string {
-  const g = geo.filter((x) => x.fazenda === fazenda && x.aneis.length > 0);
-  if (!g.length) return "";
-  const c = caixa(g.flatMap((x) => x.aneis), w, h, 1), op = new Map<string, string>();
-  for (const f of feitos) { const a = op.get(f.talhao); if (!a || PESO.indexOf(f.atividade) < PESO.indexOf(a)) op.set(f.talhao, f.atividade); }
-  const um = (x: GeoTalhao) => { const a = op.get(x.talhao); return `<path d="${c.d(x.aneis)}" fill="${a ? corOp(a) : "#E3E0D3"}" fill-rule="evenodd" stroke="${a ? "#FFFFFF" : "#BDB9A8"}" stroke-width="0.6"/>`; };
-  return svg(w, h, [...g].sort((a, b) => Number(op.has(a.talhao)) - Number(op.has(b.talhao))).map(um).join(""));
 }
 
 export type FiguraMaquina = "colheitadeira" | "algodao" | "pulverizador" | "trator-8r" | "trator-9r";

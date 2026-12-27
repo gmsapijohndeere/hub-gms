@@ -22,9 +22,9 @@ export function nomeArquivoPdf(...partes: (string | null | undefined)[]): string
 }
 
 /** Cabeçalho padrão: logo colorido, divisor, título em verde GMS, subtítulo e dados à direita. */
-export function cabecalhoGms(o: { titulo: string; sub?: string; meta?: [string, string][]; destaque?: string; /** desenho à direita do título, como o mapa da fazenda */ figura?: string }): string {
+export function cabecalhoGms(o: { titulo: string; sub?: string; meta?: [string, string][]; destaque?: string }): string {
   const meta = (o.meta ?? []).map(([k, v]) => `<div class="gm"><span>${escHtml(k)}</span><b>${escHtml(v)}</b></div>`).join("");
-  return `<header class="gh"><img src="/gms-logo.png" alt="GMS Agronegócios"><div class="gv"></div><div class="gt"><div class="gtt">${escHtml(o.titulo)}</div>${o.sub ? `<div class="gs">${escHtml(o.sub)}</div>` : ""}</div>${o.figura ? `<div class="gf">${o.figura}</div>` : ""}${o.destaque ? `<div class="gz">${escHtml(o.destaque)}</div>` : ""}${meta}</header>`;
+  return `<header class="gh"><img src="/gms-logo.png" alt="GMS Agronegócios"><div class="gv"></div><div class="gt"><div class="gtt">${escHtml(o.titulo)}</div>${o.sub ? `<div class="gs">${escHtml(o.sub)}</div>` : ""}</div>${o.destaque ? `<div class="gz">${escHtml(o.destaque)}</div>` : ""}${meta}</header>`;
 }
 
 export const CSS_CABECALHO_GMS = `
@@ -36,7 +36,6 @@ export const CSS_CABECALHO_GMS = `
 .gh .gs { font-size:12px; color:#444; margin-top:3px; }
 .gh .gm { text-align:right; display:flex; flex-direction:column; font-size:9px; color:#777; margin-left:8px; }
 .gh .gm b { font-size:13px; color:#222; }
-.gh .gf { flex:none; line-height:0; margin-right:6px; }
 .gh .gz { background:#A0C64B; color:#1d2b0e; border-radius:5px; padding:3px 12px; font-weight:800; font-size:12px; letter-spacing:.4px; }
 `;
 

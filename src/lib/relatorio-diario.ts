@@ -4,7 +4,7 @@ import { nomeCultura } from "./ajustes";
 import { tituloPt } from "./alertas";
 import { COR_JD, cabecalhoGms, escHtml as esc, nomeArquivoPdf } from "./brand";
 import { COR_OP } from "./cores-operacao";
-import { svgFazenda, imgMaquina, svgTalhao } from "./icones-relatorio";
+import { imgMaquina, svgTalhao } from "./icones-relatorio";
 import { META_USO, contraMedia, somaHa, somarMotor, type ResumoFazenda } from "./resumo-dia";
 
 /** Relatório diário da fazenda em PDF: o que foi feito no dia, talhão por talhão e máquina por máquina. A4 paisagem, uma folha por fazenda quando cabe. */
@@ -38,7 +38,7 @@ export interface OpcoesDiario { dia: string; /** hora do último dado, quando o 
 export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): string {
   const folhas: string[] = [];
   const geo = o.geo ?? [];
-  const cab = (escopo: string, extra = "", figura = "") => cabecalhoGms({ figura, titulo: "Relatório diário", sub: `${escopo} · ${diaPorExtenso(o.dia)} de ${o.dia.slice(0, 4)}${o.ate ? ` · até ${o.ate}` : ""}${extra}`, meta: [["Gerado em", o.geradoEm]] });
+  const cab = (escopo: string, extra = "") => cabecalhoGms({ titulo: escopo, sub: `Relatório diário · ${diaPorExtenso(o.dia)} de ${o.dia.slice(0, 4)}${o.ate ? ` · até ${o.ate}` : ""}${extra}`, meta: [["Gerado em", o.geradoEm]] });
   const folha = (c: string, corpo: string) => folhas.push(`<div class="pg">${c}${corpo}<div class="foot">Mecanização Agrícola GMS</div></div>`);
 
   if (rs.length > 1) {
@@ -68,11 +68,11 @@ export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): strin
 
     // primeira folha com os cartões; o que não couber continua nas seguintes, com o mesmo cabeçalho
     const cabem1 = Math.max(4, Math.floor((UTIL - fileiras * CARTOES - hAlertas - TITULOS) / LINHA)), cabem = Math.floor((UTIL - TITULOS) / LINHA);
-    const escopo = `Fazenda ${r.nome}`, mapa = svgFazenda(geo, r.fazenda, r.talhoes), pags = [0]; let de = cabem1; const maior = Math.max(talhoes.length, maquinas.length);
+    const escopo = `Fazenda ${r.nome}`, pags = [0]; let de = cabem1; const maior = Math.max(talhoes.length, maquinas.length);
     while (de < maior) { pags.push(de); de += cabem; }
     pags.forEach((ini, i) => {
       const fim = i === 0 ? cabem1 : ini + cabem;
-      folha(cab(escopo, pags.length > 1 ? ` · pág. ${i + 1}/${pags.length}` : "", mapa), `${i === 0 ? `<div class="ks">${cartoes.join("")}</div>${alertas}` : ""}${quadro(talhoes.slice(ini, fim), maquinas.slice(ini, fim))}`);
+      folha(cab(escopo, pags.length > 1 ? ` · pág. ${i + 1}/${pags.length}` : ""), `${i === 0 ? `<div class="ks">${cartoes.join("")}</div>${alertas}` : ""}${quadro(talhoes.slice(ini, fim), maquinas.slice(ini, fim))}`);
     });
   }
   return `<div class="op rd">${folhas.join("")}</div>`;

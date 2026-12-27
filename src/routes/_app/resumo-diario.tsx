@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlarmClock, CalendarDays, Check, ChevronLeft, ChevronRight, FileDown, Siren } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -7,7 +7,7 @@ import { Painel, fmt, fmtHa } from "@/components/gms/kit";
 import { tituloPt } from "@/lib/alertas";
 import { listGeoTalhoes, type GeoTalhao } from "@/lib/adubacao";
 import { COR_JD } from "@/lib/brand";
-import { svgFazenda, imgMaquina, svgTalhao } from "@/lib/icones-relatorio";
+import { imgMaquina, svgTalhao } from "@/lib/icones-relatorio";
 import { useFiltros } from "@/lib/filtros";
 import { useEstadoDado } from "@/lib/pulso";
 import { COR_OP, CSS_DIARIO, NOME_OP, ORDEM_OP, diaPorExtenso, horaCuiaba as hora, htmlRelatorioDiario, nomeOp, nomeRelatorioDiario } from "@/lib/relatorio-diario";
@@ -112,7 +112,7 @@ function RelatorioDiario() {
         ) : (
           <div className="space-y-4">
             {linhas.length > 1 && <Comparativo linhas={linhas} abrir={(z) => f.set({ fazenda: z })} />}
-            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} titulo={linhas.length > 1} comparar={comparar} geo={geo.data ?? VAZIO} />)}
+            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} comparar={comparar} geo={geo.data ?? VAZIO} />)}
           </div>
         )}
     </div>
@@ -150,14 +150,13 @@ const VAZIO: GeoTalhao[] = [];
 /** Desenho gerado pelo próprio VAR (só números e cores), igual ao do PDF. */
 const Figura = ({ svg, className }: { svg: string; className?: string }) => <span className={cn("shrink-0 leading-[0]", className)} dangerouslySetInnerHTML={{ __html: svg }} />;
 
-function Fazenda({ r, titulo, comparar, geo }: { r: ResumoFazenda; titulo: boolean; comparar: boolean; geo: GeoTalhao[] }) {
+function Fazenda({ r, comparar, geo }: { r: ResumoFazenda; comparar: boolean; geo: GeoTalhao[] }) {
   const m = somarMotor(r.maquinas);
   const ociosas = r.maquinas.filter((x) => x.ociosoS >= 1800).sort((a, b) => b.ociosoS - a.ociosoS).slice(0, 5);
-  const mapa = useMemo(() => svgFazenda(geo, r.fazenda, r.talhoes, 150, 64), [geo, r]);
   const tarde = r.colheita.filter((c) => c.ini != null).sort((a, b) => b.ini! - a.ini!);
   return (
     <section className="space-y-3">
-      {(titulo || mapa) && <div className="flex items-center justify-between gap-4 pt-2"><h2 className="text-lg font-bold text-secondary">{r.nome}</h2>{mapa && <Figura svg={mapa} />}</div>}
+      <h2 className="pt-2 text-xl font-bold text-secondary">Fazenda {r.nome}</h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {r.atividades.map((a) => { const d = comparar ? contraMedia(a) : null; return (
           <div key={`${a.atividade}${a.cultura}`} className="relative overflow-hidden rounded-xl border bg-card p-4 pl-5 shadow-sm">
