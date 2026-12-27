@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { KpiCard, Painel, fmt, fmtHa, dm } from "@/components/gms/kit";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao, hhmm } from "@/lib/utilizacao";
+import { COR_OP } from "@/lib/cores-operacao";
 import { useFiltros } from "@/lib/filtros";
 import { PainelTv } from "@/components/painel/painel-tv";
 import { deitarCelular } from "@/lib/palco-tv";
@@ -26,7 +27,6 @@ export const Route = createFileRoute("/_app/visao-geral")({
 });
 
 const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
-const COR: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#6D4B16", PLANTIO: "#A0C64B", COLHEITA: "#3E5923" };
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -76,7 +76,7 @@ function VisaoGeral() {
         {!trab.data || semHoje ? <p className="text-sm text-muted-foreground">{semHoje ? `Sem dado novo desde ${dm(diaDado)}.` : trab.error ? "Sem conexão com o banco." : "Carregando…"}</p> : (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {operacoes.map((o) => (
-              <div key={o.chave} className="rounded-xl border border-l-4 p-3" style={{ borderLeftColor: COR[o.atividade] ?? "#7F7F7F" }}>
+              <div key={o.chave} className="rounded-xl border border-l-4 p-3" style={{ borderLeftColor: COR_OP[o.atividade] ?? "#7F7F7F" }}>
                 <div className="text-xs font-medium text-muted-foreground">{o.nome}</div>
                 <div className={`mt-1 text-2xl font-bold tabular-nums tracking-tight ${o.ha > 0 ? "text-secondary" : "text-muted-foreground"}`}>{fmtHa(o.ha)} <span className="text-sm font-medium">ha</span></div>
                 <div className="mt-0.5 text-xs text-muted-foreground">{o.ha > 0 ? `${plural(o.talhoes, "talhão", "talhões")} · ${plural(o.maquinas, "máquina", "máquinas")}` : "nada hoje"}</div>
@@ -148,7 +148,7 @@ function VisaoGeral() {
           <ResponsiveContainer>
             <BarChart data={porDia}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend formatter={(v) => <span style={{ color: "#222222" }}>{v}</span>} />
-              {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR[a] ?? "#7F7F7F"} />)}
+              {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR_OP[a] ?? "#7F7F7F"} />)}
             </BarChart>
           </ResponsiveContainer>
         </div>

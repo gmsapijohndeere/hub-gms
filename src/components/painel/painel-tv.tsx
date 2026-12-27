@@ -14,6 +14,7 @@ import { COR_JD } from "@/lib/brand";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { useFrota } from "@/lib/frota-uso";
 import { DIAS_COLHEITA_SEMANA, capacidadeDiaria, capacidadeSemanal, haAte, usePrevisaoColheita } from "@/lib/colheita-prevista";
+import { COR_OP_ESCURO } from "@/lib/cores-operacao";
 import { ROTULO_PRAZO, usePrazosPlantio } from "@/lib/prazos";
 import { COR_ESTADO, estadoMaquina, monitoradas, resumoPorFazenda, useMaquinasStatus, type MaquinaStatus } from "@/lib/status-maquinas";
 import { CULTURA, culturasDe, emEvidencia, resumirPainel, usePainelColheita } from "@/lib/colheita-painel";
@@ -34,7 +35,6 @@ const BOTAO_CEL = "grid size-11 place-items-center rounded-full bg-white/15 acti
  */
 
 const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
-const COR_ATIV: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#B98A4A", PLANTIO: "#A0C64B", COLHEITA: "#F1F0E7" };
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
 const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
 const DURACAO_S = 20;
@@ -215,7 +215,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
         <Cartao titulo={temHoje ? "Área trabalhada hoje" : `Último dia com operação · ${rotuloDia}`} className="flex min-h-0 flex-col">
           <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(4, porAtivDia.length))}, minmax(0, 1fr))` }}>
             {porAtivDia.slice(0, 4).map(([a, x]) => (
-              <div key={a} className="rounded-2xl px-4 py-3" style={{ background: "rgba(255,255,255,0.07)", borderLeft: `6px solid ${COR_ATIV[a] ?? "#9aa"}` }}>
+              <div key={a} className="rounded-2xl px-4 py-3" style={{ background: "rgba(255,255,255,0.07)", borderLeft: `6px solid ${COR_OP_ESCURO[a] ?? "#9aa"}` }}>
                 <div className="text-[20px] font-semibold opacity-80">{NOME[a] ?? a}</div>
                 <div className="text-[46px] font-extrabold leading-none tabular-nums">{fmtHa(x.ha)}<span className="ml-1 text-[22px] font-bold opacity-65">ha</span></div>
                 <div className="mt-1 text-[17px] opacity-70">{x.talhoes.size} {x.talhoes.size === 1 ? "talhão" : "talhões"} · {x.maquinas.size} máq.</div>
@@ -240,7 +240,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
             <CartesianGrid stroke="rgba(255,255,255,0.12)" vertical={false} />
             <XAxis dataKey="dia" tick={{ fill: "#F1F0E7", fontSize: 18 }} stroke="rgba(255,255,255,0.3)" />
             <YAxis tick={{ fill: "#F1F0E7", fontSize: 18 }} stroke="rgba(255,255,255,0.3)" width={64} />
-            {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR_ATIV[a] ?? "#9aa"} isAnimationActive={false} />)}
+            {ativs.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR_OP_ESCURO[a] ?? "#9aa"} isAnimationActive={false} />)}
           </BarChart>
         </Cartao>
       </div>

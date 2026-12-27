@@ -1,3 +1,4 @@
+import { COR_OP } from "@/lib/cores-operacao";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
@@ -19,7 +20,6 @@ export const Route = createFileRoute("/_app/analisar-trabalho")({
   component: AnalisarTrabalho,
 });
 
-const COR: Record<string, string> = { PULVERIZACAO: "#5DB534", FERTILIZANTE: "#E1B75A", PREPARO_SOLO: "#6D4B16", PLANTIO: "#A0C64B", COLHEITA: "#3E5923" };
 const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
 
 interface ResTalhao { fazenda: string; talhao: string; atividade: string; ha: number; horas: number; litros: number; dias: Set<string>; maq: Set<string> }
@@ -131,7 +131,7 @@ function AnalisarTrabalho() {
             <ResponsiveContainer>
               <BarChart data={porDia}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="dia" /><YAxis /><Tooltip /><Legend formatter={(v) => <span style={{ color: "#222222" }}>{v}</span>} />
-                {usadas.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR[a] ?? "#7F7F7F"} />)}
+                {usadas.map((a) => <Bar key={a} dataKey={a} name={NOME[a] ?? a} stackId="a" fill={COR_OP[a] ?? "#7F7F7F"} />)}
               </BarChart>
             </ResponsiveContainer>
           </div>

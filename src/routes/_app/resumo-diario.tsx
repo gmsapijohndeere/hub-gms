@@ -1,11 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlarmClock, CalendarDays, Check, ChevronLeft, ChevronRight, FileDown, Siren } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Painel, fmt, fmtHa } from "@/components/gms/kit";
 import { tituloPt } from "@/lib/alertas";
+import { listGeoTalhoes, type GeoTalhao } from "@/lib/adubacao";
 import { COR_JD } from "@/lib/brand";
+import { svgFazenda, imgMaquina, svgTalhao } from "@/lib/icones-relatorio";
 import { useFiltros } from "@/lib/filtros";
 import { useEstadoDado } from "@/lib/pulso";
 import { COR_OP, CSS_DIARIO, NOME_OP, ORDEM_OP, diaPorExtenso, horaCuiaba as hora, htmlRelatorioDiario, nomeOp, nomeRelatorioDiario } from "@/lib/relatorio-diario";
@@ -51,6 +53,7 @@ function RelatorioDiario() {
   }, [pedida]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = useQuery({ queryKey: ["resumo-dia", dia], queryFn: () => getResumoDia(dia), staleTime: dia < somarDias(hoje, -2) ? 3_600_000 : 300_000 });
+  const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000, retry: 1 });
   const escolher = (rs: ResumoFazenda[]) => rs.filter((r) => (!f.fazenda || r.fazenda === f.fazenda) && temDado(r));
   const linhas = escolher(q.data ?? []);
   const ir = (d: string) => { setErro(false); void nav({ search: { dia: d } }); };
@@ -61,9 +64,11 @@ function RelatorioDiario() {
       // no próprio dia busca de novo, para sair com o que a máquina acabou de mandar
       const rs = escolher(await qc.fetchQuery({ queryKey: ["resumo-dia", dia], queryFn: () => getResumoDia(dia), staleTime: dia === hoje ? 0 : 300_000 }));
       if (!rs.length) return;
+      // sem o desenho dos talhões o relatório sai do mesmo jeito, só sem as figuras
+      const contornos = geo.data ?? await qc.fetchQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 }).catch(() => [] as GeoTalhao[]);
       const escopo = rs.length === 1 ? `Fazenda ${rs[0]!.nome}` : f.limitado ? "Suas fazendas" : "Todas as fazendas";
       const geradoEm = new Date().toLocaleString("pt-BR", { timeZone: "America/Cuiaba", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-      imprimirHtml(htmlRelatorioDiario(rs, { dia, ate, comparar, geradoEm, escopo }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
+      imprimirHtml(htmlRelatorioDiario(rs, { dia, ate, comparar, geradoEm, escopo, geo: contornos }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
     } catch { setErro(true); } finally { setGerando(false); }
   }
 
@@ -107,7 +112,7 @@ function RelatorioDiario() {
         ) : (
           <div className="space-y-4">
             {linhas.length > 1 && <Comparativo linhas={linhas} abrir={(z) => f.set({ fazenda: z })} />}
-            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} titulo={linhas.length > 1} comparar={comparar} />)}
+            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} titulo={linhas.length > 1} comparar={comparar} geo={geo.data ?? VAZIO} />)}
           </div>
         )}
     </div>
@@ -141,13 +146,18 @@ function Comparativo({ linhas, abrir }: { linhas: ResumoFazenda[]; abrir: (f: st
   );
 }
 
-function Fazenda({ r, titulo, comparar }: { r: ResumoFazenda; titulo: boolean; comparar: boolean }) {
+const VAZIO: GeoTalhao[] = [];
+/** Desenho gerado pelo próprio VAR (só números e cores), igual ao do PDF. */
+const Figura = ({ svg, className }: { svg: string; className?: string }) => <span className={cn("shrink-0 leading-[0]", className)} dangerouslySetInnerHTML={{ __html: svg }} />;
+
+function Fazenda({ r, titulo, comparar, geo }: { r: ResumoFazenda; titulo: boolean; comparar: boolean; geo: GeoTalhao[] }) {
   const m = somarMotor(r.maquinas);
   const ociosas = r.maquinas.filter((x) => x.ociosoS >= 1800).sort((a, b) => b.ociosoS - a.ociosoS).slice(0, 5);
+  const mapa = useMemo(() => svgFazenda(geo, r.fazenda, r.talhoes, 150, 64), [geo, r]);
   const tarde = r.colheita.filter((c) => c.ini != null).sort((a, b) => b.ini! - a.ini!);
   return (
     <section className="space-y-3">
-      {titulo && <h2 className="pt-2 text-lg font-bold text-secondary">{r.nome}</h2>}
+      {(titulo || mapa) && <div className="flex items-center justify-between gap-4 pt-2"><h2 className="text-lg font-bold text-secondary">{r.nome}</h2>{mapa && <Figura svg={mapa} />}</div>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {r.atividades.map((a) => { const d = comparar ? contraMedia(a) : null; return (
           <div key={`${a.atividade}${a.cultura}`} className="relative overflow-hidden rounded-xl border bg-card p-4 pl-5 shadow-sm">
@@ -178,15 +188,15 @@ function Fazenda({ r, titulo, comparar }: { r: ResumoFazenda; titulo: boolean; c
         {r.talhoes.length > 0 && (
           <Painel titulo="Talhões trabalhados">
             <ul className="-my-1.5 divide-y text-sm">
-              {r.talhoes.map((t) => (
+              {r.talhoes.map((t) => { const fig = svgTalhao(geo, r.fazenda, t.talhao, t.atividade, 34, 28); return (
                 <li key={`${t.talhao}${t.atividade}${t.cultura}`} className="flex items-center gap-3 py-2">
-                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: COR_OP[t.atividade] ?? "#7F7F7F" }} />
+                  {fig ? <Figura svg={fig} /> : <span className="size-2.5 shrink-0 rounded-full" style={{ background: COR_OP[t.atividade] ?? "#7F7F7F" }} />}
                   <span className="min-w-0 flex-1"><b>{t.talhao}</b> <span className="text-muted-foreground">{NOME_OP[t.atividade] ?? t.atividade}</span></span>
                   {t.concluido ? <span className="inline-flex items-center gap-1 rounded-full bg-primary/25 px-2 py-0.5 text-xs font-semibold text-secondary"><Check className="size-3" />Concluído</span>
                     : t.falta != null && t.falta >= 2 ? <span className="text-xs text-muted-foreground">faltam {fmtHa(t.falta)} ha</span> : null}
                   <span className="w-16 shrink-0 text-right font-semibold tabular-nums">{fmtHa(t.ha)} ha</span>
                 </li>
-              ))}
+              ); })}
             </ul>
           </Painel>
         )}
@@ -195,7 +205,7 @@ function Fazenda({ r, titulo, comparar }: { r: ResumoFazenda; titulo: boolean; c
             <ul className="space-y-3 text-sm">
               {ociosas.map((x) => (
                 <li key={x.maquina}>
-                  <div className="mb-1 flex items-baseline justify-between gap-3"><span className="min-w-0 truncate font-medium">{x.maquina}</span><span className="shrink-0 tabular-nums"><b style={{ color: "#B4590B" }}>{hhmm(x.ociosoS)}</b><span className="text-muted-foreground"> de {hhmm(x.motorS)}</span></span></div>
+                  <div className="mb-1 flex items-baseline justify-between gap-3"><span className="flex min-w-0 items-center gap-2 font-medium"><Figura className="w-10 text-center" svg={imgMaquina(x.maquina, x.tipo, 24)} /><span className="truncate">{x.maquina}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: "#B4590B" }}>{hhmm(x.ociosoS)}</b><span className="text-muted-foreground"> de {hhmm(x.motorS)}</span></span></div>
                   <BarraMotor m={x} />
                 </li>
               ))}
@@ -208,7 +218,7 @@ function Fazenda({ r, titulo, comparar }: { r: ResumoFazenda; titulo: boolean; c
         {tarde.length > 0 && (
           <Painel titulo={<span className="inline-flex items-center gap-2"><AlarmClock className="size-4" />Hora em que cada colheitadeira começou</span>} className="lg:col-span-2">
             <ul className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-3">
-              {tarde.map((c) => <li key={c.maquina} className="flex items-baseline justify-between gap-3 border-b pb-1.5"><span className="min-w-0 truncate">{c.maquina}{c.parceiro ? <span className="text-muted-foreground"> · terceiro</span> : ""}</span><span className="shrink-0 tabular-nums"><b style={{ color: c.ini! >= 11 ? "#C23B22" : "#3E5923" }}>{c.ini}h</b><span className="text-muted-foreground"> · {fmtHa(c.ha)} ha</span></span></li>)}
+              {tarde.map((c) => <li key={c.maquina} className="flex items-center justify-between gap-3 border-b pb-1.5"><span className="flex min-w-0 items-center gap-2"><Figura className="w-10 text-center" svg={imgMaquina(c.maquina, "Combine", 24)} /><span className="truncate">{c.maquina}{c.parceiro ? <span className="text-muted-foreground"> · terceiro</span> : ""}</span></span><span className="shrink-0 tabular-nums"><b style={{ color: c.ini! >= 11 ? "#C23B22" : "#3E5923" }}>{c.ini}h</b><span className="text-muted-foreground"> · {fmtHa(c.ha)} ha</span></span></li>)}
             </ul>
           </Painel>
         )}
