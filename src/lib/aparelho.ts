@@ -1,8 +1,9 @@
+import { lerGuardado } from "@/lib/guardado";
 import { getSupabase } from "./supabase";
 
 /** Notificações neste aparelho: permissão do navegador, atalho na tela de início e o endereço que o VAR usa para avisar. */
 export type EstadoAparelho = "sem-suporte" | "instalar" | "bloqueado" | "desligado" | "ligado";
-const LIGADO = "hub-gms:notif:v1";
+const LIGADO = "var-gms:notif:v1";
 
 const nav = () => window.navigator as Navigator & { standalone?: boolean };
 export const ehIphone = () => /iPhone|iPad|iPod/.test(nav().userAgent) || (nav().platform === "MacIntel" && nav().maxTouchPoints > 1);
@@ -92,7 +93,7 @@ export async function desligarOutro(id: number): Promise<void> {
 /** Ao abrir o VAR: o celular troca o endereço de tempos em tempos; quem já tinha ligado continua recebendo. */
 export async function manterAparelho(chave: string | null, finais: string[]): Promise<void> {
   let ligado = false;
-  try { ligado = localStorage.getItem(LIGADO) === "1"; } catch { /* sem armazenamento */ }
+  try { ligado = lerGuardado(LIGADO) === "1"; } catch { /* sem armazenamento */ }
   if (!ligado || !chave || !temPush() || Notification.permission !== "granted") return;
   const a = await assinatura();
   if (!a || !finais.includes(a.endpoint.slice(-12)) || !mesmaChave(a, chave)) await registrar(chave);

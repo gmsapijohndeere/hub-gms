@@ -1,3 +1,4 @@
+import { lerGuardado } from "@/lib/guardado";
 import { useEffect } from "react";
 import { pedirPdfDiario } from "@/lib/pdf-pedido";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
@@ -41,7 +42,7 @@ export function OuvinteNotificacoes() {
 
   useEffect(() => {
     let ligado = false;
-    try { ligado = localStorage.getItem("hub-gms:notif:v1") === "1"; } catch { /* sem armazenamento */ }
+    try { ligado = lerGuardado("var-gms:notif:v1") === "1"; } catch { /* sem armazenamento */ }
     if (!ligado) return;
     void getConfigNotificacao().then((c) => manterAparelho(c.chave, c.aparelhos.map((a) => a.final))).catch(() => undefined);
   }, []);

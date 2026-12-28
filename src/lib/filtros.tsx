@@ -1,3 +1,4 @@
+import { lerGuardado } from "@/lib/guardado";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { format, subDays } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
@@ -40,7 +41,7 @@ export function aplicarAcesso(permitidas: string[] | null | undefined, escolhida
 }
 
 const ymd = (d: Date) => format(d, "yyyy-MM-dd");
-const CHAVE = "hub-gms:filtros:v1";
+const CHAVE = "var-gms:filtros:v1";
 const padrao = (): Estado => ({ safra: SAFRAS[0], fazenda: "", periodo: "7d", de: ymd(subDays(new Date(), 6)), ate: ymd(new Date()) });
 const F = createContext<Ctx | null>(null);
 
@@ -48,7 +49,7 @@ export function FiltrosProvider({ children }: { children: ReactNode }) {
   const [e, setE] = useState<Estado>(padrao);
   const permitidas = useAuth().user?.fazendas ?? null;
   useEffect(() => {
-    try { const raw = localStorage.getItem(CHAVE); if (raw) setE({ ...padrao(), ...(JSON.parse(raw) as Partial<Estado>) }); } catch { /* sem armazenamento */ }
+    try { const raw = lerGuardado(CHAVE); if (raw) setE({ ...padrao(), ...(JSON.parse(raw) as Partial<Estado>) }); } catch { /* sem armazenamento */ }
   }, []);
   const set = (p: Partial<Estado>) => setE((a) => { const n = { ...a, ...p }; try { localStorage.setItem(CHAVE, JSON.stringify(n)); } catch { /* ignora */ } return n; });
   const v = useMemo<Ctx>(() => {

@@ -36,8 +36,8 @@ describe("sessão guardada durante a queda", () => {
   });
   it("reconhece a sessão do Supabase no navegador", () => {
     const arm = (ks: string[]) => ({ length: ks.length, key: (i: number) => ks[i] ?? null });
-    expect(temSessaoGuardada(arm(["hub-gms:filtros:v1", "sb-smcqpshsighimqceumbc-auth-token"]))).toBe(true);
-    expect(temSessaoGuardada(arm(["hub-gms:filtros:v1"]))).toBe(false);
+    expect(temSessaoGuardada(arm(["var-gms:filtros:v1", "sb-smcqpshsighimqceumbc-auth-token"]))).toBe(true);
+    expect(temSessaoGuardada(arm(["var-gms:filtros:v1"]))).toBe(false);
     expect(temSessaoGuardada(null)).toBe(false);
   });
 });

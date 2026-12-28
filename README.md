@@ -1,6 +1,6 @@
-# HUB GMS
+# VAR GMS
 
-Create a project named "HUB GMS", an internal web app (Portuguese pt-BR UI) for GMS Agronegócios, an agricultural company in Mato Grosso, Brazil, with 6 farms (SM Santa Maria, VS Vale do Sol, UI Uirapuru, MJ Maria José, AL Aliança, CR Cristalina). Desktop-first, responsive for mobile.
+Create a project named "VAR GMS", an internal web app (Portuguese pt-BR UI) for GMS Agronegócios, an agricultural company in Mato Grosso, Brazil, with 6 farms (SM Santa Maria, VS Vale do Sol, UI Uirapuru, MJ Maria José, AL Aliança, CR Cristalina). Desktop-first, responsive for mobile.
 
 IMPORTANT: Do NOT create or enable a new backend/database. The data lives in an existing external Supabase project (schema `hub`) that I will connect afterwards. For now, build the app shell with a Supabase client configured through environment variables (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) and a thin data-access layer (src/lib/api.ts) so every screen can be wired later.
 
