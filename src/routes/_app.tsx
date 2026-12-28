@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_app")({
 function Sincronia() { useSincronia(); return null; }
 
 /** Telas da equipe: quem entra só com as fazendas dele não usa. */
-const DA_EQUIPE = ["/conectividade", "/terceiros", "/seletiva", "/planejamento", "/cadastros", "/usuarios", "/sistema"];
+const DA_EQUIPE = ["/terceiros", "/seletiva", "/planejamento", "/cadastros", "/usuarios", "/sistema"];
 
 function AppLayout() {
   const { status, user } = useAuth();
