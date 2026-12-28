@@ -6,6 +6,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Painel, fmt, fmtHa } from "@/components/gms/kit";
 import { tituloPt } from "@/lib/alertas";
 import { listGeoTalhoes, type GeoTalhao } from "@/lib/adubacao";
+import { listAndamento } from "@/lib/andamento";
+import { abertosTexto, andamentoDoDia, descontarAte, faltaNoDia, faltaTexto, feitoTexto, pctTexto, rotuloAbertos, safraDoDia, talhoesTexto, tituloAndamento, type AndamentoFazenda } from "@/lib/andamento-dia";
 import { COR_JD } from "@/lib/brand";
 import { imgMaquina, plataformaDe, svgTalhao } from "@/lib/icones-relatorio";
 import { useFiltros } from "@/lib/filtros";
@@ -13,6 +15,7 @@ import { useEstadoDado } from "@/lib/pulso";
 import { COR_OP, CSS_DIARIO, NOME_OP, ORDEM_OP, diaPorExtenso, horaCuiaba as hora, htmlRelatorioDiario, nomeOp, nomeRelatorioDiario } from "@/lib/relatorio-diario";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { META_USO, contraMedia, getResumoDia, hojeCuiaba, somaHa, somarDias, somarMotor, temDado, type MaquinaDia, type ResumoFazenda } from "@/lib/resumo-dia";
+import { listTrabalhoDia } from "@/lib/trabalho";
 import { hhmm } from "@/lib/utilizacao";
 import { cn } from "@/lib/utils";
 
@@ -53,9 +56,16 @@ function RelatorioDiario() {
   }, [pedida]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = useQuery({ queryKey: ["resumo-dia", dia], queryFn: () => getResumoDia(dia), staleTime: dia < somarDias(hoje, -2) ? 3_600_000 : 300_000 });
-  const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000, retry: 1 });
   const escolher = (rs: ResumoFazenda[]) => rs.filter((r) => (!f.fazenda || r.fazenda === f.fazenda) && temDado(r));
-  const linhas = escolher(q.data ?? []);
+  const and = useQuery({ queryKey: ["andamento", safraDoDia(dia)], queryFn: () => listAndamento(safraDoDia(dia)) });
+  const cursoDe = async (novo: boolean) => {
+    const safra = safraDoDia(dia), l = await qc.fetchQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra), staleTime: novo ? 0 : 300_000 });
+    const fim = descontarAte(l, dia), ini = somarDias(dia, 1);
+    return andamentoDoDia(l, fim ? await qc.fetchQuery({ queryKey: ["trabalho-dia", ini, fim], queryFn: () => listTrabalhoDia(ini, fim), staleTime: 300_000 }) : [], dia);
+  };
+  const curso = useQuery({ queryKey: ["andamento", "curso", dia, and.dataUpdatedAt], queryFn: () => cursoDe(false), enabled: !!and.data, placeholderData: (a: AndamentoFazenda[] | undefined, q0) => (q0?.queryKey[2] === dia ? a : undefined) });
+  const linhas = faltaNoDia(escolher(q.data ?? []), curso.data ?? []);
+  const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000, retry: 1 });
   const ir = (d: string) => { setErro(false); void nav({ search: { dia: d } }); };
 
   async function gerar() {
@@ -66,9 +76,11 @@ function RelatorioDiario() {
       if (!rs.length) return;
       // sem o desenho dos talhões o relatório sai do mesmo jeito, só sem as figuras
       const contornos = geo.data ?? await qc.fetchQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 }).catch(() => [] as GeoTalhao[]);
+      // sem o andamento o relatório também sai, só sem o total da fazenda
+      const andamento = await cursoDe(dia === hoje).catch(() => [] as AndamentoFazenda[]);
       const escopo = rs.length === 1 ? `Fazenda ${rs[0]!.nome}` : f.limitado ? "Suas fazendas" : "Todas as fazendas";
       const geradoEm = new Date().toLocaleString("pt-BR", { timeZone: "America/Cuiaba", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-      imprimirHtml(htmlRelatorioDiario(rs, { dia, ate, comparar, geradoEm, escopo, geo: contornos }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
+      imprimirHtml(htmlRelatorioDiario(faltaNoDia(rs, andamento), { dia, ate, comparar, geradoEm, escopo, andamento, geo: contornos }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
     } catch { setErro(true); } finally { setGerando(false); }
   }
 
@@ -112,7 +124,7 @@ function RelatorioDiario() {
         ) : (
           <div className="space-y-4">
             {linhas.length > 1 && <Comparativo linhas={linhas} abrir={(z) => f.set({ fazenda: z })} />}
-            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} comparar={comparar} geo={geo.data ?? VAZIO} />)}
+            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} comparar={comparar} geo={geo.data ?? VAZIO} curso={(curso.data ?? []).filter((a) => a.fazenda === r.fazenda)} />)}
           </div>
         )}
     </div>
@@ -150,7 +162,22 @@ const VAZIO: GeoTalhao[] = [];
 /** Desenho gerado pelo próprio VAR (só números e cores), igual ao do PDF. */
 const Figura = ({ svg, className }: { svg: string; className?: string }) => <span className={cn("shrink-0 leading-[0]", className)} dangerouslySetInnerHTML={{ __html: svg }} />;
 
-function Fazenda({ r, comparar, geo }: { r: ResumoFazenda; comparar: boolean; geo: GeoTalhao[] }) {
+/** Total da fazenda no plantio e na colheita em curso. */
+function EmCurso({ a }: { a: AndamentoFazenda }) {
+  const cor = COR_OP[a.atividade] ?? "#7F7F7F";
+  return (
+    <div className="relative overflow-hidden rounded-xl border bg-card p-4 pl-5 shadow-sm">
+      <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: cor }} />
+      <div className="text-xs font-medium text-muted-foreground">{tituloAndamento(a)}</div>
+      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3"><span className="text-3xl font-bold tracking-tight text-secondary">{pctTexto(a.pct)}</span><b className="text-lg" style={{ color: a.falta < 0.5 ? "#3E5923" : "#8A5A00" }}>{faltaTexto(a)}</b></div>
+      <div className="mt-2 h-3 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full" style={{ width: `${Math.max(1, Math.min(100, a.pct))}%`, background: cor }} /></div>
+      <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground"><span>{feitoTexto(a)}</span><span>{talhoesTexto(a)}</span></div>
+      {a.abertos.length > 0 && <div className="mt-2 border-t pt-2 text-sm"><span className="text-muted-foreground">{rotuloAbertos(a)}: </span><b>{abertosTexto(a)}</b></div>}
+    </div>
+  );
+}
+
+function Fazenda({ r, comparar, geo, curso }: { r: ResumoFazenda; comparar: boolean; geo: GeoTalhao[]; curso: AndamentoFazenda[] }) {
   const m = somarMotor(r.maquinas);
   const ociosas = r.maquinas.filter((x) => x.ociosoS >= 1800).sort((a, b) => b.ociosoS - a.ociosoS).slice(0, 5);
   const colheu = new Set(r.colheita.map((c) => c.maquina)), plataforma = plataformaDe(r.atividades);
@@ -158,6 +185,7 @@ function Fazenda({ r, comparar, geo }: { r: ResumoFazenda; comparar: boolean; ge
   return (
     <section className="space-y-3">
       <h2 className="pt-2 text-xl font-bold text-secondary">Fazenda {r.nome}</h2>
+      {curso.length > 0 && <div className={cn("grid gap-3", curso.length > 1 && "lg:grid-cols-2")}>{curso.map((a) => <EmCurso key={`${a.atividade}${a.cultura}`} a={a} />)}</div>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {r.atividades.map((a) => { const d = comparar ? contraMedia(a) : null; return (
           <div key={`${a.atividade}${a.cultura}`} className="relative overflow-hidden rounded-xl border bg-card p-4 pl-5 shadow-sm">
