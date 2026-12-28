@@ -11,9 +11,10 @@ import { abertosTexto, andamentoDoDia, descontarAte, faltaNoDia, faltaTexto, fei
 import { COR_JD } from "@/lib/brand";
 import { imgMaquina, plataformaDe, svgTalhao } from "@/lib/icones-relatorio";
 import { useFiltros } from "@/lib/filtros";
+import { EVENTO_PDF, atenderPdfDiario } from "@/lib/pdf-pedido";
 import { useEstadoDado } from "@/lib/pulso";
 import { COR_OP, CSS_DIARIO, NOME_OP, ORDEM_OP, diaPorExtenso, horaCuiaba as hora, htmlRelatorioDiario, nomeOp, nomeRelatorioDiario } from "@/lib/relatorio-diario";
-import { imprimirHtml } from "@/lib/relatorio-html";
+import { ehMovel, imprimirHtml } from "@/lib/relatorio-html";
 import { META_USO, contraMedia, getResumoDia, hojeCuiaba, somaHa, somarDias, somarMotor, temDado, type MaquinaDia, type ResumoFazenda } from "@/lib/resumo-dia";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { hhmm } from "@/lib/utilizacao";
@@ -42,6 +43,7 @@ function RelatorioDiario() {
   const qc = useQueryClient();
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState(false);
+  const [direto, setDireto] = useState(false);
   const hoje = hojeCuiaba(), ontem = somarDias(hoje, -1), dia = pedido && pedido <= hoje ? pedido : ontem;
   const dado = useEstadoDado();
   const ultimo = dado.ate ? dado.ate.toLocaleDateString("sv-SE", { timeZone: "America/Cuiaba" }) : null;
@@ -83,6 +85,19 @@ function RelatorioDiario() {
       imprimirHtml(htmlRelatorioDiario(faltaNoDia(rs, andamento), { dia, ate, comparar, geradoEm, escopo, andamento, geo: contornos }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
     } catch { setErro(true); } finally { setGerando(false); }
   }
+
+  // veio da notificação, no celular: o PDF começa a ser montado sem precisar tocar em mais nada
+  useEffect(() => {
+    const ver = () => { if (atenderPdfDiario() && ehMovel()) setDireto(true); };
+    ver(); window.addEventListener(EVENTO_PDF, ver);
+    return () => window.removeEventListener(EVENTO_PDF, ver);
+  }, []);
+  const pronto = direto && !pedida && !q.isFetching && !gerando;
+  useEffect(() => {
+    if (!pronto) return;
+    setDireto(false);
+    if (linhas.length) void gerar();
+  }, [pronto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pilula = (on: boolean) => cn("h-10 shrink-0 rounded-full border px-4 text-sm font-medium", on ? "border-secondary bg-secondary text-secondary-foreground" : "bg-background");
   return (

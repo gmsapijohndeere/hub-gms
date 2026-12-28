@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { pedirPdfDiario } from "@/lib/pdf-pedido";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
@@ -33,6 +34,7 @@ export function OuvinteNotificacoes() {
   useEffect(() => {
     const ids = /^#?n=([\d,]+)$/.exec(hash)?.[1]?.split(",").map(Number).filter((x) => x > 0);
     if (!ids?.length) return;
+    if (window.location.pathname === "/resumo-diario") pedirPdfDiario();
     router.history.replace(window.location.pathname + window.location.search);
     void lerNotificacoes(ids).then(() => { void qc.invalidateQueries({ queryKey: ["notificacoes"] }); void qc.invalidateQueries({ queryKey: ["pulso"] }); }).catch(() => undefined);
   }, [hash, qc, router]);
