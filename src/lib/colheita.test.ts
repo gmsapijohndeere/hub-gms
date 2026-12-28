@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { andamentoColheita, baseDeColheita, montarTalhoesColheita, posicaoDaColheita, resumirColheita } from "./colheita";
+import { andamentoColheita, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, posicaoDaColheita, resumirColheita } from "./colheita";
 import type { TalhaoPlantio } from "./plantio";
 import type { LinhaOp } from "./relatorio-operacional";
 
@@ -44,5 +44,16 @@ describe("colheita", () => {
     expect(posicaoDaColheita(tres, "2026-01-20")).toBe("2026-01-12"); // sem dado novo, a posição e a previsão ficam no último dia colhido
     expect(r(tres, "2026-01-12", "2026-01-20").projecao).toBe("2026-01-19");
     expect(posicaoDaColheita([], "2026-01-20")).toBe("2026-01-20");
+  });
+  it("sai nas mesmas folhas do plantio, com talhões, cultivar e os textos de colheita", () => {
+    const quad = [[[-55, -13], [-54.9, -13], [-54.9, -13.1], [-55, -13.1]]], g = [...geo.map((x) => ({ ...x, aneis: quad })), { fazenda: "UI", talhao: "UI 09", areaHa: 50, aneis: quad }];
+    const plantados = [{ fazenda: "UI", talhao: "UI 01", variedades: [{ id: 1, nome: "GUAPO", cor: "#112233", ha: 200 }] }] as unknown as TalhaoPlantio[];
+    const rows = [L({ ha: 100, litros: 1200, horas: 20 }), L({ dia: "2026-01-11", ha: 40, horas: 0, litros: null })], ts = montarTalhoesColheita(rows, g, [{ fazenda: "UI", talhao: "UI 01", area: 200 }, { fazenda: "UI", talhao: "UI 02", area: 100 }]);
+    const p = montarRelatorioColheita({ cultura: "SOYBEANS", nomeCultura: "Soja", safra: "25/26", ini: "2025-09-01", fim: "2026-08-31", talhoes: ts, rows, geo: g, plantados });
+    expect(p.map((x) => x.id)).toEqual(["geral", "timeline", "faz:UI", "faz:UI:talhoes", "eficiencia", "maquinas"]);
+    const txt = p.map((x) => x.html.replace(/<style[^]*?<\/style>/g, "").replace(/<[^>]+>/g, " ")).join(" ");
+    expect(txt).not.toMatch(/plant(io|ad|and|ar)|NaN|undefined|Infinity/i);
+    expect(p[2]!.html).toContain("140 de 200 ha · 70,0%");
+    expect(p[2]!.html).toContain("5,0 ha/h"); // a área lançada à mão, sem horas, não infla o rendimento
   });
 });

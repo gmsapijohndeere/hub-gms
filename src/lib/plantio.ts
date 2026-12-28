@@ -120,6 +120,23 @@ export function corVariedade(v: { nome: string; cor: string | null; id: number |
   return FALLBACK[h % FALLBACK.length]!;
 }
 
+/** As mesmas folhas servem ao plantio e à colheita: aqui ficam só as palavras e o que muda de uma para a outra. */
+export interface Textos {
+  oper: "PLANTIO" | "COLHEITA"; Oper: string; oper1: string; titulo: string; andamento: string; nao: string; concl: string; Feito: string; feitos: string; Fazendo: string; aFazer: string; chipFazendo: string; colFeito: string; pctTit: string; pctCol: string;
+  verbo: string; emOper: string; legFalta: string; legFeito: string; fimPlano: string;
+}
+const T_PLANTIO: Textos = {
+  oper: "PLANTIO", Oper: "Plantio", oper1: "do plantio", titulo: "Relatório de Plantio", andamento: "Andamento · Plantio", nao: "plantio não iniciado", concl: "plantio concluído", Feito: "Plantado", feitos: "plantados", Fazendo: "Plantando", aFazer: "A plantar", chipFazendo: "EM PLANTIO", colFeito: "Plantado (ha)", pctTit: "% de plantio", pctCol: "% plantio",
+  verbo: "plantou", emOper: "em plantio", legFalta: "restante", legFeito: "Finalizado", fimPlano: "Fim previsto no Planejamento"
+};
+export const T_COLHEITA: Textos = {
+  oper: "COLHEITA", Oper: "Colheita", oper1: "da colheita", titulo: "Relatório de Colheita", andamento: "Andamento · Colheita", nao: "colheita não iniciada", concl: "colheita concluída", Feito: "Colhido", feitos: "colhidos", Fazendo: "Em colheita", aFazer: "A colher", chipFazendo: "EM COLHEITA", colFeito: "Colhido (ha)", pctTit: "% colhido", pctCol: "% colhido",
+  verbo: "colheu", emOper: "em colheita", legFalta: "a colher", legFeito: "Colhido", fimPlano: "Início previsto no Planejamento"
+};
+/** Textos do relatório que está sendo montado (a montagem é síncrona). */
+let T: Textos = T_PLANTIO;
+const colheita = () => T.oper === "COLHEITA";
+
 export type StatusFaz = "NAO_INICIADO" | "EM_PLANTIO" | "CONCLUIDO";
 export interface ResumoFaz {
   fazenda: string; area: number; plantado: number; restante: number; pct: number | null; talhoes: number; talhoesFeitos: number; talhoesPlantando: number;
@@ -127,6 +144,7 @@ export interface ResumoFaz {
   janelaFim: string; projecao: string; status: StatusFaz; diasMarcados: string[];
   /** ritmo (ha por dia de trabalho, últimos 7 dias efetivos) e dias que faltam: de trabalho e corridos (já considerando a frequência de dias trabalhados). */
   ritmo: number | null; diasTrab: number | null; diasRest: number | null;
+  /** colheita: primeira data prevista no planejamento, para a fazenda que ainda não começou */ inicioPrev?: string;
 }
 
 const soma = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -210,14 +228,14 @@ const COR_FAZ: Record<string, string> = { AL: "#A0C64B", CR: "#3E5923", MJ: "#E1
 export const topo = (titulo: string, destaque = "") => cabecalhoGms({ titulo, destaque });
 /** Texto curto da estimativa de término de uma fazenda. */
 function textoTermino(r: ResumoFaz): { data: string; detalhe: string } {
-  if (r.status === "CONCLUIDO") return { data: dmy(r.ultimo), detalhe: "plantio concluído" };
-  if (!r.projecao || r.diasRest == null) return { data: "—", detalhe: r.status === "NAO_INICIADO" ? "plantio não iniciado" : "sem ritmo recente" };
-  return { data: dmy(r.projecao), detalhe: `em ~${r.diasRest} dias · ${r.diasTrab} dias de plantio a ${fmt(r.ritmo, 0)} ha/dia` };
+  if (r.status === "CONCLUIDO") return { data: dmy(r.ultimo), detalhe: T.concl };
+  if (!r.projecao || r.diasRest == null) return { data: "—", detalhe: r.status === "NAO_INICIADO" ? `${T.nao}${r.inicioPrev ? ` · início previsto ${dmy(r.inicioPrev)}` : ""}` : colheita() && r.ritmo != null && r.diasEfetivos <= 3 ? "a partir do 3º dia inteiro de colheita" : "sem ritmo recente" };
+  return { data: dmy(r.projecao), detalhe: `em ~${r.diasRest} dias · ${r.diasTrab} dias de ${T.Oper.toLowerCase()} a ${fmt(r.ritmo, 0)} ha/dia` };
 }
 const kpi = (rot: string, val: string, cor = "#A0C64B") => `<div class="kpi" style="border-top-color:${cor}"><small>${esc(rot)}</small><b>${esc(val)}</b></div>`;
 const barra = (pct: number | null, cor = "#8DB63C") => `<div class="bar"><i style="width:${Math.min(100, Math.max(0, pct ?? 0)).toFixed(1)}%;background:${cor}"></i></div>`;
 const chipStatus = (st: StatusFaz) => {
-  const [t, bg, fg] = st === "CONCLUIDO" ? ["CONCLUÍDO", "#A0C64B", "#222"] : st === "EM_PLANTIO" ? ["EM PLANTIO", "#2E9B3E", "#fff"] : ["NÃO INICIADO", "#9a968a", "#fff"];
+  const [t, bg, fg] = st === "CONCLUIDO" ? ["CONCLUÍDO", "#A0C64B", "#222"] : st === "EM_PLANTIO" ? [T.chipFazendo, colheita() ? "#D9703F" : "#2E9B3E", "#fff"] : ["NÃO INICIADO", "#9a968a", "#fff"];
   return `<span class="chip" style="background:${bg};color:${fg}">${t}</span>`;
 };
 
@@ -231,6 +249,8 @@ export interface EntradaRelatorio {
   /** Plantio por turno (só quando a cultura está configurada com 2 turnos e há coleta por hora). */
   turnos?: TurnoDia[] | undefined;
   turnoCfg?: TurnoCfg | undefined;
+  /** Relatório de colheita: textos, resumo por fazenda com as contas da colheita, operadores e as folhas de talhões. */
+  textos?: Textos | undefined; resumo?: Map<string, ResumoFaz> | undefined; operadores?: DiaPlantio[] | undefined; porTalhao?: ((fazenda: string) => string) | undefined;
 }
 
 /**
@@ -432,8 +452,16 @@ export function svgMapaPlantio(geo: GeoTalhao[], talhoes: TalhaoPlantio[], fazen
  * (em negrito o talhão em que ela é a principal). O quadro vai ao lado do mapa (mapa alto) ou embaixo (mapa largo), o que deixar
  * o mapa maior, e a letra é ajustada para tudo caber sem cortar.
  */
-interface ItemVar { nome: string; cor: string; ha: number; pct: number; tals: { nome: string; principal: boolean }[] }
-function itensVariedades(ts: TalhaoPlantio[]): ItemVar[] {
+interface ItemVar { nome: string; cor: string; ha: number; pct: number; /** colheita: ha já colhidos dessa variedade */ feito?: number; tals: { nome: string; principal: boolean }[] }
+function itensVariedades(ts0: TalhaoPlantio[]): ItemVar[] {
+  if (colheita()) {
+    // na colheita a lista traz tudo o que foi plantado e quanto já saiu de cada variedade
+    const feito = new Map(haPorVariedade(ts0).map((v) => [`${v.id ?? "x"}|${v.nome}`, v.ha]));
+    return listarVariedades(ts0.map((t) => ({ ...t, realizado: t.meta }))).map((v) => ({ ...v, feito: feito.get(v.chave) ?? 0 }));
+  }
+  return listarVariedades(ts0);
+}
+function listarVariedades(ts: TalhaoPlantio[]): (ItemVar & { chave: string })[] {
   const base = haPorVariedade(ts.filter((t) => t.meta > 0)).filter((v) => v.ha > 0);
   const total = soma(base.map((v) => v.ha));
   const porK = new Map(base.map((v) => [`${v.id ?? "x"}|${v.nome}`, { ...v, tals: new Map<string, boolean>() }] as const));
@@ -443,8 +471,8 @@ function itensVariedades(ts: TalhaoPlantio[]): ItemVar[] {
     const top = [...vs].sort((a, b) => b.ha - a.ha)[0];
     for (const v of vs) porK.get(`${v.id ?? "x"}|${v.nome}`)?.tals.set(t.talhao, v === top);
   }
-  return [...porK.values()].map((v) => ({
-    nome: v.nome, cor: v.cor, ha: v.ha, pct: total > 0 ? (100 * v.ha) / total : 0,
+  return [...porK.entries()].map(([chave, v]) => ({
+    chave, nome: v.nome, cor: v.cor, ha: v.ha, pct: total > 0 ? (100 * v.ha) / total : 0,
     tals: [...v.tals.entries()].sort((a, b) => a[0].localeCompare(b[0], "pt-BR", { numeric: true })).map(([nome, principal]) => ({ nome, principal })),
   }));
 }
@@ -458,7 +486,7 @@ function ajustarLista(itens: ItemVar[], larg: number, alt: number, colunas: numb
       const alturas = itens.map((it) => {
         const chars = it.tals.reduce((a, t) => a + t.nome.length + 3, 0);
         const linhas = it.tals.length ? Math.ceil((chars * 0.56 * ft) / w) : 0;
-        const cab = Math.ceil(((it.nome.length + 15) * 0.6 * f + 16) / w);
+        const cab = Math.ceil(((it.nome.length + (it.feito == null ? 15 : 22)) * 0.6 * f + 16) / w);
         return cab * f * 1.3 + linhas * ft * 1.28 + 4;
       });
       // colunas preenchidas em ordem (como o CSS column-count), equilibradas
@@ -474,12 +502,13 @@ function ajustarLista(itens: ItemVar[], larg: number, alt: number, colunas: numb
 }
 function htmlVariedades(itens: ItemVar[], f: number, cols: number): string {
   if (!itens.length) return `<div class="ovt">Cultivares plantadas</div><div class="vt">Sem plantio registrado.</div>`;
-  const lin = itens.map((v) => `<div class="vl"><div class="vh"><em><i style="background:${v.cor}"></i><b>${esc(v.nome)}</b></em><span>${v.ha < 0.5 ? "< 1" : fmt(v.ha, 0)} ha · ${v.pct < 0.5 ? "< 1" : fmt(v.pct, 0)}%</span></div>${v.tals.length ? `<div class="vt">${v.tals.map((t) => { const n = esc(t.nome).replace(/ /g, "&nbsp;"); return t.principal ? `<b>${n}</b>` : n; }).join(" · ")}</div>` : ""}</div>`).join("");
-  return `<div class="ovt">Cultivares plantadas · ${itens.length} <span>negrito = variedade principal do talhão</span></div><div class="ovg" style="font-size:${f.toFixed(2)}px;column-count:${cols}">${lin}</div>`;
+  const lin = itens.map((v) => `<div class="vl"><div class="vh"><em><i style="background:${v.cor}"></i><b>${esc(v.nome)}</b></em><span>${v.feito != null ? `${fmt(v.feito, 0)} de ${fmt(v.ha, 0)} ha · ${pct1(v.ha > 0 ? (100 * v.feito) / v.ha : 0)}` : `${v.ha < 0.5 ? "< 1" : fmt(v.ha, 0)} ha · ${v.pct < 0.5 ? "< 1" : fmt(v.pct, 0)}%`}</span></div>${v.tals.length ? `<div class="vt">${v.tals.map((t) => { const n = esc(t.nome).replace(/ /g, "&nbsp;"); return t.principal ? `<b>${n}</b>` : n; }).join(" · ")}</div>` : ""}</div>`).join("");
+  return `<div class="ovt">${colheita() ? "Colhido por cultivar" : "Cultivares plantadas"} · ${itens.length} <span>negrito = variedade principal do talhão</span></div><div class="ovg" style="font-size:${f.toFixed(2)}px;column-count:${cols}">${lin}</div>`;
 }
 /** Caixa do mapa da fazenda (700 × 466 px úteis no A4 paisagem): escolhe lado ou embaixo para a lista de variedades. */
 function mapaComVariedades(svg: string, ts: TalhaoPlantio[]): string {
   const itens = itensVariedades(ts);
+  if (colheita() && !itens.length) return `<div class="mapa mapaov"><div class="mapasvg">${svg}</div></div>`;
   const W = 700, H = 466; // área útil dentro do cartão do mapa (px, A4 paisagem)
   const vb = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
   const mw = vb ? Number(vb[1]) : 1, mh = vb ? Number(vb[2]) : 1;
@@ -504,9 +533,9 @@ function mapaComVariedades(svg: string, ts: TalhaoPlantio[]): string {
 
 function legendaStatus(cores: CoresStatus, nomeCultura: string, porVariedade = false): string {
   const it = (c: string, t: string) => `<span><i style="background:${c}"></i>${esc(t)}</span>`;
-  const sem = it(cores.sem, `Sem plantio (talhão sem ${nomeCultura.toLowerCase()})`);
+  const sem = it(cores.sem, colheita() ? `Talhão sem ${nomeCultura.toLowerCase()}` : `Sem plantio (talhão sem ${nomeCultura.toLowerCase()})`);
   if (porVariedade) return `<div class="legmapa">${it("linear-gradient(90deg,#7B2FBE,#F28C28)", "Área plantada (cor da variedade)")}${it(cores.falta, `${nomeCultura} restante`)}${sem}</div>`;
-  return `<div class="legmapa">${it(cores.plantando, "Plantando")}${it(cores.falta, `${nomeCultura} restante`)}${it(cores.finalizadoPorVariedade ? "linear-gradient(90deg,#7B2FBE,#F28C28)" : cores.finalizado, "Finalizado")}${sem}</div>`;
+  return `<div class="legmapa">${it(cores.plantando, T.Fazendo)}${it(cores.falta, `${nomeCultura} ${T.legFalta}`)}${it(cores.finalizadoPorVariedade ? "linear-gradient(90deg,#7B2FBE,#F28C28)" : cores.finalizado, T.legFeito)}${sem}</div>`;
 }
 
 // ---- linha do tempo ---------------------------------------------------------------------------
@@ -515,15 +544,22 @@ const ICONE_PLANTA = (x: number, y: number) => `<path d="M${x} ${y}V${y - 13}M${
 const CONJUNTO_PLANTIO = (x: number, yb: number) =>
   `<image href="/icones/maquinas/plantadeira.png?v=3" x="${x + 2}" y="${yb - 17}" width="24" height="17" preserveAspectRatio="xMidYMax meet"/><image href="/icones/maquinas/trator.png?v=3" x="${x + 24}" y="${yb - 24}" width="35" height="24" preserveAspectRatio="xMidYMax meet"/>`;
 
+/** Colheita: feixe colhido no dia e a colheitadeira parada no último dia. */
+const ICONE_COLHEU = (x: number, y: number) => `<path d="M${x} ${y}V${y - 9}" stroke="#B9572B" stroke-width="1.2" stroke-linecap="round"/><path d="M${x} ${y - 15}q3 3.5 0 7q-3 -3.5 0 -7M${x} ${y - 5}q-5 -.5 -5 -5.5q5 .5 5 5.5M${x} ${y - 5}q5 -.5 5 -5.5q-5 .5 -5 5.5" fill="#E38966" stroke="#B9572B" stroke-width=".7"/>`;
+let imgColheita = "/icones/maquinas/colheitadeira-soja.png?v=3";
+const CONJUNTO = (x: number, yb: number) => (colheita() ? `<image href="${imgColheita}" x="${x + 4}" y="${yb - 25}" width="42" height="25" preserveAspectRatio="xMidYMax meet"/>` : CONJUNTO_PLANTIO(x, yb));
+const ICONE_DIA = (x: number, y: number) => (colheita() ? ICONE_COLHEU(x, y) : ICONE_PLANTA(x, y));
+
 interface EscalaTl { ini: number; fim: number; W: number; pad: number; X: (d: string | number) => number }
 function escalaTl(ini: number, fim: number, W = 740, pad = 14): EscalaTl {
   return { ini, fim, W, pad, X: (d) => pad + (((typeof d === "number" ? d : ms(d)) - ini) / (fim - ini)) * (W - 2 * pad) };
 }
 function eixoTl(es: EscalaTl): string {
   let ticks = "";
+  const semanas = Math.max(1, Math.ceil((es.fim - es.ini) / DIA_MS / 7 / 16)); // período longo: menos datas, para não encavalar
   for (let t = es.ini; t <= es.fim; t += DIA_MS) {
     const dt = new Date(t), dia = dt.getUTCDate();
-    if (Math.round((t - es.ini) / DIA_MS) % 7 === 0) ticks += `<line x1="${es.X(t).toFixed(1)}" x2="${es.X(t).toFixed(1)}" y1="14" y2="20" stroke="#999"/><text x="${es.X(t).toFixed(1)}" y="10" font-size="8" text-anchor="middle" fill="#555">${String(dia).padStart(2, "0")}/${String(dt.getUTCMonth() + 1).padStart(2, "0")}</text>`;
+    if (Math.round((t - es.ini) / DIA_MS) % (7 * semanas) === 0) ticks += `<line x1="${es.X(t).toFixed(1)}" x2="${es.X(t).toFixed(1)}" y1="14" y2="20" stroke="#999"/><text x="${es.X(t).toFixed(1)}" y="10" font-size="8" text-anchor="middle" fill="#555">${String(dia).padStart(2, "0")}/${String(dt.getUTCMonth() + 1).padStart(2, "0")}</text>`;
   }
   return `<svg viewBox="0 0 ${es.W} 22" style="width:100%;display:block">${ticks}<line x1="${es.pad}" x2="${es.W - es.pad}" y1="20" y2="20" stroke="#bbb"/></svg>`;
 }
@@ -532,30 +568,39 @@ function linhaTl(f: string, r: ResumoFaz, es: EscalaTl, H = 60): string {
   const { X } = es, y0 = 40;
   let svg = `<line x1="${es.pad}" x2="${es.W - es.pad}" y1="${y0}" y2="${y0}" stroke="#D9D4C7" stroke-width="2"/>`;
   for (let t = es.ini; t <= es.fim; t += DIA_MS) { if (Math.round((t - es.ini) / DIA_MS) % 7 === 0) svg += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="6" y2="${y0}" stroke="#EDEAE0"/>`; }
-  for (const d of r.diasMarcados) svg += ICONE_PLANTA(+X(d).toFixed(1), y0 - 2);
+  for (const d of r.diasMarcados) svg += ICONE_DIA(+X(d).toFixed(1), y0 - 2);
   if (r.inicio) svg += `<text x="${X(r.inicio).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#3E5923" font-weight="700">${dmy(r.inicio)}</text>`;
   if (r.ultimo && r.ultimo !== r.inicio && !r.projecao) svg += `<text x="${X(r.ultimo).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#3E5923" font-weight="700">${dmy(r.ultimo)}</text>`;
   if (r.ultimo && r.ultimo !== r.inicio && r.projecao) svg += `<text x="${(X(r.ultimo) - 2).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#3E5923" font-weight="700">${dmy(r.ultimo)}</text>`;
-  if (r.status === "EM_PLANTIO" && r.ultimo) svg += CONJUNTO_PLANTIO(+X(r.ultimo).toFixed(1), y0 + 3);
+  if (r.status === "EM_PLANTIO" && r.ultimo) svg += CONJUNTO(+X(r.ultimo).toFixed(1), y0 + 3);
+  if (r.status === "NAO_INICIADO" && r.inicioPrev) svg += `<line x1="${X(r.inicioPrev).toFixed(1)}" x2="${X(r.inicioPrev).toFixed(1)}" y1="6" y2="${y0 + 4}" stroke="#C9A23D" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M${X(r.inicioPrev).toFixed(1)} 6l9 4l-9 4z" fill="#E1B75A"/><text x="${(X(r.inicioPrev) + 11).toFixed(1)}" y="12" font-size="8.5" font-weight="700" fill="#6D4B16">início ${dmy(r.inicioPrev)}</text>`;
   const fimPrev = r.janelaFim;
   if (fimPrev && r.status !== "CONCLUIDO") svg += `<line x1="${X(fimPrev).toFixed(1)}" x2="${X(fimPrev).toFixed(1)}" y1="6" y2="${y0 + 4}" stroke="#C9A23D" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M${X(fimPrev).toFixed(1)} 6l9 4l-9 4z" fill="#E1B75A"/><text x="${(X(fimPrev) + 11).toFixed(1)}" y="12" font-size="8.5" font-weight="700" fill="#6D4B16">${dmy(fimPrev)}</text>`;
   if (r.projecao) svg += `<line x1="${X(r.projecao).toFixed(1)}" x2="${X(r.projecao).toFixed(1)}" y1="16" y2="${y0 + 4}" stroke="#4A90A4" stroke-width="1.2" stroke-dasharray="1.5 2"/><text x="${X(r.projecao).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#2c6c80" font-weight="700">proj. ${dmy(r.projecao)}</text>`;
   if (r.status === "CONCLUIDO" && r.ultimo) svg += `<circle cx="${(X(r.ultimo) + 9).toFixed(1)}" cy="${y0 - 8}" r="6" fill="#3E5923"/><path d="M${(X(r.ultimo) + 6).toFixed(1)} ${y0 - 8}l2.2 2.4l4 -4.4" stroke="#fff" stroke-width="1.5" fill="none"/>`;
   const cal = r.diasCalendario ? `${r.diasCalendario} dias corridos` : "";
   return `<div class="tl"><div class="tln"><b>${esc(f)}</b><small>${esc(NOME_FAZENDA[f] ?? f)}</small></div><div class="tls"><svg viewBox="0 0 ${es.W} ${H}" style="width:100%;display:block">${svg}</svg></div>
-<div class="tli"><div><b>${r.diasEfetivos}</b> dias em plantio <small>${esc(cal)}</small></div><div><b>${r.maquinas}</b> máquinas</div><div><b>${fmt(r.plantado, 0)}</b> de ${fmt(r.area, 0)} ha</div><div>Início ${dmy(r.inicio)} · último ${dmy(r.ultimo)}</div><div>Término est. <b>${textoTermino(r).data}</b></div><div class="tlp">${pct1(r.pct)} ${chipStatus(r.status)}</div></div></div>`;
+<div class="tli"><div><b>${r.diasEfetivos}</b> dias ${T.emOper} <small>${esc(cal)}</small></div><div><b>${r.maquinas}</b> máquinas</div><div><b>${fmt(r.plantado, 0)}</b> de ${fmt(r.area, 0)} ha</div><div>${r.inicio || !r.inicioPrev ? `Início ${dmy(r.inicio)} · último ${dmy(r.ultimo)}` : `Início previsto ${dmy(r.inicioPrev)}`}</div><div>Término est. <b>${textoTermino(r).data}</b></div><div class="tlp">${pct1(r.pct)} ${chipStatus(r.status)}</div></div></div>`;
 }
-const legendaTl = () => `<div class="legmapa"><span><svg width="12" height="14" viewBox="-8 -15 16 16" style="vertical-align:-3px">${ICONE_PLANTA(0, 0)}</svg> Dia efetivo de plantio (≥ 1 ha)</span><span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> Fim previsto no Planejamento</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span><span><img src="/icones/maquinas/trator.png?v=3" alt="" style="height:11px;width:auto;vertical-align:-2px"> Plantio em andamento (última posição)</span></div>`;
+const legendaTl = () => colheita()
+  ? `<div class="legmapa"><span><svg width="12" height="14" viewBox="-8 -16 16 17" style="vertical-align:-3px">${ICONE_COLHEU(0, 0)}</svg> Dia de colheita (≥ 1 ha)</span><span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> ${T.fimPlano}</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span><span><img src="${imgColheita}" alt="" style="height:12px;width:auto;vertical-align:-2px"> Colheita em andamento (última posição)</span></div>`
+  : `<div class="legmapa"><span><svg width="12" height="14" viewBox="-8 -15 16 16" style="vertical-align:-3px">${ICONE_PLANTA(0, 0)}</svg> Dia efetivo de plantio (≥ 1 ha)</span><span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> Fim previsto no Planejamento</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span><span><img src="/icones/maquinas/trator.png?v=3" alt="" style="height:11px;width:auto;vertical-align:-2px"> Plantio em andamento (última posição)</span></div>`;
 const tlInicio = (safra: string) => ms(`20${safra.slice(0, 2)}-09-01`);
+/** Janela da linha do tempo: no plantio começa em 01/09; na colheita, uma semana antes do primeiro início (real ou previsto). */
+function janelaTl(e: EntradaRelatorio, rs: ResumoFaz[], base: string): [number, number] {
+  const fins = rs.flatMap((r) => [r.ultimo, r.janelaFim, r.projecao, base]).filter(Boolean).map(ms);
+  if (!colheita()) return [tlInicio(e.safra), Math.max(ms(`20${e.safra.slice(0, 2)}-11-15`), ...fins) + 5 * DIA_MS];
+  const ini = Math.min(...rs.flatMap((r) => [r.inicio, r.inicioPrev ?? ""]).filter(Boolean).map(ms), ms(base)) - 5 * DIA_MS;
+  const prev = rs.map((r) => (r.status === "NAO_INICIADO" ? r.inicioPrev ?? "" : "")).filter(Boolean).map((d) => ms(d) + 4 * DIA_MS);
+  return [ini, Math.max(ini + 42 * DIA_MS, ...fins, ...prev) + 5 * DIA_MS];
+}
 
 function paginaTimeline(e: EntradaRelatorio, res: Map<string, ResumoFaz>, base: string, titulo: string, rodape: string, nomeCultura: string): Pagina {
   const lista = Object.keys(NOME_FAZENDA).filter((f) => res.has(f));
-  const ini = tlInicio(e.safra);
-  const todas = lista.flatMap((f) => [res.get(f)!.ultimo, res.get(f)!.janelaFim, res.get(f)!.projecao, base]).filter(Boolean).map(ms);
-  const fim = Math.max(ms(`20${e.safra.slice(0, 2)}-11-15`), ...todas) + 5 * DIA_MS;
+  const [ini, fim] = janelaTl(e, lista.map((f) => res.get(f)!), base);
   const es = escalaTl(ini, fim);
   const linhas = lista.map((f) => linhaTl(f, res.get(f)!, es)).join("");
-  const html = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Linha do tempo — Plantio ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Posição em ${dmy(base)} · cada marca é um dia em que a fazenda plantou pelo menos 1 ha</div>
+  const html = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Linha do tempo — ${T.Oper} ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Posição em ${dmy(base)} · cada marca é um dia em que a fazenda ${T.verbo} pelo menos 1 ha</div>
 <div class="cartao" style="padding:8px 12px 8px"><div class="tl"><div class="tln"></div><div class="tls">${eixoTl(es)}</div><div class="tli"></div></div>${linhas}${legendaTl()}</div>
 </div>${rodape}</div>`;
   return { id: "timeline", titulo: "Linha do tempo", html };
@@ -563,10 +608,9 @@ function paginaTimeline(e: EntradaRelatorio, res: Map<string, ResumoFaz>, base: 
 
 /** Linha do tempo só da fazenda, para ficar no pé da página dela. */
 function blocoTimelineFazenda(e: EntradaRelatorio, f: string, r: ResumoFaz, base: string): string {
-  const ini = tlInicio(e.safra);
-  const fim = Math.max(ms(`20${e.safra.slice(0, 2)}-11-15`), ...[r.ultimo, r.janelaFim, r.projecao, base].filter(Boolean).map(ms)) + 5 * DIA_MS;
+  const [ini, fim] = janelaTl(e, [r], base);
   const es = escalaTl(ini, fim, 1000, 14);
-  return `<div class="cartao tlcard"><div class="ct">Linha do tempo — plantio da fazenda</div><div style="padding:0 10px"><div class="tl"><div class="tln"></div><div class="tls">${eixoTl(es)}</div><div class="tli"></div></div>${linhaTl(f, r, es, 54)}${legendaTl()}</div></div>`;
+  return `<div class="cartao tlcard"><div class="ct">Linha do tempo — ${T.Oper.toLowerCase()} da fazenda</div><div style="padding:0 10px"><div class="tl"><div class="tln"></div><div class="tls">${eixoTl(es)}</div><div class="tli"></div></div>${linhaTl(f, r, es, 54)}${legendaTl()}</div></div>`;
 }
 
 /** Eficiência da fazenda (no lugar da lista de cultivares do painel esquerdo). */
@@ -579,9 +623,9 @@ function cartaoEficienciaFazenda(dias: DiaPlantio[], f: string, r: ResumoFaz): s
   const tile = (rot: string, val: string, sub = "") => `<div class="ef"><small>${esc(rot)}</small><b>${esc(val)}</b>${sub ? `<em>${esc(sub)}</em>` : ""}</div>`;
   const maq = ranking(rows, (d) => d.maquina).filter((x) => x.nome !== "—").slice(0, 6);
   const tab = maq.length
-    ? `<table class="tb"><thead><tr><th>Máquina</th><th>ha</th><th>ha/h</th><th>L/ha</th></tr></thead><tbody>${maq.map((x) => `<tr><td><b>${esc(x.nome)}</b></td><td>${fmt(x.ha, 0)}</td><td>${x.horas > 0 ? fmt(x.ha / x.horas) : "—"}</td><td>${x.ha > 0 && x.litros > 0 ? fmt(x.litros / x.ha) : "—"}</td></tr>`).join("")}</tbody></table>`
+    ? `<table class="tb"><thead><tr><th>Máquina</th><th>ha</th><th>ha/h</th><th>L/ha</th></tr></thead><tbody>${maq.map((x) => `<tr><td><b>${esc(x.nome)}</b></td><td>${fmt(x.ha, 0)}</td><td>${x.horas > 0 ? fmt(x.haH / x.horas) : "—"}</td><td>${x.ha > 0 && x.litros > 0 ? fmt(x.litros / x.ha) : "—"}</td></tr>`).join("")}</tbody></table>`
     : `<div class="vt" style="padding:4px 10px">Sem dados de máquinas.</div>`;
-  return `<div class="cartao" style="flex:1"><div class="ct">Eficiência do plantio</div><div class="efi">${tile("Área por dia", r.haDia != null ? `${fmt(r.haDia, 0)} ha` : "—", "dia efetivo")}${tile("Rendimento", r.haHora != null ? `${fmt(r.haHora)} ha/h` : "—", "máquina trabalhando")}${tile("Combustível", r.lHa != null ? `${fmt(r.lHa)} L/ha` : "—")}${tile("Dias em plantio", String(r.diasEfetivos), r.diasCalendario ? `${r.diasCalendario} dias corridos` : "")}${tile("Máquinas", String(r.maquinas))}${tile("Melhor dia", melhor[0] ? `${fmt(melhor[1], 0)} ha` : "—", melhor[0] ? dmy(melhor[0]) : "")}</div>${tab}</div>`;
+  return `<div class="cartao" style="flex:1"><div class="ct">Eficiência ${T.oper1}</div><div class="efi">${tile("Área por dia", r.haDia != null ? `${fmt(r.haDia, 0)} ha` : "—", "dia efetivo")}${tile("Rendimento", r.haHora != null ? `${fmt(r.haHora)} ha/h` : "—", "máquina trabalhando")}${tile("Combustível", r.lHa != null ? `${fmt(r.lHa)} L/ha` : "—")}${tile(`Dias ${T.emOper}`, String(r.diasEfetivos), r.diasCalendario ? `${r.diasCalendario} dias corridos` : "")}${tile("Máquinas", String(r.maquinas))}${tile("Melhor dia", melhor[0] ? `${fmt(melhor[1], 0)} ha` : "—", melhor[0] ? dmy(melhor[0]) : "")}</div>${tab}</div>`;
 }
 
 // ---- gráficos de eficiência -------------------------------------------------------------------
@@ -599,8 +643,8 @@ function graficoDiario(dias: DiaPlantio[], fazs: string[], altura = 150): string
   const W = 900, H = altura, pl = 34, pb = 16, pt = 6;
   const tot = (d: string) => soma([...(porDia.get(d)?.values() ?? [])]);
   const max = Math.max(...ds.map(tot), 1);
-  const topo10 = Math.ceil(max / 200) * 200;
-  const bw = (W - pl - 4) / nd;
+  const passo = max > 200 ? 200 : max > 80 ? 40 : 20, topo10 = Math.ceil(max / passo) * passo;
+  const bw = Math.min(46, (W - pl - 4) / nd); // nos primeiros dias a barra não toma a folha toda
   let bars = "";
   for (let i = 0; i < nd; i++) {
     const d = iso(t0 + i * DIA_MS), m = porDia.get(d);
@@ -621,32 +665,32 @@ function graficoDiario(dias: DiaPlantio[], fazs: string[], altura = 150): string
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${eixo}${bars}</svg><div class="legmapa">${leg}</div>`;
 }
 
-interface Rank { nome: string; fazs: string; ha: number; horas: number; litros: number; dias: number }
+interface Rank { nome: string; fazs: string; ha: number; /** ha das linhas com horas: base do ha/h */ haH: number; horas: number; litros: number; dias: number }
 function ranking(dias: DiaPlantio[], chave: (d: DiaPlantio) => string): Rank[] {
-  const m = new Map<string, { ha: number; horas: number; litros: number; dias: Set<string>; fz: Set<string> }>();
+  const m = new Map<string, { ha: number; haH: number; horas: number; litros: number; dias: Set<string>; fz: Set<string> }>();
   for (const d of dias) {
     const k = chave(d);
-    const a = m.get(k) ?? { ha: 0, horas: 0, litros: 0, dias: new Set<string>(), fz: new Set<string>() };
-    a.ha += d.ha; a.horas += d.horas; a.litros += d.litros; if (d.ha >= 0.5) a.dias.add(d.dia); a.fz.add(d.fazenda);
+    const a = m.get(k) ?? { ha: 0, haH: 0, horas: 0, litros: 0, dias: new Set<string>(), fz: new Set<string>() };
+    a.ha += d.ha; a.horas += d.horas; if (d.horas > 0) a.haH += d.ha; a.litros += d.litros; if (d.ha >= 0.5) a.dias.add(d.dia); a.fz.add(d.fazenda);
     m.set(k, a);
   }
-  return [...m.entries()].map(([nome, a]) => ({ nome, fazs: [...a.fz].sort().join(", "), ha: a.ha, horas: a.horas, litros: a.litros, dias: a.dias.size })).sort((a, b) => b.ha - a.ha);
+  return [...m.entries()].map(([nome, a]) => ({ nome, fazs: [...a.fz].sort().join(", "), ha: a.ha, haH: a.haH, horas: a.horas, litros: a.litros, dias: a.dias.size })).sort((a, b) => b.ha - a.ha);
 }
-const tabelaRank = (titulo: string, col: string, rs: Rank[]) => `<div class="cartao"><div class="ct">${esc(titulo)}</div><table class="tb"><thead><tr><th>${esc(col)}</th><th>Faz.</th><th>ha</th><th>Horas</th><th>ha/h</th><th>L/ha</th><th>Dias</th></tr></thead><tbody>${rs.map((r) => `<tr><td><b>${esc(r.nome)}</b></td><td>${esc(r.fazs)}</td><td>${fmt(r.ha, 0)}</td><td>${fmt(r.horas, 0)}</td><td>${r.horas > 0 ? fmt(r.ha / r.horas) : "—"}</td><td>${r.ha > 0 && r.litros > 0 ? fmt(r.litros / r.ha) : "—"}</td><td>${r.dias}</td></tr>`).join("")}</tbody></table></div>`;
+const tabelaRank = (titulo: string, col: string, rs: Rank[]) => `<div class="cartao"><div class="ct">${esc(titulo)}</div><table class="tb"><thead><tr><th>${esc(col)}</th><th>Faz.</th><th>ha</th><th>Horas</th><th>ha/h</th><th>L/ha</th><th>Dias</th></tr></thead><tbody>${rs.map((r) => `<tr><td><b>${esc(r.nome)}</b></td><td>${esc(r.fazs)}</td><td>${fmt(r.ha, 0)}</td><td>${fmt(r.horas, 0)}</td><td>${r.horas > 0 ? fmt(r.haH / r.horas) : "—"}</td><td>${r.ha > 0 && r.litros > 0 ? fmt(r.litros / r.ha) : "—"}</td><td>${r.dias}</td></tr>`).join("")}</tbody></table></div>`;
 
 function paginasEficiencia(e: EntradaRelatorio, res: Map<string, ResumoFaz>, titulo: string, rodape: string, nomeCultura: string, lista: string[]): Pagina[] {
   const rows = e.dias.filter((d) => res.has(d.fazenda));
-  const totHa = soma(rows.map((r) => r.ha)), totH = soma(rows.map((r) => r.horas)), totL = soma(rows.map((r) => r.litros));
+  const totHa = soma(rows.map((r) => r.ha)), totHaH = soma(rows.filter((r) => r.horas > 0).map((r) => r.ha)), totH = soma(rows.map((r) => r.horas)), totL = soma(rows.map((r) => r.litros));
   const efet = soma(lista.map((f) => res.get(f)!.diasEfetivos));
   const plantadoGms = soma(lista.map((f) => res.get(f)!.plantado));
   const melhor = (() => { const m = new Map<string, number>(); for (const r of rows) m.set(r.dia, (m.get(r.dia) ?? 0) + r.ha); let b = ["", 0] as [string, number]; for (const [d, v] of m) if (v > b[1]) b = [d, v]; return b; })();
-  const tabela = `<table class="tb"><thead><tr><th>Fazenda</th><th>Dias efetivos</th><th>ha/dia</th><th>Máquinas</th><th>ha/h</th><th>L/ha</th><th>Início</th><th>Último dia</th></tr></thead><tbody>${lista.map((f) => { const r = res.get(f)!; return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${r.diasEfetivos}</td><td>${fmt(r.haDia, 0)}</td><td>${r.maquinas}</td><td>${fmt(r.haHora)}</td><td>${fmt(r.lHa)}</td><td>${dmy(r.inicio)}</td><td>${dmy(r.ultimo)}</td></tr>`; }).join("")}<tr class="tot"><td>GMS</td><td>${efet}</td><td>${efet ? fmt(plantadoGms / efet, 0) : "—"}</td><td>${new Set(rows.map((r) => r.maquina)).size}</td><td>${totH > 0 ? fmt(totHa / totH) : "—"}</td><td>${totHa > 0 && totL > 0 ? fmt(totL / totHa) : "—"}</td><td></td><td></td></tr></tbody></table>`;
-  const p1 = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Eficiência do plantio — ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Dados das máquinas John Deere · ha/dia usa a área plantada sem sobreposição; ha/h e L/ha usam a área trabalhada pela máquina</div>
-<div class="kpis">${kpi("Dias efetivos (soma)", String(efet))}${kpi("Média ha/dia por fazenda", efet ? `${fmt(plantadoGms / efet, 0)} ha` : "—")}${kpi("Eficiência", totH > 0 ? `${fmt(totHa / totH)} ha/h` : "—", "#E1B75A")}${kpi("Melhor dia (GMS)", melhor[0] ? `${fmt(melhor[1], 0)} ha · ${dmy(melhor[0])}` : "—", "#9a968a")}</div>
+  const tabela = `<table class="tb"><thead><tr><th>Fazenda</th><th>Dias efetivos</th><th>ha/dia</th><th>Máquinas</th><th>ha/h</th><th>L/ha</th><th>Início</th><th>Último dia</th></tr></thead><tbody>${lista.map((f) => { const r = res.get(f)!; return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${r.diasEfetivos}</td><td>${fmt(r.haDia, 0)}</td><td>${r.maquinas}</td><td>${fmt(r.haHora)}</td><td>${fmt(r.lHa)}</td><td>${dmy(r.inicio)}</td><td>${dmy(r.ultimo)}</td></tr>`; }).join("")}<tr class="tot"><td>GMS</td><td>${efet}</td><td>${efet ? fmt(plantadoGms / efet, 0) : "—"}</td><td>${new Set(rows.map((r) => r.maquina)).size}</td><td>${totH > 0 ? fmt(totHaH / totH) : "—"}</td><td>${totHa > 0 && totL > 0 ? fmt(totL / totHa) : "—"}</td><td></td><td></td></tr></tbody></table>`;
+  const p1 = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Eficiência ${T.oper1} — ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Dados das máquinas John Deere · ha/dia usa a área ${colheita() ? "colhida" : "plantada"} sem sobreposição; ha/h e L/ha usam a área trabalhada pela máquina</div>
+<div class="kpis">${kpi("Dias efetivos (soma)", String(efet))}${kpi("Média ha/dia por fazenda", efet ? `${fmt(plantadoGms / efet, 0)} ha` : "—")}${kpi("Eficiência", totH > 0 ? `${fmt(totHaH / totH)} ha/h` : "—", "#E1B75A")}${kpi("Melhor dia (GMS)", melhor[0] ? `${fmt(melhor[1], 0)} ha · ${dmy(melhor[0])}` : "—", "#9a968a")}</div>
 <div class="cartao"><div class="ct">Resumo por fazenda</div>${tabela}</div>
 <div class="cartao" style="margin-top:8px;flex:1"><div class="ct">Área trabalhada por dia (ha) — por fazenda</div><div style="padding:4px 10px">${graficoDiario(rows, lista)}</div></div></div>${rodape}</div>`;
-  const maq = ranking(rows, (d) => d.maquina).slice(0, 14), ope = ranking(rows, (d) => d.operador).slice(0, 14);
-  const p2 = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Máquinas e operadores — Plantio ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Maiores áreas trabalhadas · ha/h = área trabalhada ÷ horas de máquina · L/ha = combustível ÷ área</div><div class="duas iguais">${tabelaRank("Por máquina", "Máquina", maq)}${tabelaRank("Por operador", "Operador", ope)}</div></div>${rodape}</div>`;
+  const maq = ranking(colheita() ? rows.filter((d) => d.maquina !== "—") : rows, (d) => d.maquina).slice(0, colheita() ? 24 : 14), ope = ranking(e.operadores?.filter((d) => res.has(d.fazenda) && d.operador !== "—") ?? (colheita() ? [] : rows), (d) => d.operador).slice(0, colheita() ? 24 : 14);
+  const p2 = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Máquinas e operadores — ${T.Oper} ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Maiores áreas trabalhadas · ha/h = área trabalhada ÷ horas de máquina · L/ha = combustível ÷ área</div><div class="duas${ope.length ? " iguais" : " uma"}">${tabelaRank("Por máquina", "Máquina", maq)}${ope.length ? tabelaRank("Por operador", "Operador", ope) : ""}</div></div>${rodape}</div>`;
   return [{ id: "eficiencia", titulo: "Eficiência", html: p1 }, { id: "maquinas", titulo: "Máquinas e operadores", html: p2 }];
 }
 
@@ -657,21 +701,21 @@ function painelAndamentoGeral(talhoes: TalhaoPlantio[], lista: string[], res: Ma
   const projs = emPlantio.map((f) => res.get(f)!.projecao).filter(Boolean).sort();
   const ultimosConc = lista.map((f) => res.get(f)!).filter((r) => r.status === "CONCLUIDO").map((r) => r.ultimo).sort();
   let termGms = "—", detGms = "";
-  if (restante <= 0.02 * area && ultimosConc.length === lista.length) { termGms = dmy(ultimosConc[ultimosConc.length - 1]!); detGms = "plantio concluído em todas as fazendas"; }
-  else if (naoIni.length) { detGms = `${naoIni.length} fazenda(s) ainda não iniciada(s)`; if (projs.length) { termGms = dmy(projs[projs.length - 1]!); detGms = `fazendas em plantio · ${detGms}`; } }
+  if (restante <= (colheita() ? 0.05 : 0.02) * area && ultimosConc.length === lista.length) { termGms = dmy(ultimosConc[ultimosConc.length - 1]!); detGms = `${T.concl} em todas as fazendas`; }
+  else if (naoIni.length) { detGms = `${naoIni.length} fazenda(s) ainda não iniciada(s)`; if (projs.length) { termGms = dmy(projs[projs.length - 1]!); detGms = `fazendas ${T.emOper} · ${detGms}`; } }
   else if (projs.length) { const maxP = projs[projs.length - 1]!; termGms = dmy(maxP); detGms = `última fazenda a terminar · em ~${Math.max(0, Math.round((ms(maxP) - ms(base)) / DIA_MS))} dias`; }
   const iniciaGms = lista.map((f) => res.get(f)!.inicio).filter(Boolean).sort()[0] ?? "";
   const linhas = lista.map((f) => {
     const r = res.get(f)!, t = textoTermino(r);
-    return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${r.haDia != null ? fmt(r.haDia, 0) : "—"}</td><td>${r.ritmo != null ? fmt(r.ritmo, 0) : "—"}</td><td>${fmt(r.restante, 0)}</td><td>${r.diasRest != null ? r.diasRest : "—"}</td><td><b>${t.data}</b></td></tr>`;
+    return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${r.haDia != null ? fmt(r.haDia, 0) : "—"}</td><td>${r.ritmo != null ? fmt(r.ritmo, 0) : "—"}</td><td>${fmt(r.restante, 0)}</td><td>${r.diasRest != null ? r.diasRest : "—"}</td><td><b>${r.status === "NAO_INICIADO" && r.inicioPrev ? `começa ${dmy(r.inicioPrev)}` : t.data}</b></td></tr>`;
   }).join("");
   const cont = (f: string, sit: SitPlantio) => talhoes.filter((t) => t.fazenda === f && t.situacao === sit).length;
   const situ = lista.map((f) => `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${cont(f, "FINALIZADO")}</td><td>${cont(f, "PLANTANDO")}</td><td>${cont(f, "FALTA")}</td><td>${cont(f, "SEM_CULTURA")}</td></tr>`).join("");
-  return `<div class="dir"><div class="big"><small>% DE PLANTIO — GMS</small><b>${pct1(pct)}</b>${barra(pct, "#A0C64B")}<div class="bigi"><span>${fmt(plantado, 0)} de ${fmt(area, 0)} ha plantados · ${fmt(restante, 0)} ha restantes</span></div></div>
-<div class="term"><small>TÉRMINO ESTIMADO DO PLANTIO (GMS)</small><b>${termGms}</b><em>${esc(detGms)}</em>${iniciaGms ? `<em>Início do plantio: ${dmy(iniciaGms)}</em>` : ""}</div>
+  return `<div class="dir"><div class="big"><small>${T.pctTit.toUpperCase()} — GMS</small><b>${pct1(pct)}</b>${barra(pct, "#A0C64B")}<div class="bigi"><span>${fmt(plantado, 0)} de ${fmt(area, 0)} ha ${T.feitos} · ${fmt(restante, 0)} ha restantes</span></div></div>
+<div class="term"><small>TÉRMINO ESTIMADO ${T.oper1.toUpperCase()} (GMS)</small><b>${termGms}</b><em>${esc(detGms)}</em>${iniciaGms ? `<em>Início ${T.oper1}: ${dmy(iniciaGms)}</em>` : ""}</div>
 <div class="cartao"><div class="ct">Estimativa de término por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>ha/dia (média)</th><th>ha/dia (últ. 7)</th><th>Restante (ha)</th><th>Dias</th><th>Término</th></tr></thead><tbody>${linhas}</tbody></table>
 </div>
-<div class="cartao" style="flex:1"><div class="ct">Talhões por situação</div><table class="tb"><thead><tr><th>Fazenda</th><th>Finalizados</th><th>Plantando</th><th>A plantar</th><th>Sem cultura</th></tr></thead><tbody>${situ}</tbody></table></div></div>`;
+<div class="cartao" style="flex:1"><div class="ct">Talhões por situação</div><table class="tb"><thead><tr><th>Fazenda</th><th>Finalizados</th><th>${T.Fazendo}</th><th>${T.aFazer}</th><th>Sem cultura</th></tr></thead><tbody>${situ}</tbody></table></div></div>`;
 }
 
 /** Página "Por turno": só existe quando a cultura tem 2 turnos configurados e há área coletada por hora. */
@@ -718,26 +762,31 @@ function paginaTurnos(e: EntradaRelatorio, lista: string[], base: string, titulo
 
 // ---- páginas principais ------------------------------------------------------------------------
 export function montarRelatorioPlantio(e: EntradaRelatorio): Pagina[] {
+  T = e.textos ?? T_PLANTIO;
+  imgColheita = `/icones/maquinas/${e.cultura === "COTTON" ? "algodao" : e.cultura === "CORN" ? "colheitadeira-milho" : "colheitadeira-soja"}.png?v=3`;
+  try { return montar(e); } finally { T = T_PLANTIO; }
+}
+function montar(e: EntradaRelatorio): Pagina[] {
   contadorMapa = 0;
   const nomeCultura = CULTURAS_PLANTIO[e.cultura] ?? e.cultura;
-  const titulo = `Relatório de Plantio ${nomeCultura} · Safra ${e.safra}`;
+  const titulo = `${T.titulo} ${nomeCultura} · Safra ${e.safra}`;
   const rodape = `<div class="rod">Mecanização Agrícola GMS</div>`;
   const base = e.posicao ?? e.dias.map((d) => d.dia).sort().pop() ?? iso(Date.now());
-  const res = resumirFazendas(e.talhoes, e.dias, base);
+  const res = e.resumo ?? resumirFazendas(e.talhoes, e.dias, base);
   const lista = Object.keys(NOME_FAZENDA).filter((f) => res.has(f));
-  if (!lista.length) return [{ id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Sem planejamento de plantio de ${esc(nomeCultura.toLowerCase())} na safra ${esc(e.safra)}</h2><div class="sub">Cadastre em Planejamento (Plantio · ${esc(nomeCultura)}) para acompanhar aqui.</div></div></div>` }];
+  if (!lista.length) return [{ id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Sem planejamento de ${T.Oper.toLowerCase()} de ${esc(nomeCultura.toLowerCase())} na safra ${esc(e.safra)}</h2><div class="sub">Cadastre em Planejamento (${T.Oper} · ${esc(nomeCultura)}) para acompanhar aqui.</div></div></div>` }];
   const area = soma(lista.map((f) => res.get(f)!.area)), plantado = soma(lista.map((f) => res.get(f)!.plantado)), restante = Math.max(area - plantado, 0);
   const pctGms = area > 0 ? (100 * plantado) / area : null;
   const linhasFaz = lista.map((f) => { const r = res.get(f)!; return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${fmt(r.area)}</td><td>${fmt(r.plantado)}</td><td>${fmt(r.restante)}</td><td>${pct1(r.pct)}</td><td style="width:22%">${barra(r.pct)}</td><td>${chipStatus(r.status)}</td></tr>`; }).join("");
-  const geral: Pagina = { id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Andamento · Plantio ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Consolidado das ${lista.length} fazendas · posição em ${dmy(base)}</div>
-<div class="kpis">${kpi("Área total", `${fmt(area)} ha`)}${kpi("Plantado", `${fmt(plantado)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(restante)} ha`, "#E1B75A")}${kpi("% de plantio", pctGms != null ? `${fmt(pctGms)} %` : "—", "#3E5923")}</div>
-<div class="duas" style="grid-template-columns:1.25fr 1fr"><div style="display:flex;flex-direction:column;gap:8px;min-height:0"><div class="cartao"><div class="ct">Resumo por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área (ha)</th><th>Plantado (ha)</th><th>Restante (ha)</th><th>% plantio</th><th></th><th>Status</th></tr></thead><tbody>${linhasFaz}<tr class="tot"><td>GMS GERAL</td><td>${fmt(area)}</td><td>${fmt(plantado)}</td><td>${fmt(restante)}</td><td>${pct1(pctGms)}</td><td>${barra(pctGms, "#3E5923")}</td><td></td></tr></tbody></table></div>
+  const geral: Pagina = { id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>${T.andamento} ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Consolidado das ${lista.length} fazendas · posição em ${dmy(base)}</div>
+<div class="kpis">${kpi("Área total", `${fmt(area)} ha`)}${kpi(T.Feito, `${fmt(plantado)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(restante)} ha`, "#E1B75A")}${kpi(T.pctTit, pctGms != null ? `${fmt(pctGms)} %` : "—", "#3E5923")}</div>
+<div class="duas" style="grid-template-columns:1.25fr 1fr"><div style="display:flex;flex-direction:column;gap:8px;min-height:0"><div class="cartao"><div class="ct">Resumo por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área (ha)</th><th>${T.colFeito}</th><th>Restante (ha)</th><th>${T.pctCol}</th><th></th><th>Status</th></tr></thead><tbody>${linhasFaz}<tr class="tot"><td>GMS GERAL</td><td>${fmt(area)}</td><td>${fmt(plantado)}</td><td>${fmt(restante)}</td><td>${pct1(pctGms)}</td><td>${barra(pctGms, "#3E5923")}</td><td></td></tr></tbody></table></div>
 <div class="cartao" style="flex:1"><div class="ct">Área trabalhada por dia (ha)</div><div style="padding:2px 10px">${graficoDiario(e.dias.filter((d) => res.has(d.fazenda)), lista, 560)}</div></div></div>
 ${painelAndamentoGeral(e.talhoes, lista, res, area, plantado, restante, pctGms, base)}</div></div>${rodape}</div>` };
 
   const tl = paginaTimeline(e, res, base, titulo, rodape, nomeCultura);
 
-  const porFaz: Pagina[] = lista.map((f) => {
+  const porFaz: Pagina[] = lista.flatMap((f) => {
     const r = res.get(f)!, nome = NOME_FAZENDA[f] ?? f;
     const ts = e.talhoes.filter((t) => t.fazenda === f);
     const semCult = ts.filter((t) => t.meta <= 0);
@@ -746,13 +795,15 @@ ${painelAndamentoGeral(e.talhoes, lista, res, area, plantado, restante, pctGms, 
     const tm = textoTermino(r);
     const html = `<div class="pgA">${topo(titulo, `FAZENDA ${nome.toUpperCase()}`)}<div class="corpo"><div class="fz"><div class="lat">
 <div><h2>Fazenda ${esc(nome)}</h2><div class="sub">${dmy(base)} · ${r.talhoes} talhões com ${esc(nomeCultura.toLowerCase())}${semCult.length ? ` · ${semCult.length} sem` : ""}</div></div>
-<div class="kpi3">${kpi("Área total", `${fmt(r.area, 0)} ha`)}${kpi("Plantado", `${fmt(r.plantado, 0)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(r.restante, 0)} ha`, "#E1B75A")}</div>
-<div class="big"><small>% DE PLANTIO</small><b>${pct1(r.pct)}</b>${barra(r.pct, "#A0C64B")}<div class="bigi">${chipStatus(r.status)}</div></div>
-<div class="term"><small>${r.status === "CONCLUIDO" ? "PLANTIO CONCLUÍDO EM" : "TÉRMINO ESTIMADO"}</small><b>${tm.data}</b><em>${esc(tm.detalhe)}</em></div>
+<div class="kpi3">${kpi("Área total", `${fmt(r.area, 0)} ha`)}${kpi(T.Feito, `${fmt(r.plantado, 0)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(r.restante, 0)} ha`, "#E1B75A")}</div>
+<div class="big"><small>${T.pctTit.toUpperCase()}</small><b>${pct1(r.pct)}</b>${barra(r.pct, "#A0C64B")}<div class="bigi">${chipStatus(r.status)}</div></div>
+<div class="term"><small>${r.status === "CONCLUIDO" ? T.concl.toUpperCase() + " EM" : "TÉRMINO ESTIMADO"}</small><b>${tm.data}</b><em>${esc(tm.detalhe)}</em></div>
 ${cartaoEficienciaFazenda(e.dias, f, r)}</div>
 <div class="cartao mapacard"><div class="ct">Mapa — ${esc(nome)}</div>${mapaComVariedades(svgMapaPlantio(e.geo, e.talhoes, f, e.cores, polsF, polsF.length ? "misto" : "status"), ts)}${legendaStatus(e.cores, nomeCultura, polsF.length > 0)}</div></div>
 ${blocoTimelineFazenda(e, f, r, base)}</div>${rodape}</div>`;
-    return { id: `faz:${f}`, titulo: `Fazenda ${nome}`, html };
+    const tab = e.porTalhao?.(f);
+    const talhoesPg: Pagina[] = tab ? [{ id: `faz:${f}:talhoes`, titulo: `Fazenda ${nome} · talhões`, html: `<div class="pgA">${topo(titulo, `FAZENDA ${nome.toUpperCase()}`)}<div class="corpo"><h2>Talhões — Fazenda ${esc(nome)}</h2><div class="sub">Posição em ${dmy(base)} · ${r.talhoesFeitos} concluídos · ${r.talhoesPlantando} ${T.emOper} · ${r.talhoes - r.talhoesFeitos - r.talhoesPlantando} ${T.aFazer.toLowerCase()}</div>${tab}</div>${rodape}</div>` }] : [];
+    return [{ id: `faz:${f}`, titulo: `Fazenda ${nome}`, html }, ...talhoesPg];
   });
 
   const efi = paginasEficiencia(e, res, titulo, rodape, nomeCultura, lista);

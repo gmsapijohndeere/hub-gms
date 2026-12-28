@@ -10,6 +10,7 @@ import { Progresso, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CULTURAS_PLANTIO, listTalhoesPlantio } from "@/lib/plantio";
 import { listOperacaoMaquina } from "@/lib/relatorio-operacional";
+import { listTrabalhoDia } from "@/lib/trabalho";
 import { imprimirHtml } from "@/lib/relatorio-html";
 
 const SIT: Record<SitColh, { nome: string; cor: string }> = { CONCLUIDO: { nome: "Concluído", cor: "#3E5923" }, EM_COLHEITA: { nome: "Em colheita", cor: "#2E9B3E" }, NAO_INICIADO: { nome: "Não iniciado", cor: "#8A8678" } };
@@ -63,12 +64,21 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
 
   const plano = useQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra), enabled: dentroDaSafra });
 
+  // operadores: só os dias que tiveram colheita; se não vier, o relatório sai do mesmo jeito
+  const dColh = useMemo(() => (linhas.data ?? []).filter((l) => l.ha > 0).map((l) => l.dia).sort(), [linhas.data]), d1 = dColh[0] ?? "", d2 = dColh[dColh.length - 1] ?? "";
+  const oper = useQuery({ queryKey: ["trabalho-dia", d1, d2], queryFn: () => listTrabalhoDia(d1, d2), enabled: !!d1, staleTime: 300_000, retry: false });
+  const previstos = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of plano.data ?? []) if (a.tipo === "COLHEITA" && a.cultura === cultura && a.janelaIni && (!m.has(a.fazenda) || a.janelaIni < m.get(a.fazenda)!)) m.set(a.fazenda, a.janelaIni);
+    return m;
+  }, [plano.data, cultura]);
+
   const nomeCultura = CULTURAS_PLANTIO[cultura] ?? cultura;
   const talhoes = useMemo(() => {
     if (!linhas.data || !geo.data || (dentroDaSafra && (!tal.data || !plano.data))) return null;
     return montarTalhoesColheita(linhas.data, geo.data, dentroDaSafra ? baseDeColheita(cultura, plano.data ?? null, tal.data ?? null, geo.data) : null);
   }, [linhas.data, geo.data, tal.data, plano.data, dentroDaSafra, cultura]);
-  const paginas = useMemo(() => (talhoes && linhas.data ? montarRelatorioColheita({ cultura, nomeCultura, safra, ini, fim, talhoes, rows: linhas.data }) : []), [talhoes, linhas.data, cultura, nomeCultura, safra, ini, fim]);
+  const paginas = useMemo(() => (talhoes && linhas.data && geo.data ? montarRelatorioColheita({ cultura, nomeCultura, safra, ini, fim, talhoes, rows: linhas.data, geo: geo.data, plantados: tal.data, previstos, operadores: oper.data }) : []), [talhoes, linhas.data, geo.data, tal.data, previstos, oper.data, cultura, nomeCultura, safra, ini, fim]);
   // fazenda escolhida no topo: abre só as páginas dela
   const daFazenda = fazenda ? paginas.filter((p) => p.id === `faz:${fazenda}` || p.id.startsWith(`faz:${fazenda}:`)) : [];
   const visiveis = pagina ? paginas.filter((p) => p.id === pagina) : daFazenda.length ? daFazenda : paginas;

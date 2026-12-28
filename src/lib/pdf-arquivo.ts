@@ -51,6 +51,18 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
         await Promise.race([Promise.all(["400", "500", "600", "700", "800"].map((w) => doc.fonts.load(`${w} 12px Montserrat`).catch(() => []))), sleep(4000)]);
       }
       etapa = "carregar imagens";
+      // figura dentro de desenho SVG (máquinas da linha do tempo): só aparece no PDF se for embutida no próprio desenho
+      const embutidas = new Map<string, Promise<string | null>>();
+      const embutir = (u: string) => {
+        if (!embutidas.has(u)) embutidas.set(u, fetch(u).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("figura")))).then((b) => new Promise<string>((ok, falha) => { const l = new FileReader(); l.onload = () => ok(String(l.result)); l.onerror = falha; l.readAsDataURL(b); })).catch(() => null));
+        return embutidas.get(u)!;
+      };
+      await Promise.all([...doc.querySelectorAll("svg image")].map(async (i) => {
+        const h = i.getAttribute("href") ?? "";
+        if (!h || h.startsWith("data:")) return;
+        const d = await embutir(new URL(h, location.origin).href);
+        if (d) i.setAttribute("href", d);
+      }));
       const imgs = [...doc.images];
       await Promise.race([
         Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise<void>((ok) => { im.onload = im.onerror = () => ok(); })))),

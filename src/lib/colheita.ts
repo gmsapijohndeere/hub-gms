@@ -1,10 +1,11 @@
-import { cabecalhoGms } from "./brand";
+import { casasHa } from "./area";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
 import { DIAS_PARA_TERMINO } from "./colheita-painel";
-import { CSS_ADUBACAO, type GeoTalhao } from "./adubacao";
+import type { GeoTalhao } from "./adubacao";
 import { ehColheitadeira, linhaPlausivel, type Andamento as AndamentoRel, type LinhaOp } from "./relatorio-operacional";
 import type { Andamento } from "./andamento";
-import type { TalhaoPlantio } from "./plantio";
+import { CSS_PLANTIO, T_COLHEITA, montarRelatorioPlantio, type CoresStatus, type DiaPlantio, type Pagina, type ResumoFaz, type SitPlantio, type TalhaoPlantio } from "./plantio";
+import type { TrabalhoDia } from "./trabalho";
 
 /**
  * Relatório de andamento da colheita (soja, milho, algodão…): área colhida × área do talhão, por fazenda e por talhão.
@@ -23,7 +24,6 @@ const DIA_MS = 86400000;
 const ms = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return Date.UTC(y!, m! - 1, dd!); };
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const dmy = (d: string) => (d ? d.split("-").reverse().slice(0, 2).join("/") : "—");
-const dmyFull = (d: string) => (d ? d.split("-").reverse().join("/") : "—");
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const soma = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const pct1 = (v: number | null) => (v == null ? "—" : `${fmt(Math.min(v, 100))}%`);
@@ -142,156 +142,82 @@ export function resumirColheita(talhoes: TalhaoColh[], rows: LinhaOp[], base: st
 }
 
 // ------------------------------------------------------------------------------------------------
-// HTML
+// HTML: as mesmas folhas do relatório de plantio, com as contas da colheita
 // ------------------------------------------------------------------------------------------------
-const CORES_FAZ: Record<string, string> = { AL: "#3E5923", CR: "#A0C64B", MJ: "#E1B75A", SM: "#6D4B16", UI: "#2E9B3E", VS: "#8D8A7A" };
-const kpi = (rot: string, val: string, cor = "#A0C64B") => `<div class="kpi" style="border-top-color:${cor}"><small>${esc(rot)}</small><b>${esc(val)}</b></div>`;
-const barra = (pct: number | null, cor = "#8DB63C") => `<div class="bar"><i style="width:${Math.min(100, Math.max(0, pct ?? 0)).toFixed(1)}%;background:${cor}"></i></div>`;
+const barraMini = (pct: number | null, cor: string) => `<div class="bar mini"><i style="width:${Math.min(100, Math.max(0, pct ?? 0)).toFixed(1)}%;background:${cor}"></i></div>`;
 const chip = (st: SitColh) => {
-  const [t, bg, fg] = st === "CONCLUIDO" ? ["CONCLUÍDO", "#A0C64B", "#222"] : st === "EM_COLHEITA" ? ["EM COLHEITA", "#2E9B3E", "#fff"] : ["NÃO INICIADO", "#9a968a", "#fff"];
+  const [t, bg, fg] = st === "CONCLUIDO" ? ["CONCLUÍDO", "#A0C64B", "#222"] : st === "EM_COLHEITA" ? ["EM COLHEITA", "#D9703F", "#fff"] : ["NÃO INICIADO", "#9a968a", "#fff"];
   return `<span class="chip" style="background:${bg};color:${fg}">${t}</span>`;
 };
+/** Mapa: laranja da John Deere em colheita, verde-claro ainda no campo, verde-escuro colhido. */
+export const CORES_COLHEITA: CoresStatus = { sem: "#BDBDBD", falta: "#D3E6A6", plantando: "#E38966", finalizado: "#5E7F35", finalizadoPorVariedade: false };
 
-function graficoDiario(rows: LinhaOp[], fazendas: string[], largura: number): string {
-  const lin = rows.filter(linhaDeColheita);
-  const dias = [...new Set(lin.map((r) => r.dia))].sort();
-  if (!dias.length) return `<div class="vazio">Sem dados.</div>`;
-  const dMin = ms(dias[0]!), dMax = ms(dias[dias.length - 1]!);
-  const todos: string[] = [];
-  for (let t = dMin; t <= dMax; t += DIA_MS) todos.push(iso(t));
-  const val = new Map<string, Map<string, number>>();
-  for (const r of lin) { const m = val.get(r.dia) ?? new Map<string, number>(); m.set(r.fazenda, (m.get(r.fazenda) ?? 0) + r.ha); val.set(r.dia, m); }
-  const tot = (d: string) => soma([...(val.get(d)?.values() ?? [])]);
-  const max = Math.max(...todos.map(tot), 1);
-  const H = 170, pl = 38, pb = 18, W = largura, bw = (W - pl - 6) / todos.length;
-  let g = "";
-  for (let i = 0; i <= 4; i++) { const y = 6 + ((H - pb - 6) * i) / 4; g += `<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" stroke="#E4E2D6" stroke-width=".6"/><text x="${pl - 4}" y="${y + 3}" text-anchor="end" font-size="7.5" fill="#6b6b60">${fmt(max * (1 - i / 4), 0)}</text>`; }
-  todos.forEach((d, i) => {
-    let y = H - pb;
-    for (const f of fazendas) {
-      const v = val.get(d)?.get(f) ?? 0;
-      if (v <= 0) continue;
-      const h = ((H - pb - 6) * v) / max;
-      y -= h;
-      g += `<rect x="${(pl + i * bw + 0.5).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(bw - 1, 1).toFixed(1)}" height="${h.toFixed(1)}" fill="${CORES_FAZ[f] ?? "#888"}"/>`;
-    }
-  });
-  const passo = Math.max(1, Math.ceil(todos.length / 12));
-  todos.forEach((d, i) => { if (i % passo === 0) g += `<text x="${(pl + i * bw + bw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="7.5" fill="#6b6b60">${dmy(d)}</text>`; });
-  const leg = fazendas.map((f) => `<span><i style="background:${CORES_FAZ[f] ?? "#888"}"></i>${esc(NOME_FAZENDA[f] ?? f)}</span>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}</svg><div class="legmapa">${leg}</div>`;
+const SIT_P: Record<SitColh, SitPlantio> = { CONCLUIDO: "FINALIZADO", EM_COLHEITA: "PLANTANDO", NAO_INICIADO: "FALTA" };
+/** Talhões da colheita no formato das folhas; variedades vêm do plantio e os talhões sem a cultura completam o mapa. */
+function talhoesDaFolha(ts: TalhaoColh[], plantados: TalhaoPlantio[] | null, geo: GeoTalhao[]): TalhaoPlantio[] {
+  const vars = new Map((plantados ?? []).map((t) => [`${t.fazenda}|${t.talhao}`, t.variedades.filter((v) => /[a-z0-9]/i.test(v.nome))])), feitos = new Set(ts.map((t) => `${t.fazenda}|${t.talhao}`)), fazendas = new Set(ts.map((t) => t.fazenda));
+  const vazio = { janelaIni: "", janelaFim: "" };
+  return [
+    ...ts.map((t) => ({ ...vazio, fazenda: t.fazenda, talhao: t.talhao, areaHa: t.area, meta: t.area, realizado: t.colhido, pct: t.pct, situacao: SIT_P[t.situacao], primeiroDia: t.inicio, ultimoDia: t.fim, variedades: vars.get(`${t.fazenda}|${t.talhao}`) ?? [] })),
+    ...geo.filter((g) => fazendas.has(g.fazenda) && !feitos.has(`${g.fazenda}|${g.talhao}`)).map((g) => ({ ...vazio, fazenda: g.fazenda, talhao: g.talhao, areaHa: g.areaHa ?? 0, meta: 0, realizado: 0, pct: null, situacao: "SEM_CULTURA" as const, primeiroDia: "", ultimoDia: "", variedades: [] })),
+  ];
 }
+/** Uma linha por dia, talhão e máquina, no formato das folhas. */
+const diasDaFolha = (rows: LinhaOp[]): DiaPlantio[] => rows.filter(linhaDeColheita).map((r) => ({ dia: r.dia, fazenda: r.fazenda, talhao: r.talhao, maquina: r.maquina || "—", operador: "—", variedadeJd: "", ha: r.ha, horas: r.horas, litros: r.litros ?? 0 }));
 
-/** Colheita acumulada (% da área da fazenda) ao longo dos dias, uma linha por fazenda. */
-function graficoAcumulado(rows: LinhaOp[], res: Map<string, ResumoColh>, fazendas: string[], W: number, H: number): string {
-  const lin = rows.filter(linhaDeColheita);
-  const dias = [...new Set(lin.map((r) => r.dia))].sort();
-  if (!dias.length) return `<div class="vazio">Sem dados.</div>`;
-  const dMin = ms(dias[0]!), dMax = Math.max(ms(dias[dias.length - 1]!), dMin + DIA_MS);
-  const pl = 34, pb = 18, pt = 8, pr = 54;
-  const X = (t: number) => pl + ((t - dMin) / (dMax - dMin)) * (W - pl - pr);
-  const Y = (v: number) => pt + (H - pt - pb) * (1 - v / 100);
-  let g = "";
-  for (let i = 0; i <= 4; i++) { const v = i * 25; g += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#E4E2D6" stroke-width=".6"/><text x="${pl - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" font-size="7.5" fill="#6b6b60">${v}%</text>`; }
-  const passo = Math.max(1, Math.ceil(((dMax - dMin) / DIA_MS) / 12));
-  for (let t = dMin, i = 0; t <= dMax; t += DIA_MS, i++) if (i % passo === 0) g += `<text x="${X(t).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="7.5" fill="#6b6b60">${dmy(iso(t))}</text>`;
-  for (const f of fazendas) {
-    const r = res.get(f)!;
-    const rf = lin.filter((x) => x.fazenda === f);
-    const bruto = soma(rf.map((x) => x.ha));
-    if (r.area <= 0 || bruto <= 0) continue;
-    const escala = r.colhido / bruto;
-    const porDia = new Map<string, number>();
+/** Colheita parada há mais de 15 dias (safra encerrada) ou previsão além de 4 meses: a data não diz nada e fica de fora. */
+const previsaoVale = (r: ResumoColh, base: string, hoje = hojeCuiaba()) => ms(hoje) - ms(base) <= 15 * DIA_MS && (r.diasRest ?? 0) <= 120;
+function resumoDaFolha(res: Map<string, ResumoColh>, rows: LinhaOp[], base: string, previstos: Map<string, string>): Map<string, ResumoFaz> {
+  const lin = rows.filter(linhaDeColheita), out = new Map<string, ResumoFaz>();
+  for (const [f, r0] of res) {
+    const r = previsaoVale(r0, base) ? r0 : { ...r0, ritmo: null, projecao: "", diasRest: null };
+    const rf = lin.filter((x) => x.fazenda === f), comH = rf.filter((x) => x.horas > 0), comL = rf.filter((x) => x.litros != null && x.litros > 0), horas = soma(comH.map((x) => x.horas)), haL = soma(comL.map((x) => x.ha));
+    const fimCal = r.status === "CONCLUIDO" ? r.ultimo : base, porDia = new Map<string, number>();
     for (const x of rf) porDia.set(x.dia, (porDia.get(x.dia) ?? 0) + x.ha);
-    let ac = 0;
-    const pts: string[] = [`${X(dMin).toFixed(1)},${Y(0).toFixed(1)}`];
-    for (const d of [...porDia.keys()].sort()) { ac += (porDia.get(d) ?? 0) * escala; pts.push(`${X(ms(d)).toFixed(1)},${Y(Math.min(100, (100 * ac) / r.area)).toFixed(1)}`); }
-    const cor = CORES_FAZ[f] ?? "#888";
-    g += `<polyline points="${pts.join(" ")}" fill="none" stroke="${cor}" stroke-width="1.8" stroke-linejoin="round"/>`;
-    const ult = pts[pts.length - 1]!.split(",");
-    g += `<text x="${(Number(ult[0]) + 4).toFixed(1)}" y="${(Number(ult[1]) + 3).toFixed(1)}" font-size="8" font-weight="700" fill="${cor}">${f}</text>`;
+    out.set(f, {
+      fazenda: f, area: r.area, plantado: r.colhido, restante: r.restante, pct: r.pct, talhoes: r.talhoes, talhoesFeitos: r.concluidos, talhoesPlantando: r.emColheita, inicio: r.inicio, ultimo: r.ultimo, diasEfetivos: r.diasEfetivos,
+      diasCalendario: r.inicio && fimCal ? Math.round((ms(fimCal) - ms(r.inicio)) / DIA_MS) + 1 : 0, maquinas: new Set(rf.map((x) => x.serial).filter(Boolean)).size,
+      haDia: r.diasEfetivos ? r.colhido / r.diasEfetivos : null, haHora: horas > 0 ? soma(comH.map((x) => x.ha)) / horas : null, lHa: haL > 0 ? soma(comL.map((x) => x.litros ?? 0)) / haL : null,
+      janelaFim: "", projecao: r.projecao, status: r.status === "EM_COLHEITA" ? "EM_PLANTIO" : r.status, diasMarcados: [...porDia].filter(([, ha]) => ha >= 1).map(([d]) => d).sort(),
+      ritmo: r.ritmo, diasTrab: r.ritmo ? Math.ceil(r.restante / r.ritmo) : null, diasRest: r.projecao ? r.diasRest : null, inicioPrev: previstos.get(f) ?? "",
+    });
   }
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}</svg>`;
+  return out;
 }
 
-function termino(r: ResumoColh, base: string): { rot: string; data: string; det: string } {
-  if (r.status === "CONCLUIDO") return { rot: "COLHEITA CONCLUÍDA EM", data: dmyFull(r.ultimo), det: `${r.diasEfetivos} dias de colheita` };
-  if (r.status === "NAO_INICIADO") return { rot: "TÉRMINO ESTIMADO", data: "—", det: "Colheita não iniciada" };
-  if (!r.projecao) return { rot: "TÉRMINO ESTIMADO", data: "—", det: r.diasEfetivos <= DIAS_PARA_TERMINO ? `A partir do ${DIAS_PARA_TERMINO}º dia inteiro de colheita` : "Sem ritmo recente para estimar" };
-  return { rot: "TÉRMINO ESTIMADO", data: dmyFull(r.projecao), det: `${fmt(r.ritmo, 0)} ha/dia · cerca de ${r.diasRest} dias a partir de ${dmy(base)}` };
+const POR_COLUNA = 24;
+/** Situação de cada talhão da fazenda, em até 3 colunas. */
+function tabelaTalhoes(ts: TalhaoColh[]): string {
+  const linha = (x: TalhaoColh) => `<tr><td><b>${esc(x.talhao)}</b></td><td>${fmt(x.area, casasHa(x.area))}</td><td>${fmt(x.colhido, casasHa(x.colhido))}</td><td>${x.situacao === "NAO_INICIADO" ? "—" : `${pct1(x.pct)}${barraMini(x.pct, x.situacao === "CONCLUIDO" ? "#5E7F35" : "#E38966")}`}</td><td>${x.inicio ? `${dmy(x.inicio)}${x.fim && x.fim !== x.inicio ? ` a ${dmy(x.fim)}` : ""}` : "—"}</td><td>${chip(x.situacao)}</td></tr>`;
+  const cols = Math.min(3, Math.max(1, Math.ceil(ts.length / POR_COLUNA))), por = Math.ceil(ts.length / cols), partes = Array.from({ length: cols }, (_, i) => ts.slice(i * por, (i + 1) * por));
+  return `<div class="tabs c${cols}">${partes.map((c) => `<div class="cartao"><table class="tb tbc${cols === 1 ? " gr" : ""}"><thead><tr><th>Talhão</th><th>Área (ha)</th><th>Colhido (ha)</th><th>% colhido</th><th>Período</th><th>Situação</th></tr></thead><tbody>${c.map(linha).join("")}</tbody></table></div>`).join("")}</div>`;
 }
 
 export interface EntradaColheita {
-  cultura: string; nomeCultura: string; safra: string; ini: string; fim: string; talhoes: TalhaoColh[]; rows: LinhaOp[]; gerado?: Date;
+  cultura: string; nomeCultura: string; safra: string; ini: string; fim: string; talhoes: TalhaoColh[]; rows: LinhaOp[]; geo: GeoTalhao[];
+  /** plantio da mesma safra: traz a variedade de cada talhão */ plantados?: TalhaoPlantio[] | null | undefined;
+  /** primeira data prevista de colheita por fazenda */ previstos?: Map<string, string> | undefined;
+  /** trabalho por operador; sem ele a folha sai só com as máquinas */ operadores?: Pick<TrabalhoDia, "dia" | "fazenda" | "talhao" | "maquina" | "operador" | "atividade" | "cultura" | "ha" | "horas" | "litros">[] | undefined;
 }
-export interface PaginaColh { id: string; titulo: string; html: string }
-
-const POR_COLUNA = 24;
+export type PaginaColh = Pagina;
 
 export function montarRelatorioColheita(e: EntradaColheita): PaginaColh[] {
-  const nomeCultura = e.nomeCultura;
-  const titulo = `Andamento da Colheita · ${nomeCultura} · Safra ${e.safra}`;
-  const rodape = `<div class="rod">Mecanização Agrícola GMS</div>`;
-  const topo = (destaque = "") => cabecalhoGms({ titulo, destaque });
-  const lin = e.rows.filter(linhaDeColheita);
-  const base = posicaoDaColheita(e.rows, e.fim);
-  const res = resumirColheita(e.talhoes, e.rows, base);
-  const lista = Object.keys(NOME_FAZENDA).filter((f) => res.has(f));
-  if (!lista.length) return [{ id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo()}<div class="corpo"><h2>Sem colheita de ${esc(nomeCultura.toLowerCase())} registrada no período</h2><div class="sub">${dmyFull(e.ini)} a ${dmyFull(e.fim)}</div></div>${rodape}</div>` }];
-
-  const area = soma(lista.map((f) => res.get(f)!.area)), colhido = soma(lista.map((f) => res.get(f)!.colhido)), restante = Math.max(area - colhido, 0);
-  const pct = area > 0 ? (100 * colhido) / area : null;
-  const nT = soma(lista.map((f) => res.get(f)!.talhoes)), nC = soma(lista.map((f) => res.get(f)!.concluidos)), nE = soma(lista.map((f) => res.get(f)!.emColheita)), nN = soma(lista.map((f) => res.get(f)!.naoIniciados));
-  const linhasFaz = lista.map((f) => {
-    const r = res.get(f)!;
-    return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${fmt(r.area, 0)}</td><td>${fmt(r.colhido, 0)}</td><td>${fmt(r.restante, 0)}</td><td>${pct1(r.pct)}</td><td style="width:20%">${barra(r.pct)}</td><td>${r.concluidos}/${r.talhoes}</td><td>${chip(r.status)}</td></tr>`;
-  }).join("");
-  const geral: PaginaColh = { id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo()}<div class="corpo"><h2>Andamento · Colheita de ${esc(nomeCultura.toLowerCase())} ${esc(e.safra)}</h2><div class="sub">Consolidado das ${lista.length} fazendas · ${dmyFull(e.ini)} a ${dmyFull(base)}</div>
-<div class="kpis">${kpi("Área a colher", `${fmt(area, 0)} ha`)}${kpi("Colhido", `${fmt(colhido, 0)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(restante, 0)} ha`, "#E1B75A")}${kpi("% colhido", pct != null ? `${fmt(pct)} %` : "—", "#3E5923")}</div>
-<div class="duas" style="grid-template-columns:1.3fr 1fr;flex:none"><div class="cartao"><div class="ct">Resumo por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área (ha)</th><th>Colhido (ha)</th><th>Restante (ha)</th><th>% colhido</th><th></th><th>Talhões</th><th>Status</th></tr></thead><tbody>${linhasFaz}<tr class="tot"><td>GMS GERAL</td><td>${fmt(area, 0)}</td><td>${fmt(colhido, 0)}</td><td>${fmt(restante, 0)}</td><td>${pct1(pct)}</td><td>${barra(pct, "#3E5923")}</td><td>${nC}/${nT}</td><td></td></tr></tbody></table>
-<div class="legmapa" style="justify-content:flex-start;padding:6px 10px 0"><span>${nC} concluídos</span><span>${nE} em colheita</span><span>${nN} não iniciados</span></div></div>
-<div class="cartao"><div class="ct">Área colhida por dia (ha)</div><div style="padding:2px 10px">${graficoDiario(e.rows, lista, 460)}</div></div></div>
-<div class="cartao" style="flex:1;margin-top:8px"><div class="ct">Colheita acumulada (% da área da fazenda)</div><div style="padding:2px 10px">${graficoAcumulado(e.rows, res, lista, 1020, 215)}</div></div>
-<div class="leg">Talhão concluído: ${LIMITE_CONCLUIDO}% ou mais da área colhida · Área a colher conforme o planejamento</div></div>${rodape}</div>` };
-
-  const porFaz: PaginaColh[] = [];
-  for (const f of lista) {
-    const r = res.get(f)!, nome = NOME_FAZENDA[f] ?? f, t = termino(r, base);
-    const ts = e.talhoes.filter((x) => x.fazenda === f);
-    const linha = (x: TalhaoColh) => `<tr><td><b>${esc(x.talhao)}</b></td><td>${fmt(x.area, 0)}</td><td>${fmt(x.colhido, 0)}</td><td>${x.situacao === "NAO_INICIADO" ? "—" : pct1(x.pct)}${x.situacao === "NAO_INICIADO" ? "" : barra(x.pct, x.situacao === "CONCLUIDO" ? "#3E5923" : "#8DB63C").replace('class="bar"', 'class="bar mini"')}</td><td>${x.inicio ? `${dmy(x.inicio)}${x.fim && x.fim !== x.inicio ? `–${dmy(x.fim)}` : ""}` : "—"}</td><td>${chip(x.situacao)}</td></tr>`;
-    const cab = `<thead><tr><th>Talhão</th><th>Área (ha)</th><th>Colhido (ha)</th><th>% colhido</th><th>Período</th><th>Situação</th></tr></thead>`;
-    const porPagina = POR_COLUNA * 2;
-    const paginas = Math.max(1, Math.ceil(ts.length / porPagina));
-    for (let p = 0; p < paginas; p++) {
-      const fatia = ts.slice(p * porPagina, (p + 1) * porPagina);
-      const colunas = fatia.length > POR_COLUNA ? [fatia.slice(0, Math.ceil(fatia.length / 2)), fatia.slice(Math.ceil(fatia.length / 2))] : [fatia];
-      const tabelas = colunas.map((c) => `<div class="cartao"><table class="tb tbc${colunas.length === 1 && fatia.length <= 24 ? " gr" : ""}">${cab}<tbody>${c.map(linha).join("")}</tbody></table></div>`).join("");
-      const lateral = p === 0 ? `<div class="lat">
-<div><h2>Fazenda ${esc(nome)}</h2><div class="sub">${r.talhoes} talhões com ${esc(nomeCultura.toLowerCase())} · posição em ${dmy(base)}</div></div>
-<div class="kpi3">${kpi("Área", `${fmt(r.area, 0)} ha`)}${kpi("Colhido", `${fmt(r.colhido, 0)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(r.restante, 0)} ha`, "#E1B75A")}</div>
-<div class="big"><small>% COLHIDO</small><b>${pct1(r.pct)}</b>${barra(r.pct, "#A0C64B")}<div class="bigi">${chip(r.status)}<span>${r.concluidos} concluídos · ${r.emColheita} em colheita · ${r.naoIniciados} não iniciados</span></div></div>
-<div class="term"><small>${t.rot}</small><b>${t.data}</b><em>${esc(t.det)}</em></div>
-${r.diasEfetivos ? `<div class="efi" style="grid-template-columns:repeat(2,1fr);padding:0"><div class="ef"><small>Início</small><b>${dmyFull(r.inicio)}</b></div><div class="ef"><small>Última colheita</small><b>${dmyFull(r.ultimo)}</b></div><div class="ef"><small>Dias de colheita</small><b>${r.diasEfetivos}</b></div><div class="ef"><small>Ritmo recente</small><b>${r.ritmo != null ? `${fmt(r.ritmo, 0)} ha/dia` : "—"}</b></div></div>` : ""}</div>`
-        : `<div class="lat"><div><h2>Fazenda ${esc(nome)}</h2><div class="sub">continuação</div></div></div>`;
-      porFaz.push({ id: `faz:${f}${p ? `:${p}` : ""}`, titulo: `Fazenda ${nome}${p ? ` (${p + 1})` : ""}`, html: `<div class="pgA">${topo(`FAZENDA ${nome.toUpperCase()}`)}<div class="corpo"><div class="fz colh">${lateral}<div class="tabs ${colunas.length > 1 ? "c2" : ""}">${tabelas}</div></div><div class="leg">Talhão concluído: ${LIMITE_CONCLUIDO}% ou mais da área colhida · Área a colher conforme o planejamento</div></div>${rodape}</div>` });
-    }
-  }
-  return [geral, ...porFaz];
+  const base = posicaoDaColheita(e.rows, e.fim), res = resumirColheita(e.talhoes, e.rows, base);
+  const ops = (e.operadores ?? []).filter((o) => o.atividade === "COLHEITA" && o.cultura.split("_")[0] === e.cultura && o.dia >= e.ini && o.dia <= e.fim && o.ha > 0);
+  return montarRelatorioPlantio({
+    cultura: e.cultura, safra: e.safra, talhoes: talhoesDaFolha(e.talhoes, e.plantados ?? null, e.geo), dias: diasDaFolha(e.rows), geo: e.geo, cores: CORES_COLHEITA, posicao: base,
+    textos: T_COLHEITA, resumo: resumoDaFolha(res, e.rows, base, e.previstos ?? new Map()),
+    operadores: ops.length ? ops.map((o) => ({ dia: o.dia, fazenda: o.fazenda, talhao: o.talhao, maquina: o.maquina, operador: o.operador || "—", variedadeJd: "", ha: o.ha, horas: o.horas ?? 0, litros: o.litros ?? 0 })) : undefined,
+    porTalhao: (f) => tabelaTalhoes(e.talhoes.filter((t) => t.fazenda === f)),
+  });
 }
 
 export const nomeArquivoColheita = (nomeCultura: string, safra: string) => `Andamento da Colheita ${nomeCultura} - Safra ${safra}`;
 
-export const CSS_COLHEITA = `${CSS_ADUBACAO}
-.adb .fz { display:grid; grid-template-columns:86mm 1fr; gap:8px; flex:1; min-height:0; }
-.adb .lat { display:flex; flex-direction:column; gap:6px; min-height:0; }
-.adb .kpi3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; } .adb .kpi3 .kpi b { font-size:13px; }
-.adb .term { background:#fff; border-left:4px solid #E1B75A; border-radius:5px; padding:5px 10px; } .adb .term small { display:block; font-size:7.5px; letter-spacing:.4px; color:#6b6b60; } .adb .term b { display:block; font-size:19px; color:#6D4B16; line-height:1.15; } .adb .term em { font-size:8px; color:#6b6b60; font-style:normal; }
-.adb .big { background:#3E5923; color:#F1F0E7; border-radius:5px; padding:7px 10px 8px; } .adb .big small { display:block; font-size:7.5px; letter-spacing:.4px; opacity:.85; } .adb .big b { display:block; font-size:30px; line-height:1.1; margin-bottom:4px; }
-.adb .big .bar { background:rgba(255,255,255,.25); } .adb .bigi { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; font-size:8px; }
-.adb .bar { height:8px; background:#D9D4C7; border-radius:4px; overflow:hidden; } .adb .bar i { display:block; height:100%; } .adb .bar.mini { height:3px; margin-top:2px; }
-.adb .efi { display:grid; gap:5px; } .adb .ef { background:#fff; border-radius:4px; padding:3px 8px; } .adb .ef small { display:block; font-size:6.5px; text-transform:uppercase; color:#6b6b60; letter-spacing:.3px; } .adb .ef b { font-size:11px; }
-.adb .tabs { display:grid; grid-template-columns:1fr; gap:8px; min-height:0; align-content:start; } .adb .tabs.c2 { grid-template-columns:1fr 1fr; }
-.adb .tbc td, .adb .tbc th { padding:2.6px 6px; white-space:nowrap; } .adb .tbc td:nth-child(4) { min-width:46px; }
+export const CSS_COLHEITA = `${CSS_PLANTIO}
+.adb .bar.mini { height:3px; margin-top:2px; }
+.adb .duas.uma { grid-template-columns:1fr; }
+.adb .tabs { display:grid; grid-template-columns:1fr; gap:8px; min-height:0; align-content:start; } .adb .tabs.c2 { grid-template-columns:1fr 1fr; } .adb .tabs.c3 { grid-template-columns:1fr 1fr 1fr; }
+.adb .tbc td, .adb .tbc th { padding:3.2px 6px; white-space:nowrap; } .adb .tbc td:nth-child(4) { min-width:46px; }
 .adb .tbc.gr td, .adb .tbc.gr th { padding:4.6px 8px; font-size:9.5px; } .adb .tbc td:last-child { padding-right:9px; }
-.adb .leg { margin-top:auto; padding-top:4px; font-size:7px; color:#8a8678; }
 `;
