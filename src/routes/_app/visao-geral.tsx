@@ -14,6 +14,9 @@ import { PainelTv } from "@/components/painel/painel-tv";
 import { deitarCelular } from "@/lib/palco-tv";
 import { useFrota } from "@/lib/frota-uso";
 import { FazendasOnline } from "@/components/fazendas-online";
+import { StatusOperacoes } from "@/components/status-operacoes";
+import { listAndamento } from "@/lib/andamento";
+import { andamentoDoDia, geralDoDia, safraDoDia } from "@/lib/andamento-dia";
 import { META_UTILIZACAO, pctOcioso, pctUso, totalColheita } from "@/lib/frota";
 import { COR_JD } from "@/lib/brand";
 import { useEstadoDado } from "@/lib/pulso";
@@ -48,6 +51,10 @@ function VisaoGeral() {
   const dTrab = useMemo(() => (trab.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [trab.data, f.fazenda]);
   const dUti = useMemo(() => (uti.data ?? []).filter((d) => !f.fazenda || d.fazenda === f.fazenda), [uti.data, f.fazenda]);
 
+  const safraHoje = safraDoDia(hoje);
+  const and = useQuery({ queryKey: ["andamento", safraHoje], queryFn: () => listAndamento(safraHoje) });
+  const status = useMemo(() => { const l = (and.data ?? []).filter((a) => !f.fazenda || a.fazenda === f.fazenda); return geralDoDia(l, andamentoDoDia(l, [], hoje), hoje); }, [and.data, f.fazenda, hoje]);
+
   const operacoes = useMemo(() => operacoesDeHoje(dTrab, hoje), [dTrab, hoje]);
   const trabalhando = dUti.filter((d) => d.trabalhandoS > 0);
 
@@ -77,6 +84,12 @@ function VisaoGeral() {
         <Link to="/resumo-diario" search={{ dia: hojeCuiaba() }} className="inline-flex h-11 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-secondary md:h-9"><FileDown className="size-4" />Relatório do dia</Link>
         {!f.limitado && <button onClick={() => { setTv(true); void deitarCelular(); }} className="inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium md:h-9" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" /><span className="md:hidden">Painel TV</span><span className="hidden md:inline">Abrir painel (TV)</span></button>}
       </PageHeader>
+      {status.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-3"><h2 className="text-sm font-semibold text-secondary">Plantio e colheita em andamento</h2><Link to="/andamento" className="text-xs text-secondary underline">Ver andamento</Link></div>
+          <StatusOperacoes ops={status} nomeDe={(z) => f.fazendas.find((x) => x.codigo === z)?.nome ?? z} noDia={(a) => dTrab.reduce((t, d) => t + (d.dia === hoje && d.fazenda === a.fazenda && d.atividade === a.atividade && d.cultura.split("_")[0] === a.cultura ? d.ha : 0), 0)} />
+        </div>
+      )}
       <Painel titulo="Operações de hoje" acoes={<Link to="/analisar-trabalho" className="text-xs text-secondary underline">Analisar trabalho</Link>}>
         {!trab.data || semHoje ? <p className="text-sm text-muted-foreground">{semHoje ? `Sem dado novo desde ${dm(diaDado)}.` : trab.error ? "Sem conexão com o banco." : "Carregando…"}</p> : (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

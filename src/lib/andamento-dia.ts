@@ -54,6 +54,29 @@ export function andamentoDoDia(l: Andamento[], depois: Pick<TrabalhoDia, "dia" |
   return r.sort((a, b) => TIPOS.indexOf(a.atividade) - TIPOS.indexOf(b.atividade) || b.feito - a.feito);
 }
 
+/** Uma operação somando todas as fazendas, inclusive as que ainda não começaram, e quem está trabalhando nela. */
+export interface OperacaoGeral { atividade: "COLHEITA" | "PLANTIO"; cultura: string; meta: number; feito: number; falta: number; pct: number; talhoes: number; concluidos: number; fazendas: AndamentoFazenda[] }
+export function geralDoDia(l: Andamento[], curso: AndamentoFazenda[], dia: string): OperacaoGeral[] {
+  const m = new Map<string, OperacaoGeral>();
+  for (const c of curso) {
+    const k = `${c.atividade}|${c.cultura}`, g = m.get(k) ?? { atividade: c.atividade, cultura: c.cultura, meta: 0, feito: 0, falta: 0, pct: 0, talhoes: 0, concluidos: 0, fazendas: [] };
+    g.meta += c.meta; g.feito += c.feito; g.talhoes += c.talhoes; g.concluidos += c.concluidos; g.fazendas.push(c); m.set(k, g);
+  }
+  // fazendas em que a operação não está acontecendo agora: ou já terminaram, ou ainda vão começar
+  const fora = new Map<string, Andamento[]>();
+  for (const a of l) {
+    const g = m.get(`${a.tipo}|${familia(a.cultura)}`);
+    if (!g || g.fazendas.some((f) => f.fazenda === a.fazenda)) continue;
+    const k = `${a.tipo}|${familia(a.cultura)}|${a.fazenda}|${a.talhao}`; fora.set(k, [...(fora.get(k) ?? []), a]);
+  }
+  for (const [k, xs] of fora) {
+    const [tipo, cultura] = k.split("|") as [string, string], g = m.get(`${tipo}|${cultura}`)!, vale = (a: Andamento) => (a.primeiroDia && a.primeiroDia <= dia ? a.realizado : 0);
+    g.talhoes++; for (const a of xs) { g.meta += a.meta; g.feito += Math.min(vale(a), a.meta); }
+    if (xs.every((a) => a.meta > 0 && (vale(a) >= PRONTO[tipo]! * a.meta || (a.encerradoManual && vale(a) > 0)))) g.concluidos++;
+  }
+  return [...m.values()].map((g) => ({ ...g, falta: Math.max(0, g.meta - g.feito), pct: g.meta > 0 ? (100 * g.feito) / g.meta : 0, fazendas: [...g.fazendas].sort((a, b) => b.feito - a.feito) }));
+}
+
 /** O que falta em cada talhão na data do relatório: o resumo do dia traz a falta de agora. */
 export function faltaNoDia<T extends { fazenda: string; talhoes: { talhao: string; atividade: string; cultura: string; falta: number | null }[] }>(rs: T[], curso: AndamentoFazenda[]): T[] {
   return rs.map((r) => ({ ...r, talhoes: r.talhoes.map((t) => {
@@ -66,9 +89,11 @@ export function faltaNoDia<T extends { fazenda: string; talhoes: { talhao: strin
 const n = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const nHa = (v: number) => n(v, casasHa(v));
 export const pctTexto = (v: number) => `${n(v, v > 0 && v < 10 ? 1 : 0)}%`;
-export const tituloAndamento = (a: AndamentoFazenda) => `${a.atividade === "COLHEITA" ? "Colheita" : "Plantio"} de ${nomeCultura(a.cultura).toLowerCase()} · total da fazenda`;
-export const feitoTexto = (a: AndamentoFazenda) => `${nHa(a.feito)} de ${nHa(a.meta)} ha ${a.atividade === "COLHEITA" ? "colhidos" : "plantados"}`;
-export const faltaTexto = (a: AndamentoFazenda) => (a.falta < 0.5 ? "Concluído" : `Faltam ${nHa(a.falta)} ha`);
-export const talhoesTexto = (a: AndamentoFazenda) => `${a.concluidos} de ${a.talhoes} ${a.talhoes === 1 ? "talhão concluído" : "talhões concluídos"}`;
+type Total = Pick<AndamentoFazenda, "atividade" | "cultura" | "feito" | "meta" | "falta" | "talhoes" | "concluidos">;
+export const nomeOperacao = (a: Pick<Total, "atividade" | "cultura">) => `${a.atividade === "COLHEITA" ? "Colheita" : "Plantio"} de ${nomeCultura(a.cultura).toLowerCase()}`;
+export const tituloAndamento = (a: AndamentoFazenda) => `${nomeOperacao(a)} · total da fazenda`;
+export const feitoTexto = (a: Total) => `${nHa(a.feito)} de ${nHa(a.meta)} ha ${a.atividade === "COLHEITA" ? "colhidos" : "plantados"}`;
+export const faltaTexto = (a: Total) => (a.falta < 0.5 ? "Concluído" : `Faltam ${nHa(a.falta)} ha`);
+export const talhoesTexto = (a: Total) => `${a.concluidos} de ${a.talhoes} ${a.talhoes === 1 ? "talhão concluído" : "talhões concluídos"}`;
 export const abertosTexto = (a: AndamentoFazenda, max = 4) => a.abertos.slice(0, max).map((t) => `${t.talhao} (${pctTexto(t.pct)}, faltam ${nHa(t.falta)} ha)`).join(" · ") + (a.abertos.length > max ? ` · mais ${a.abertos.length - max}` : "");
-export const rotuloAbertos = (a: AndamentoFazenda) => (a.atividade === "COLHEITA" ? "Colhendo" : "Plantando");
+export const rotuloAbertos = (a: Pick<Total, "atividade">) => (a.atividade === "COLHEITA" ? "Colhendo" : "Plantando");

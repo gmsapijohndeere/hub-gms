@@ -6,8 +6,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Painel, fmt, fmtHa } from "@/components/gms/kit";
 import { tituloPt } from "@/lib/alertas";
 import { listGeoTalhoes, type GeoTalhao } from "@/lib/adubacao";
+import { StatusOperacoes } from "@/components/status-operacoes";
 import { listAndamento } from "@/lib/andamento";
-import { abertosTexto, andamentoDoDia, descontarAte, faltaNoDia, faltaTexto, feitoTexto, pctTexto, rotuloAbertos, safraDoDia, talhoesTexto, tituloAndamento, type AndamentoFazenda } from "@/lib/andamento-dia";
+import { abertosTexto, andamentoDoDia, descontarAte, faltaNoDia, faltaTexto, feitoTexto, pctTexto, rotuloAbertos, safraDoDia, talhoesTexto, tituloAndamento, geralDoDia, type AndamentoFazenda, type OperacaoGeral } from "@/lib/andamento-dia";
 import { COR_JD } from "@/lib/brand";
 import { imgMaquina, plataformaDe, svgTalhao } from "@/lib/icones-relatorio";
 import { useFiltros } from "@/lib/filtros";
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/_app/resumo-diario")({
 
 const curto = (m: string) => m.split(" - ")[0]!;
 const abreviado = (d: string) => { const [sem, resto] = diaPorExtenso(d).split(", "); return `${sem!.slice(0, 3)}, ${resto}`; };
+interface Curso { curso: AndamentoFazenda[]; geral: OperacaoGeral[] }
 /** Antes do fim do expediente o dia ainda está pela metade: comparar com a média enganaria. */
 const FIM_EXPEDIENTE = 18;
 const horaAgora = () => Number(new Date().toLocaleTimeString("sv-SE", { timeZone: "America/Cuiaba" }).slice(0, 2));
@@ -63,10 +65,11 @@ function RelatorioDiario() {
   const cursoDe = async (novo: boolean) => {
     const safra = safraDoDia(dia), l = await qc.fetchQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra), staleTime: novo ? 0 : 300_000 });
     const fim = descontarAte(l, dia), ini = somarDias(dia, 1);
-    return andamentoDoDia(l, fim ? await qc.fetchQuery({ queryKey: ["trabalho-dia", ini, fim], queryFn: () => listTrabalhoDia(ini, fim), staleTime: 300_000 }) : [], dia);
+    const curso = andamentoDoDia(l, fim ? await qc.fetchQuery({ queryKey: ["trabalho-dia", ini, fim], queryFn: () => listTrabalhoDia(ini, fim), staleTime: 300_000 }) : [], dia);
+    return { curso, geral: geralDoDia(l, curso, dia) };
   };
-  const curso = useQuery({ queryKey: ["andamento", "curso", dia, and.dataUpdatedAt], queryFn: () => cursoDe(false), enabled: !!and.data, placeholderData: (a: AndamentoFazenda[] | undefined, q0) => (q0?.queryKey[2] === dia ? a : undefined) });
-  const linhas = faltaNoDia(escolher(q.data ?? []), curso.data ?? []);
+  const curso = useQuery({ queryKey: ["andamento", "curso", dia, and.dataUpdatedAt], queryFn: () => cursoDe(false), enabled: !!and.data, placeholderData: (a: Curso | undefined, q0) => (q0?.queryKey[2] === dia ? a : undefined) });
+  const linhas = faltaNoDia(escolher(q.data ?? []), curso.data?.curso ?? []);
   const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000, retry: 1 });
   const ir = (d: string) => { setErro(false); void nav({ search: { dia: d } }); };
 
@@ -79,10 +82,10 @@ function RelatorioDiario() {
       // sem o desenho dos talhões o relatório sai do mesmo jeito, só sem as figuras
       const contornos = geo.data ?? await qc.fetchQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 }).catch(() => [] as GeoTalhao[]);
       // sem o andamento o relatório também sai, só sem o total da fazenda
-      const andamento = await cursoDe(dia === hoje).catch(() => [] as AndamentoFazenda[]);
+      const { curso: andamento, geral } = await cursoDe(dia === hoje).catch((): Curso => ({ curso: [], geral: [] }));
       const escopo = rs.length === 1 ? `Fazenda ${rs[0]!.nome}` : f.limitado ? "Suas fazendas" : "Todas as fazendas";
       const geradoEm = new Date().toLocaleString("pt-BR", { timeZone: "America/Cuiaba", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-      imprimirHtml(htmlRelatorioDiario(faltaNoDia(rs, andamento), { dia, ate, comparar, geradoEm, escopo, andamento, geo: contornos }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
+      imprimirHtml(htmlRelatorioDiario(faltaNoDia(rs, andamento), { dia, ate, comparar, geradoEm, escopo, andamento, geral, geo: contornos }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
     } catch { setErro(true); } finally { setGerando(false); }
   }
 
@@ -138,8 +141,10 @@ function RelatorioDiario() {
           </div>
         ) : (
           <div className="space-y-4">
+            {linhas.length > 1 && !!curso.data?.geral.length && <StatusOperacoes ops={curso.data.geral} nomeDe={(z) => f.fazendas.find((x) => x.codigo === z)?.nome ?? z} rotuloDia={dia === hoje ? "hoje" : "no dia"} abrir={(z) => f.set({ fazenda: z })}
+              noDia={(a) => linhas.find((r) => r.fazenda === a.fazenda)?.atividades.reduce((t, x) => t + (x.atividade === a.atividade && x.cultura.split("_")[0] === a.cultura ? x.ha : 0), 0) ?? 0} />}
             {linhas.length > 1 && <Comparativo linhas={linhas} abrir={(z) => f.set({ fazenda: z })} />}
-            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} comparar={comparar} geo={geo.data ?? VAZIO} curso={(curso.data ?? []).filter((a) => a.fazenda === r.fazenda)} />)}
+            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} comparar={comparar} geo={geo.data ?? VAZIO} curso={(curso.data?.curso ?? []).filter((a) => a.fazenda === r.fazenda)} />)}
           </div>
         )}
     </div>

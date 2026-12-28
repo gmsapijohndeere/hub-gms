@@ -1,9 +1,10 @@
+import { NOME_FAZENDA } from "./relatorio-html";
 import type { GeoTalhao } from "./adubacao";
 import { casasHa } from "./area";
 import { nomeCultura } from "./ajustes";
 import { tituloPt } from "./alertas";
 import { COR_JD, cabecalhoGms, escHtml as esc, nomeArquivoPdf } from "./brand";
-import { abertosTexto, faltaTexto, feitoTexto, pctTexto, rotuloAbertos, talhoesTexto, tituloAndamento, type AndamentoFazenda } from "./andamento-dia";
+import { abertosTexto, faltaTexto, feitoTexto, pctTexto, rotuloAbertos, talhoesTexto, tituloAndamento, nomeOperacao, type AndamentoFazenda, type OperacaoGeral } from "./andamento-dia";
 import { COR_OP } from "./cores-operacao";
 import { imgMaquina, plataformaDe, svgTalhao } from "./icones-relatorio";
 import { META_USO, contraMedia, somaHa, somarMotor, type ResumoFazenda } from "./resumo-dia";
@@ -35,7 +36,7 @@ export function maquinasDoDia(r: ResumoFazenda): LinhaMaquina[] {
 const LINHA = 6.6, UTIL = 210 - 9 - 13 - 19; // mm: altura da linha e o que sobra da folha sem margens, cabeçalho e rodapé
 const CARTOES = 25, ANDAMENTO = 24, TITULOS = 16, ALERTA = 5.2;
 
-export interface OpcoesDiario { dia: string; /** hora do último dado, quando o relatório é do próprio dia */ ate: string | null; comparar: boolean; geradoEm: string; /** "Todas as fazendas" ou "Suas fazendas", na folha que compara */ escopo: string; /** plantio e colheita em curso, com o total de cada fazenda */ andamento?: AndamentoFazenda[]; /** contornos dos talhões; sem eles o relatório sai com a bolinha da cor */ geo?: GeoTalhao[] }
+export interface OpcoesDiario { dia: string; /** hora do último dado, quando o relatório é do próprio dia */ ate: string | null; comparar: boolean; geradoEm: string; /** "Todas as fazendas" ou "Suas fazendas", na folha que compara */ escopo: string; /** plantio e colheita em curso, com o total de cada fazenda */ andamento?: AndamentoFazenda[]; /** as mesmas operações somando todas as fazendas, para a primeira folha */ geral?: OperacaoGeral[]; /** contornos dos talhões; sem eles o relatório sai com a bolinha da cor */ geo?: GeoTalhao[] }
 export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): string {
   const folhas: string[] = [];
   const geo = o.geo ?? [];
@@ -45,8 +46,9 @@ export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): strin
   if (rs.length > 1) {
     const ops = ORDEM_OP.filter((x) => rs.some((r) => somaHa(r, x) > 0)), tot = somarMotor(rs.flatMap((r) => r.maquinas));
     const lin = (nome: string, ha: (x: string) => number, uso: number | null, al: number, cls = "") => `<tr class="${cls}"><td class="l">${esc(nome)}</td>${ops.map((x) => `<td>${ha(x) > 0 ? nHa(ha(x)) : "—"}</td>`).join("")}<td style="color:${uso == null ? "#777" : corUso(uso)}"><b>${uso == null ? "—" : `${n(uso)}%`}</b></td><td${al ? ` style="color:#C23B22"` : ""}>${al ? `<b>${al}</b>` : "0"}</td></tr>`;
+    const geral = (o.geral ?? []).map((g) => { const cor = COR_OP[g.atividade] ?? "#777"; return `<div class="an ge" style="border-left-color:${cor}"><div class="anp"><small>${esc(nomeOperacao(g))} · geral</small><b>${pctTexto(g.pct)}</b></div><div class="ani"><div class="anl"><b>${feitoTexto(g)}</b><b style="color:${g.falta < 0.5 ? "#3E5923" : "#8A5A00"}">${faltaTexto(g)}</b></div><div class="anb"><i style="width:${Math.max(1, Math.min(100, g.pct))}%;background:${cor}"></i></div>${g.fazendas.map((a) => `<div class="anl gef"><span><b>${esc(rs.find((r) => r.fazenda === a.fazenda)?.nome ?? NOME_FAZENDA[a.fazenda] ?? a.fazenda)}</b> ${pctTexto(a.pct)}${a.abertos.length ? ` · ${rotuloAbertos(a)}: ${esc(abertosTexto(a, 3))}` : ""}</span><span>${faltaTexto(a)}</span></div>`).join("")}</div></div>`; }).join("");
     folha(cab(o.escopo),
-      `<div class="card"><table class="tb gr"><thead><tr><th class="l">Fazenda</th>${ops.map((x) => `<th style="box-shadow:inset 0 -3px 0 ${COR_OP[x]}">${NOME_OP[x]} (ha)</th>`).join("")}<th>Utilização</th><th>Alertas graves</th></tr></thead><tbody>${rs.map((r) => lin(r.nome, (x) => somaHa(r, x), somarMotor(r.maquinas).uso, r.alertas.length)).join("")}${lin("Total", (x) => rs.reduce((t, r) => t + somaHa(r, x), 0), tot.uso, rs.reduce((t, r) => t + r.alertas.length, 0), "tt")}</tbody></table></div>`);
+      `${geral ? `<div class="ans">${geral}</div>` : ""}<div class="card"><table class="tb gr"><thead><tr><th class="l">Fazenda</th>${ops.map((x) => `<th style="box-shadow:inset 0 -3px 0 ${COR_OP[x]}">${NOME_OP[x]} (ha)</th>`).join("")}<th>Utilização</th><th>Alertas graves</th></tr></thead><tbody>${rs.map((r) => lin(r.nome, (x) => somaHa(r, x), somarMotor(r.maquinas).uso, r.alertas.length)).join("")}${lin("Total", (x) => rs.reduce((t, r) => t + somaHa(r, x), 0), tot.uso, rs.reduce((t, r) => t + r.alertas.length, 0), "tt")}</tbody></table></div>`);
   }
 
   for (const r of rs) {
@@ -89,6 +91,7 @@ export const CSS_DIARIO = `
 .rd .pg { page-break-after:always; break-after:page; } .rd .pg:last-child { page-break-after:auto; break-after:auto; }
 .rd .ans { margin-bottom:3mm; display:grid; grid-template-columns:1fr; gap:3mm; } .rd .ans.dois { grid-template-columns:1fr 1fr; }
 .rd .an { height:21mm; box-sizing:border-box; display:flex; align-items:center; gap:6mm; background:#F4F6EA; border:1px solid #D9DEC4; border-left:2mm solid; border-radius:10px; padding:2mm 4mm; overflow:hidden; }
+.rd .an.ge { height:auto; padding:2.5mm 4mm; } .rd .gef { font-size:10.5px; line-height:1.55; }
 .rd .anp { flex:none; } .rd .anp small { display:block; font-size:9.5px; color:#6b6b60; } .rd .anp > b { display:block; font-size:25px; line-height:1.15; color:#3E5923; } .rd .ani { flex:1 1 0; min-width:0; }
 .rd .anl { display:flex; justify-content:space-between; gap:4mm; font-size:12px; white-space:nowrap; } .rd .anq { font-size:9.5px; color:#55554b; } .rd .dois .anl { font-size:10.5px; } .rd .dois .anq { font-size:8.5px; white-space:normal; }
 .rd .anb { position:relative; height:9px; border-radius:5px; background:#DEDFCF; margin:1.6mm 0; } .rd .anb i { position:absolute; left:0; top:0; height:9px; border-radius:5px; }
