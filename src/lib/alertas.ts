@@ -80,6 +80,8 @@ export function useAlertasGrupos(dias = 60) {
 export function useAlertasPainel() {
   return useQuery({ queryKey: ["alertas-painel"], queryFn: listAlertasPainel, retry: false });
 }
+/** Folga para o mês inteiro: com limite curto, a contagem de 30 dias sairia menor que a real. */
+export const LIMITE_GRAVES = 500;
 export function useAlertasGraves(limite = 10, dias = 30) {
   return useQuery({ queryKey: ["alertas-graves", limite, dias], queryFn: () => listAlertasGraves(limite, dias), retry: false });
 }

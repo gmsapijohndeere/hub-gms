@@ -3,7 +3,7 @@ import { CheckCircle2, Siren } from "lucide-react";
 import { Painel } from "@/components/gms/kit";
 import { CartaoGrave } from "./pecas";
 import { useFiltros } from "@/lib/filtros";
-import { tituloPt, useAlertasGraves } from "@/lib/alertas";
+import { LIMITE_GRAVES, tituloPt, useAlertasGraves } from "@/lib/alertas";
 import { useEstadoDado } from "@/lib/pulso";
 
 const DIA = 86400000;
@@ -11,7 +11,7 @@ const DIA = 86400000;
 /** Visão geral: últimos alertas vermelhos (graves) das máquinas, respeitando a fazenda escolhida no topo. */
 export function PainelAlertasGraves() {
   const f = useFiltros();
-  const q = useAlertasGraves(40, 30);
+  const q = useAlertasGraves(LIMITE_GRAVES, 30);
   const nav = useNavigate();
   const dado = useEstadoDado();
   if (q.error) return null; // sem a coleta de alertas instalada, o painel some em vez de quebrar a tela

@@ -90,8 +90,11 @@ export function frotaEmRisco(grupos: (Omit<AlertaPainel, "terceiro"> & { terceir
     const falha = tituloPt(g.descricao).texto;
     if (!x) m.set(g.principalId, { principalId: g.principalId, maquina: g.maquina, fazenda: g.fazenda, tipoJd: g.tipoJd, falha, graves: grave ? 1 : 0, ativo: s.ativo, persistente: s.persistente, ultimo: g.ultimo, terceiro: g.terceiro ?? false });
     else {
-      x.graves += grave ? 1 : 0; x.ativo ||= s.ativo; x.persistente ||= s.persistente;
-      if (g.ultimo > x.ultimo || (grave && x.graves === 1)) { x.ultimo = g.ultimo > x.ultimo ? g.ultimo : x.ultimo; if (grave) x.falha = falha; }
+      // com alerta grave, a falha, a hora e o "últimas 24 h" são os do grave: um médio mais novo não pode passar por grave recente
+      const troca = grave ? !x.graves || g.ultimo > x.ultimo : !x.graves && g.ultimo > x.ultimo;
+      x.ativo = grave ? (x.graves ? x.ativo || s.ativo : s.ativo) : x.graves ? x.ativo : x.ativo || s.ativo;
+      x.graves += grave ? 1 : 0; x.persistente ||= s.persistente;
+      if (troca) { x.ultimo = g.ultimo; x.falha = falha; }
     }
   }
   return [...m.values()].sort((a, b) => b.graves - a.graves || Number(b.ativo) - Number(a.ativo) || b.ultimo.localeCompare(a.ultimo));

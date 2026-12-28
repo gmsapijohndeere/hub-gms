@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { format, subDays } from "date-fns";
 import { ChevronLeft, ChevronRight, Maximize2, Pause, Play, X } from "lucide-react";
 import { listGeoTalhoes } from "@/lib/adubacao";
-import { haQuanto } from "@/lib/alertas";
+import { LIMITE_GRAVES, haQuanto, useAlertasGraves } from "@/lib/alertas";
+import { resumirGraves } from "@/lib/alertas-tv";
 import { listAndamento } from "@/lib/andamento";
 import { CULTURA, culturasDe, emEvidencia, usePainelColheita } from "@/lib/colheita-painel";
 import { useFiltros } from "@/lib/filtros";
@@ -19,6 +20,7 @@ import { monitoradas, useMaquinasStatus } from "@/lib/status-maquinas";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listUtilizacao } from "@/lib/utilizacao";
 import { OURO, VERDE, dm } from "./pecas-tv";
+import { SlideAlertas } from "./slide-alertas";
 import { SlideColheita } from "./slide-colheita";
 import { SlideDecisoes } from "./slide-decisoes";
 import { SlideMaquinas } from "./slide-maquinas";
@@ -57,6 +59,9 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const dado = useEstadoDado();
   const quadro = useQuadroAcao({ safra: f.safra, fazendas: codigos, agora });
   const fr = useFrota(agora);
+  const gv = useAlertasGraves(LIMITE_GRAVES, 30);
+  const minuto = Math.floor(agora / 60000);
+  const graves = useMemo(() => resumirGraves(gv.data ?? [], minuto * 60000), [gv.data, minuto]);
   const prazosTodos = usePrazosPlantio(f.safra, and.data, hojeS);
 
   // iPhone: a faixa ao lado do recorte da câmera mostra o fundo da página, que precisa acompanhar o painel
@@ -155,7 +160,8 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
     { nome: "Decisões", titulo: "O que decidir agora", el: <SlideDecisoes lista={decisoes} carregando={and.isLoading || trab.isLoading} /> },
     ...(pc.data && cultColh ? [{ nome: "Colheita", titulo: `Colheita de ${(CULTURA[cultColh] ?? cultColh).toLowerCase()}`, el: <SlideColheita p={pc.data} cultura={cultColh} uso={uso7} /> }] : []),
     ...(semana.length || prazos.length ? [{ nome: "Próximos 7 dias", titulo: "Próximos 7 dias", el: <SlideSemana semana={semana} ate={format(subDays(new Date(agora), -7), "yyyy-MM-dd")} frota={frota} prazos={prazos} plantadeiras={plantadeiras} esperandoHa={quadro.linhas.reduce((s, l) => s + l.espera.ha, 0)} /> }] : []),
-    { nome: "Máquinas", titulo: "Máquinas na semana", el: <SlideMaquinas fr={fr} trabalhando={trabalhando} quando={haQuanto} /> },
+    { nome: "Máquinas", titulo: "Máquinas na semana", el: <SlideMaquinas fr={fr} trabalhando={trabalhando} /> },
+    { nome: "Alertas", titulo: "Alertas vermelhos", el: <SlideAlertas r={graves} carregando={gv.isLoading} erro={!!gv.error && !gv.data} quando={haQuanto} /> },
   ];
   const pos = ((idx % slides.length) + slides.length) % slides.length, atual = slides[pos]!;
   const relogio = new Date(agora).toLocaleTimeString("pt-BR", { timeZone: "America/Cuiaba" });
