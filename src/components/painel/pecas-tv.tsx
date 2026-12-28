@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { FAZENDAS } from "@/lib/filtros";
+import { PROPORCAO, type FiguraMaquina, type Plataforma } from "@/lib/icones-relatorio";
 
 /** Peças do painel da TV (palco de 1920×1080). */
 export const VERDE = "#A0C64B", OURO = "#E1B75A", VERMELHO = "#FF7A5C", LARANJA = "#F2A65A";
@@ -38,3 +39,10 @@ export function BarraPartes({ partes, alt = 26, meta }: { partes: [number, strin
 export function Barra({ pct, cor = VERDE, alt = 14 }: { pct: number; cor?: string; alt?: number }) {
   return <div className="overflow-hidden rounded-full" style={{ height: alt, background: "rgba(255,255,255,0.12)" }}><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: cor }} /></div>;
 }
+/** Figura da máquina sobre um fundo claro: verde e amarelo da John Deere somem no fundo escuro do painel. */
+export function FiguraTv({ figura, w = 96, h = 56, plataforma = null }: { figura: FiguraMaquina; w?: number; h?: number; plataforma?: Plataforma }) {
+  const f = figura === "colheitadeira" && plataforma ? (`colheitadeira-${plataforma}` as const) : figura, alt = Math.min(h - 12, (w - 14) / PROPORCAO[f]);
+  return <span className="grid shrink-0 place-items-center rounded-xl" style={{ width: w, height: h, background: "#F1F0E7" }}><img src={`/icones/maquinas/${f}.png?v=3`} width={Math.round(alt * PROPORCAO[f])} height={Math.round(alt)} alt="" style={{ maxWidth: "none" }} /></span>;
+}
+export const LINHA = { borderColor: "rgba(255,255,255,0.12)" };
+export const Vazio = ({ children }: { children: ReactNode }) => <p className="text-[26px] opacity-65">{children}</p>;

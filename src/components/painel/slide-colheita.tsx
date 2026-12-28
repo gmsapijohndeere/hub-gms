@@ -1,46 +1,39 @@
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { COR_GRUPO, dataPrevista, resumirPainel, semDadoDeHoje, terminoDe, type PainelColheita } from "@/lib/colheita-painel";
+import { COR_GRUPO, dataPrevista, linhasMaquina, porGrupo, resumirPainel, semDadoDeHoje, terminoDe, type PainelColheita } from "@/lib/colheita-painel";
+import { META_UTILIZACAO } from "@/lib/frota";
+import { nomeMaquina, type UsoMaquina } from "@/lib/painel-tv";
 import { useEstadoDado } from "@/lib/pulso";
-import { FAZENDAS } from "@/lib/filtros";
-import { Barra, Cartao, Grande, OURO, VERDE, dm, fmt, nomeFaz } from "./pecas-tv";
+import { Barra, Cartao, FiguraTv, Grande, LARANJA, LINHA, OURO, VERDE, Vazio, dm, fmt, fmtHa, nomeFaz } from "./pecas-tv";
 
-const linha = { borderColor: "rgba(255,255,255,0.1)" };
-
-/** Colheita realizada: hoje, na safra, por fazenda, por talhão e por dia. */
-export function SlideColheita({ p, cultura }: { p: PainelColheita; cultura: string }) {
-  const r = resumirPainel(p, cultura);
-  const tal = p.talhoes.filter((t) => t.cultura === cultura);
-  const emColheita = tal.filter((t) => t.situacao === "EM_ANDAMENTO").sort((a, b) => b.hoje - a.hoje || b.ultimo.localeCompare(a.ultimo));
-  const proximos = tal.filter((t) => t.situacao === "NAO_INICIADO" && t.previsto).sort((a, b) => a.previsto.localeCompare(b.previsto));
-  const semHoje = semDadoDeHoje(p, useEstadoDado().parado);
-  const linhas = (n: number) => { const a = emColheita.slice(0, n); return { a, b: proximos.slice(0, n - a.length) }; };
-  const dias = p.dias.filter((d) => d.cultura === cultura).slice(-14).map((d) => ({ dia: dm(d.dia), GMS: Math.round(d.gms), Terceiros: Math.round(d.terceiros), Sem: Math.round(d.sem) }));
-  const temSem = dias.some((d) => d.Sem > 0);
-  const fazendas = [...FAZENDAS].map((fz) => r.fazendas.find((f) => f.fazenda === fz.codigo)).filter((f) => f != null).sort((a, b) => Number(!!b.inicio) - Number(!!a.inicio) || (a.inicio || a.previsto || "9").localeCompare(b.inicio || b.previsto || "9"));
-  const { a: colhendo, b: aSeguir } = linhas(dias.length ? 4 : 9);
+/** Colheita e colheitadeiras no mesmo quadro: quanto falta em cada fazenda e quem está rendendo. */
+export function SlideColheita({ p, cultura, uso }: { p: PainelColheita; cultura: string; /** uso do motor por máquina, 7 dias */ uso: UsoMaquina[] }) {
+  const r = resumirPainel(p, cultura), semHoje = semDadoDeHoje(p, useEstadoDado().parado), plat = cultura === "CORN" ? "milho" as const : "soja" as const;
+  const fazendas = r.fazendas.filter((f) => f.inicio || f.previsto).sort((a, b) => Number(!!b.inicio) - Number(!!a.inicio) || (a.inicio || a.previsto).localeCompare(b.inicio || b.previsto)).slice(0, 6);
+  const maqHoje = linhasMaquina(p, cultura, "hoje"), periodo = maqHoje.length ? "hoje" as const : "7d" as const, maquinas = maqHoje.length ? maqHoje : linhasMaquina(p, cultura, "7d");
+  const g = porGrupo(p, cultura, "7d"), usoDe = new Map(uso.map((u) => [u.maquina, u.pct]));
   const ha = <span className="ml-2 text-[34px] font-bold opacity-70">ha</span>;
+  const nMaq = (f: string) => new Set(p.maquinas.filter((m) => m.cultura === cultura && m.fazenda === f && m.serial && m.ha[0] > 0).map((m) => m.serial)).size;
   return (
     <div className="grid h-full grid-rows-[auto_1fr] gap-6">
       <div className="grid grid-cols-4 gap-6">
-        <Grande titulo="Colhido hoje" valor={semHoje ? "—" : <>{fmt(r.hoje)}{ha}</>} sub={semHoje ? `sem dado novo desde ${dm(p.dadosAte)}` : r.inicio ? `GMS ${fmt(r.hojeGms)} · terceiros ${fmt(r.hojeTerceiros)} · ontem ${fmt(r.ontem)}` : r.previsto ? `começa em ${dm(r.previsto)}` : undefined} cor={VERDE} />
-        <Grande titulo="Colhido na safra" valor={`${fmt(r.pct, 1)}%`} sub={`${fmt(r.feito)} de ${fmt(r.meta)} ha`} />
-        <Grande titulo="Falta colher" valor={<>{fmt(r.falta)}{ha}</>} sub={r.ritmo > 0 ? `ritmo de ${fmt(r.ritmo)} ha por dia` : `${r.talhoes} talhões`} cor={OURO} />
-        <Grande titulo="Talhões" valor={<>{r.concluidos}<span className="ml-2 text-[34px] font-bold opacity-70">/ {r.talhoes}</span></>} sub={`concluídos · ${r.andamento} em colheita`} />
+        <Grande titulo="Colhido hoje" valor={semHoje ? "—" : <>{fmtHa(r.hoje)}{ha}</>} sub={semHoje ? `sem dado novo desde ${dm(p.dadosAte)}` : r.inicio ? `ontem ${fmtHa(r.ontem)} ha` : r.previsto ? `começa em ${dm(r.previsto)}` : undefined} cor={VERDE} />
+        <Grande titulo="Colhido na safra" valor={`${fmt(r.pct, 1)}%`} sub={`${fmtHa(r.feito)} de ${fmtHa(r.meta)} ha`} />
+        <Grande titulo="Falta colher" valor={<>{fmtHa(r.falta)}{ha}</>} sub={`${r.talhoes - r.concluidos} de ${r.talhoes} talhões`} cor={OURO} />
+        <Grande titulo="Rendimento · 7 dias" valor={<>{fmt(totalHaHora(g), 1)}<span className="ml-2 text-[34px] font-bold opacity-70">ha/h</span></>} sub={g.GMS.ha > 0 && g.TERCEIROS.ha > 0 ? `GMS ${fmt(g.GMS.haHora, 1)} · terceiros ${fmt(g.TERCEIROS.haHora, 1)}` : "por colheitadeira"} />
       </div>
-      <div className="grid min-h-0 grid-cols-[1.3fr_1fr] gap-6">
+      <div className="grid min-h-0 grid-cols-[1.15fr_1fr] gap-6">
         <Cartao titulo="Por fazenda" className="min-h-0">
-          <table className="w-full text-[24px]">
-            <thead><tr className="text-[18px] uppercase opacity-60"><th className="pb-2 text-left font-semibold">Fazenda</th><th className="pb-2 text-left font-semibold" style={{ width: "26%" }}>Colhido</th><th className="pb-2 text-right font-semibold">Área</th><th className="pb-2 text-right font-semibold">Hoje</th><th className="pb-2 text-right font-semibold">Ritmo</th><th className="pb-2 text-right font-semibold">Término</th></tr></thead>
+          <table className="w-full table-fixed text-[25px]">
+            <thead><tr className="text-[18px] uppercase opacity-60"><th className="pb-2 text-left font-semibold" style={{ width: "21%" }}>Fazenda</th><th className="pb-2 text-left font-semibold" style={{ width: "29%" }}>Colhido</th><th className="pb-2 text-right font-semibold" style={{ width: "17%" }}>Hoje</th><th className="pb-2 pl-6 text-left font-semibold" style={{ width: "19%" }}>Colhendo</th><th className="pb-2 text-right font-semibold" style={{ width: "14%" }}>Término</th></tr></thead>
             <tbody>
               {fazendas.map((f) => {
-                const pct = f.meta > 0 ? (100 * f.feito) / f.meta : 0, fim = terminoDe(p, f);
+                const pct = f.meta > 0 ? (100 * f.feito) / f.meta : 0, fim = terminoDe(p, f), nm = nMaq(f.fazenda);
                 return (
-                  <tr key={f.fazenda} className="border-t" style={{ ...linha, opacity: f.inicio ? 1 : 0.7 }}>
-                    <td className="py-4 font-bold">{nomeFaz(f.fazenda)}</td>
-                    {f.inicio ? <td><div className="flex items-center gap-3"><div className="flex-1"><Barra pct={pct} alt={16} /></div><b className="w-16 text-right tabular-nums">{fmt(pct)}%</b></div></td> : <td className="text-[20px] opacity-80">{f.previsto ? `começa em ${dm(f.previsto)}` : "não iniciada"}</td>}
-                    <td className="text-right text-[20px] tabular-nums opacity-85">{f.inicio ? `${fmt(f.feito)} de ` : ""}{fmt(f.meta)} ha</td>
-                    <td className="text-right font-extrabold tabular-nums" style={{ color: f.hoje > 0 ? VERDE : undefined }}>{f.inicio ? `${fmt(f.hoje)} ha` : "—"}</td>
-                    <td className="text-right text-[20px] tabular-nums opacity-85">{f.ritmo ? `${fmt(f.ritmo)} ha/dia` : "—"}</td>
+                  <tr key={f.fazenda} className="h-[84px] border-t" style={{ ...LINHA, opacity: f.inicio ? 1 : 0.75 }}>
+                    <td className="font-bold">{nomeFaz(f.fazenda)}</td>
+                    {f.inicio ? <td><div className="flex items-center gap-3"><div className="flex-1"><Barra pct={pct} alt={16} /></div><b className="tabular-nums">{fmt(pct)}%</b></div><div className="mt-1 text-[18px] tabular-nums opacity-70">{fmtHa(f.feito)} de {fmtHa(f.meta)} ha</div></td>
+                      : <td><b>começa em {dm(f.previsto)}</b><div className="mt-1 text-[18px] tabular-nums opacity-70">{fmtHa(f.meta)} ha · {f.talhoes} talhões</div></td>}
+                    <td className="text-right font-extrabold tabular-nums" style={{ color: f.hoje > 0 ? VERDE : undefined }}>{f.inicio ? `${fmtHa(f.hoje)} ha` : "—"}</td>
+                    <td className="pl-6">{nm ? <span className="flex items-center gap-3"><FiguraTv figura="colheitadeira" plataforma={plat} w={84} h={48} /><b className="text-[28px]">{nm}</b></span> : <span className="opacity-50">—</span>}</td>
                     <td className="text-right font-bold tabular-nums">{fim ? dataPrevista(fim, p.hoje) : f.inicio && f.meta - f.feito <= 0.5 ? "concluída" : "—"}</td>
                   </tr>
                 );
@@ -48,33 +41,33 @@ export function SlideColheita({ p, cultura }: { p: PainelColheita; cultura: stri
             </tbody>
           </table>
         </Cartao>
-        <div className="grid min-h-0 grid-rows-[1fr_auto] gap-6">
-          <Cartao titulo={emColheita.length ? (aSeguir.length ? "Em colheita e próximos" : "Talhões em colheita") : "Próximos talhões previstos"} className="min-h-0 overflow-hidden">
-            <table className="w-full text-[23px]"><tbody>
-              {colhendo.map((t) => (
-                <tr key={`${t.fazenda}|${t.talhao}`} className="border-t first:border-0" style={linha}>
-                  <td className="w-24 py-2 font-bold">{t.talhao}</td><td><Barra pct={t.pct} alt={14} cor={OURO} /></td><td className="w-20 text-right font-bold tabular-nums">{fmt(t.pct)}%</td>
-                  <td className="w-48 text-right text-[20px] tabular-nums opacity-85">{t.hoje > 0 ? `${fmt(t.hoje)} ha hoje` : `último ${dm(t.ultimo)}`}</td><td className="w-20 text-right text-[18px] opacity-70">{t.maquinas} máq.</td>
-                </tr>
-              ))}
-              {aSeguir.map((t) => (
-                <tr key={`${t.fazenda}|${t.talhao}`} className="border-t first:border-0" style={linha}><td className="w-24 py-2 font-bold">{t.talhao}</td><td className="text-[20px] opacity-75">{nomeFaz(t.fazenda)}</td><td /><td className="text-right text-[20px] tabular-nums opacity-85">{fmt(t.meta)} ha</td><td className="w-20 text-right font-bold tabular-nums">{dm(t.previsto)}</td></tr>
-              ))}
-              {!emColheita.length && !proximos.length && <tr><td className="opacity-60">Nenhum talhão em colheita no momento.</td></tr>}
-            </tbody></table>
-          </Cartao>
-          {dias.length > 0 && (
-            <Cartao titulo={<span className="flex items-baseline justify-between">Hectares por dia<span className="flex gap-5 text-[18px] font-semibold normal-case tracking-normal text-[#F1F0E7] opacity-85"><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.GMS }} />GMS</span><span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.TERCEIROS }} />Terceiros</span>{temSem && <span><i className="mr-2 inline-block size-3 rounded-sm" style={{ background: COR_GRUPO.SEM_MAQUINA }} />Sem identificação</span>}</span></span>}>
-              <BarChart width={730} height={190} data={dias} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="rgba(255,255,255,0.12)" vertical={false} />
-                <XAxis dataKey="dia" tick={{ fill: "#F1F0E7", fontSize: 17 }} stroke="rgba(255,255,255,0.3)" />
-                <YAxis tick={{ fill: "#F1F0E7", fontSize: 17 }} stroke="rgba(255,255,255,0.3)" width={58} />
-                <Bar dataKey="GMS" stackId="a" fill={COR_GRUPO.GMS} isAnimationActive={false} maxBarSize={70} /><Bar dataKey="Terceiros" stackId="a" fill={COR_GRUPO.TERCEIROS} isAnimationActive={false} maxBarSize={70} />{temSem && <Bar dataKey="Sem" stackId="a" fill={COR_GRUPO.SEM_MAQUINA} isAnimationActive={false} maxBarSize={70} />}
-              </BarChart>
-            </Cartao>
+        <Cartao titulo={`Colheitadeiras · ${periodo === "hoje" ? "hoje" : "7 dias"}`} className="min-h-0">
+          {!maquinas.length ? <Vazio>Nenhuma colheitadeira colheu nos últimos 7 dias.</Vazio> : (
+            <table className="w-full text-[25px]">
+              <thead><tr className="text-[18px] uppercase opacity-60"><th className="pb-2 text-left font-semibold">Máquina</th><th className="pb-2 text-right font-semibold">Área</th><th className="pb-2 text-right font-semibold">Rendimento</th><th className="pb-2 text-right font-semibold">Uso 7 dias</th></tr></thead>
+              <tbody>
+                {maquinas.slice(0, 7).map((m) => {
+                  const u = usoDe.get(m.maquina);
+                  return (
+                    <tr key={m.serial || m.maquina} className="h-[72px] border-t" style={LINHA}>
+                      <td><div className="flex items-center gap-4"><FiguraTv figura={cultura === "COTTON" ? "algodao" : "colheitadeira"} plataforma={plat} w={88} h={50} /><div className="leading-tight"><b>{nomeMaquina(m.maquina)}</b><div className="flex items-center gap-2 text-[18px] opacity-75"><i className="size-2.5 rounded-full" style={{ background: COR_GRUPO[m.grupo] }} />{m.fazendas.map(nomeFaz).join(", ")}{m.grupo === "TERCEIROS" ? " · terceiro" : ""}</div></div></div></td>
+                      <td className="text-right font-extrabold tabular-nums">{fmtHa(m.ha)} ha</td>
+                      <td className="text-right tabular-nums">{m.haHora == null ? "—" : `${fmt(m.haHora, 1)} ha/h`}</td>
+                      <td className="text-right font-bold tabular-nums" style={{ color: u == null ? undefined : u >= META_UTILIZACAO ? VERDE : LARANJA }}>{u == null ? "—" : `${fmt(u)}%`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
-        </div>
+          {maquinas.length > 7 && <p className="mt-2 text-[20px] opacity-70">+ {maquinas.length - 7} colheitadeiras</p>}
+        </Cartao>
       </div>
     </div>
   );
+}
+/** ha por hora de todas as colheitadeiras juntas, ponderado pelas horas */
+function totalHaHora(g: ReturnType<typeof porGrupo>): number | null {
+  const l = [g.GMS, g.TERCEIROS, g.SEM_MAQUINA].filter((x) => x.horas > 0 && x.haHora != null), h = l.reduce((s, x) => s + x.horas, 0);
+  return h > 0 ? l.reduce((s, x) => s + x.haHora! * x.horas, 0) / h : null;
 }

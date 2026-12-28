@@ -24,6 +24,10 @@ export function daEpoca(dia: string): [string, string][] {
 
 const comCultura = (a: string) => a === "PLANTIO" || a === "COLHEITA";
 const culturaDe = (d: Pick<TrabalhoDia, "atividade" | "cultura">) => (comCultura(d.atividade) ? CULTURAS[d.cultura] ?? "" : "");
+/** "soja", "milho"… a partir do código da John Deere ou do plano; vazio quando não conhece. */
+export const culturaNome = (c: string) => CULTURAS[c] ?? CULTURAS[c.split("_")[0] ?? ""] ?? "";
+/** "Colheita de soja", "Pulverização"… */
+export const nomeOperacao = (atividade: string, cultura = "") => { const c = comCultura(atividade) ? culturaNome(cultura) : "", x = NOMES[atividade] ?? atividade; return c ? `${x} de ${c}` : x; };
 const pos = (l: string[], v: string) => (l.indexOf(v) < 0 ? 99 : l.indexOf(v));
 
 export function operacoesDeHoje(linhas: TrabalhoDia[], hoje: string): OperacaoHoje[] {

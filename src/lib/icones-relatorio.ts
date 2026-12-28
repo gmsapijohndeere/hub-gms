@@ -42,7 +42,7 @@ export function figuraDe(nome: string, tipoJd = ""): FiguraMaquina {
   return /\b9\d{3}(R|RX|RT)?\b/.test(n) ? "trator-9r" : "trator";
 }
 /** largura ÷ altura de cada figura: o PDF do celular não respeita object-fit */
-const PROPORCAO: Record<FiguraMaquina | "colheitadeira-soja" | "colheitadeira-milho", number> = { "colheitadeira-soja": 2.464, "colheitadeira-milho": 2.5, "trator-9r": 1.893, plantadeira: 1.411, colheitadeira: 1.955, algodao: 1.875, pulverizador: 2.259, distribuidor: 1.83, trator: 1.518, caminhao: 2.232 };
+export const PROPORCAO: Record<FiguraMaquina | "colheitadeira-soja" | "colheitadeira-milho", number> = { "colheitadeira-soja": 2.464, "colheitadeira-milho": 2.5, "trator-9r": 1.893, plantadeira: 1.411, colheitadeira: 1.955, algodao: 1.875, pulverizador: 2.259, distribuidor: 1.83, trator: 1.518, caminhao: 2.232 };
 export type Plataforma = "soja" | "milho" | null;
 /** Plataforma da colheita do dia na fazenda: milho tem a própria; soja e arroz usam a de soja. Com milho e outra cultura no mesmo dia não dá para saber qual máquina levou qual, e a colheitadeira sai sem. */
 export function plataformaDe(atividades: { atividade: string; cultura: string }[]): Plataforma {
