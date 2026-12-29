@@ -136,7 +136,7 @@ function barras(linhas: { fazenda: string; nome: string; aplicada: number; falta
   return `<div class="barras">${linhas.map((l) => `<div class="bl"><div class="bn">${esc(l.nome)}</div><div class="bb"><div style="width:${((l.aplicada / max) * 100).toFixed(1)}%;background:${corFazenda(l.fazenda)};color:${corTextoFazenda(l.fazenda)}">${l.aplicada / max >= 0.05 ? l.fazenda : ""}</div><div style="width:${((l.faltante / max) * 100).toFixed(1)}%;background:#D9D4C7"></div></div><div class="bv">${fmt(l.aplicada, 0)} / ${fmt(l.aplicada + l.faltante, 0)} ha</div></div>`).join("")}<div class="legmapa"><span>Cor da fazenda: área aplicada</span><span><i style="background:#D9D4C7"></i>Faltante</span></div></div>`;
 }
 
-export function htmlAdubacao(produto: string, safra: string, rows: TalhaoAdub[], geo: GeoTalhao[], gerado = new Date()): string {
+export function paginasAdubacao(produto: string, safra: string, rows: TalhaoAdub[], geo: GeoTalhao[]): { id: string; titulo: string; html: string }[] {
   const titulo = `Relatório de Adubação — ${produto} · Safra 20${safra.replace("/", "/20")}`;
   const porFaz = new Map<string, TalhaoAdub[]>();
   for (const r of rows) porFaz.set(r.fazenda, [...(porFaz.get(r.fazenda) ?? []), r]);
@@ -151,20 +151,21 @@ export function htmlAdubacao(produto: string, safra: string, rows: TalhaoAdub[],
 <div class="cartao" style="margin-top:8px"><div class="ct">Área aplicada × faltante por fazenda (ha)</div>${barras(resumo.map(({ f, t }) => ({ fazenda: f, nome: NOME_FAZENDA[f] ?? f, aplicada: t.aplicada, faltante: t.faltante })))}</div></div>${rodape}</div>`;
 
   const paginas = resumo.filter(({ t }) => t.meta > 0).flatMap(({ f, t }) => {
+    const pagina = (h: string, talhoes = false) => ({ id: `faz:${f}${talhoes ? ":talhoes" : ""}`, titulo: `Fazenda ${NOME_FAZENDA[f] ?? f}${talhoes ? " · talhões" : ""}`, html: h });
     const linhas = (porFaz.get(f) ?? []).filter((r) => r.planejado);
     const st = new Map(porFaz.get(f)!.map((r) => [r.talhao, r.situacao] as const));
     const nome = NOME_FAZENDA[f] ?? f;
     const cab = `<h2>Fazenda ${esc(nome)} — ${esc(produto)}</h2><div class="sub">${linhas.length} talhões planejados · Safra ${esc(safra)}</div>${kpis(t, "Área total")}`;
     const tabela = (ls: TalhaoAdub[], cls = "") => `<table class="tb ${cls}"><thead><tr><th>Talhão</th><th>Área total (ha)</th><th>Aplicada (ha)</th><th>Faltante (ha)</th><th>%</th><th>Status</th></tr></thead><tbody>${ls.map((r) => `<tr><td><b>${esc(cod(r.talhao))}</b></td><td>${fmt(r.meta)}</td><td>${fmt(Math.min(r.realizado, r.meta))}</td><td>${fmt(Math.max(r.meta - r.realizado, 0))}</td><td>${r.pct != null ? `${fmt(Math.min(r.pct, 100))}%` : "—"}</td><td>${chip(NOME_SIT[r.situacao], r.situacao)}</td></tr>`).join("")}<tr class="tot"><td>Total ${esc(nome)}</td><td>${fmt(t.meta)}</td><td>${fmt(t.aplicada)}</td><td>${fmt(t.faltante)}</td><td>${t.pct != null ? `${fmt(t.pct)}%` : "—"}</td><td></td></tr></tbody></table>`;
     const mapa = `<div class="cartao mapacard"><div class="ct">Mapa — status de aplicação</div><div class="mapa">${svgMapa(geo, st, f)}</div>${legenda}</div>`;
-    if (linhas.length <= 14) return [`<div class="pgA">${topo(titulo)}<div class="corpo">${cab}<div class="duas"><div class="cartao"><div class="ct">Área por talhão</div>${tabela(linhas)}</div>${mapa}</div></div>${rodape}</div>`];
+    if (linhas.length <= 14) return [pagina(`<div class="pgA">${topo(titulo)}<div class="corpo">${cab}<div class="duas"><div class="cartao"><div class="ct">Área por talhão</div>${tabela(linhas)}</div>${mapa}</div></div>${rodape}</div>`)];
     const meio = Math.ceil(linhas.length / 2);
     return [
-      `<div class="pgA">${topo(titulo)}<div class="corpo">${cab}${mapa.replace('class="cartao mapacard"', 'class="cartao mapacard grande"')}</div>${rodape}</div>`,
-      `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Fazenda ${esc(nome)} — área por talhão</h2><div class="sub">${linhas.length} talhões planejados · Safra ${esc(safra)}</div><div class="duas iguais"><div class="cartao">${tabela(linhas.slice(0, meio))}</div><div class="cartao">${tabela(linhas.slice(meio))}</div></div></div>${rodape}</div>`,
+      pagina(`<div class="pgA">${topo(titulo)}<div class="corpo">${cab}${mapa.replace('class="cartao mapacard"', 'class="cartao mapacard grande"')}</div>${rodape}</div>`),
+      pagina(`<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Fazenda ${esc(nome)} — área por talhão</h2><div class="sub">${linhas.length} talhões planejados · Safra ${esc(safra)}</div><div class="duas iguais"><div class="cartao">${tabela(linhas.slice(0, meio))}</div><div class="cartao">${tabela(linhas.slice(meio))}</div></div></div>${rodape}</div>`, true),
     ];
   });
-  return [p1, ...paginas].join("");
+  return [{ id: "geral", titulo: "Visão geral", html: p1 }, ...paginas];
 }
 
 export const CSS_ADUBACAO = `

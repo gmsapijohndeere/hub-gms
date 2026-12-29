@@ -1,4 +1,5 @@
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
+import { EscolhaPaginas, usePaginas } from "@/components/escolha-paginas";
 import { PreviaPaginas } from "@/components/previa-paginas";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +16,6 @@ import { SAFRAS } from "@/lib/filtros";
 export function AndamentoPlantio({ safra: safraInicial }: { safra: string }) {
   const [safra, setSafra] = useState(safraInicial); // safra própria do relatório; começa na safra do filtro global
   const [cultura, setCultura] = useState("SOYBEANS");
-  const [pagina, setPagina] = useState("");
   const [painel, setPainel] = useState<"" | "cores" | "variedades">("");
   const [previa, setPrevia] = useState<CoresStatus | null>(null);
   const [posicao, setPosicao] = useState(""); // vazio = hoje (todos os dados)
@@ -41,9 +41,10 @@ export function AndamentoPlantio({ safra: safraInicial }: { safra: string }) {
     // o mapa de variedade fica só na página de cada fazenda, junto dos demais dados (sem páginas separadas)
     return montarRelatorioPlantio({ cultura, safra, talhoes: base.talhoes, dias: base.dias, geo: geo.data, cores, poligonos: polQ.data, posicao: posicao || undefined, turnos: turnoCfg?.doisTurnos ? turnosQ.data : undefined, turnoCfg });
   }, [tal.data, dias.data, geo.data, cultura, safra, cores, posicao, turnoCfg, turnosQ.data, polQ.data]);
-  const visiveis = paginas.filter((p) => !pagina || p.id === pagina);
-  const html = visiveis.map((p) => p.html).join("");
+  const escolha = usePaginas("plantio", paginas);
+  const html = escolha.visiveis.map((p) => p.html).join("");
   const nomeCultura = CULTURAS_PLANTIO[cultura] ?? cultura;
+  const gerarPdf = () => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf("Relatório de Plantio", nomeCultura, `Safra ${safra}`, posicao ? `posição ${posicao.split("-").reverse().join("-")}` : dataHoje()), CSS);
 
   const erro = (tal.error ?? dias.error ?? geo.error) as Error | null;
   const faltaSql = !!erro && /app_plantio|function|does not exist|schema cache/i.test(erro.message);
@@ -53,28 +54,23 @@ export function AndamentoPlantio({ safra: safraInicial }: { safra: string }) {
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-end gap-3 text-sm">
 <label>Safra{" "}
-          <select value={safra} onChange={(e) => { setSafra(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
+          <select value={safra} onChange={(e) => { setSafra(e.target.value); }} className="ml-1 rounded border px-2 py-1">
             {SAFRAS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
         <label>Cultura{" "}
-          <select value={cultura} onChange={(e) => { setCultura(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
+          <select value={cultura} onChange={(e) => { setCultura(e.target.value); }} className="ml-1 rounded border px-2 py-1">
             {Object.entries(CULTURAS_PLANTIO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
-        <label>Páginas{" "}
-          <select value={pagina} onChange={(e) => setPagina(e.target.value)} className="ml-1 rounded border px-2 py-1">
-            <option value="">Todas</option>
-            {paginas.map((p) => <option key={p.id} value={p.id}>{p.titulo}</option>)}
-          </select>
-        </label>
+        <EscolhaPaginas escolha={escolha} gerarPdf={gerarPdf} />
         <label>Posição em{" "}
           <input type="date" value={posicao} onChange={(e) => setPosicao(e.target.value)} className="ml-1 rounded border px-2 py-1" />
           {posicao && <button onClick={() => setPosicao("")} className="ml-1 text-xs underline">hoje</button>}
         </label>
         <button onClick={() => setPainel(painel === "cores" ? "" : "cores")} className="rounded border px-3 py-1" style={painel === "cores" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Cores por situação</button>
         <button onClick={() => setPainel(painel === "variedades" ? "" : "variedades")} className="rounded border px-3 py-1" style={painel === "variedades" ? { background: "#3E5923", color: "#F1F0E7" } : {}}>Variedades e cores</button>
-        <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf("Relatório de Plantio", nomeCultura, `Safra ${safra}`, posicao ? `posição ${posicao.split("-").reverse().join("-")}` : dataHoje()), CSS)}
+        <button disabled={!html} onClick={gerarPdf}
           className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
       </div>
 

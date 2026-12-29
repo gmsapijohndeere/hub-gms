@@ -1,8 +1,9 @@
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
+import { EscolhaPaginas, usePaginas } from "@/components/escolha-paginas";
 import { PreviaPaginas } from "@/components/previa-paginas";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CSS_ADUBACAO, htmlAdubacao, listAdubacao, listGeoTalhoes, listProdutosJd, salvarDepara } from "@/lib/adubacao";
+import { CSS_ADUBACAO, paginasAdubacao, listAdubacao, listGeoTalhoes, listProdutosJd, salvarDepara } from "@/lib/adubacao";
 import { listProdutosRows, salvarProduto } from "@/lib/cadastros";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { Link } from "@tanstack/react-router";
@@ -48,7 +49,9 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
   const fazendas = useMemo(() => [...new Set((dados.data ?? []).filter((r) => r.planejado).map((r) => r.fazenda))].sort(), [dados.data]);
   const COR: Record<string, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENTO: "#EA7F31", PENDENTE: "#7F7F7F" };
   const NOME: Record<string, string> = { CONCLUIDO: "Concluído", EM_ANDAMENTO: "Em andamento", PENDENTE: "Pendente" };
-  const html = useMemo(() => (produto && dados.data && geo.data ? htmlAdubacao(produto.nome, safra, dados.data, geo.data) : ""), [produto, dados.data, geo.data, safra]);
+  const paginas = useMemo(() => (produto && dados.data && geo.data ? paginasAdubacao(produto.nome, safra, dados.data, geo.data) : []), [produto, dados.data, geo.data, safra]);
+  const escolha = usePaginas("adubacao", paginas), html = escolha.visiveis.map((p) => p.html).join("");
+  const gerarPdf = () => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf("Relatório de Adubação", produto?.nome, `Safra ${safra}`, dataHoje()), CSS_ADUBACAO);
 
   return (
     <div className="space-y-4">
@@ -60,7 +63,8 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
           </select>
         </label>
         <button onClick={() => setMostrarNomes((v) => !v)} className="rounded border px-3 py-1">{mostrarNomes ? "Ocultar" : "Associar nomes das máquinas"}</button>
-        <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf("Relatório de Adubação", produto?.nome, `Safra ${safra}`, dataHoje()), CSS_ADUBACAO)}
+        <EscolhaPaginas escolha={escolha} gerarPdf={gerarPdf} />
+        <button disabled={!html} onClick={gerarPdf}
           className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
         <div className="ml-auto flex items-center gap-2">
           <input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Novo produto sólido (ex.: KCL R1)" className="rounded border px-2 py-1" />

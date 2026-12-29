@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { EscolhaPaginas, usePaginas } from "@/components/escolha-paginas";
 import { PreviaPaginas } from "@/components/previa-paginas";
 import { listGeoTalhoes } from "@/lib/adubacao";
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
@@ -51,10 +52,9 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
   const celular = useIsMobile();
   const [folha, setFolha] = useState(false);
   const [safra, setSafra] = useState(safraInicial); // segue a safra do topo; dá para trocar só aqui
-  useEffect(() => { setSafra(safraInicial); setPagina(""); }, [safraInicial]);
+  useEffect(() => { setSafra(safraInicial); }, [safraInicial]);
   const { ini: inicioSafra, fim: fimSafraHoje } = janelaSafra(safra);
   const [cultura, setCultura] = useState("SOYBEANS");
-  const [pagina, setPagina] = useState("");
   const [painel, setPainel] = useState<"" | "cores" | "variedades">("");
   const [previa, setPrevia] = useState<CoresStatus | null>(null);
   const coresQ = useQuery({ queryKey: ["cores-status"], queryFn: getCoresStatus, staleTime: 60_000 });
@@ -82,11 +82,11 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
     return montarTalhoesColheita(linhas.data, geo.data, dentroDaSafra ? baseDeColheita(cultura, plano.data ?? null, tal.data ?? null, geo.data) : null);
   }, [linhas.data, geo.data, tal.data, plano.data, dentroDaSafra, cultura]);
   const paginas = useMemo(() => (talhoes && linhas.data && geo.data ? montarRelatorioColheita({ cultura, nomeCultura, safra, ini, fim, talhoes, rows: linhas.data, geo: geo.data, plantados: tal.data, previstos, operadores: oper.data, cores }) : []), [talhoes, linhas.data, geo.data, tal.data, previstos, oper.data, cores, cultura, nomeCultura, safra, ini, fim]);
-  // fazenda escolhida no topo: abre só as páginas dela
-  const daFazenda = fazenda ? paginas.filter((p) => p.id === `faz:${fazenda}` || p.id.startsWith(`faz:${fazenda}:`)) : [];
-  const visiveis = pagina ? paginas.filter((p) => p.id === pagina) : daFazenda.length ? daFazenda : paginas;
-  const html = visiveis.map((p) => p.html).join("");
+  // fazenda escolhida no topo: começa só com as páginas dela marcadas
+  const escolha = usePaginas("colheita", paginas, fazenda);
+  const html = escolha.visiveis.map((p) => p.html).join("");
 
+  const gerarPdf = () => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf(nomeArquivoColheita(nomeCultura, safra), dataHoje()), CSS_COLHEITA);
   const erro = (linhas.error ?? geo.error ?? tal.error ?? plano.error) as Error | null;
   const carregando = linhas.isLoading || geo.isLoading || (dentroDaSafra && (tal.isLoading || plano.isLoading));
 
@@ -94,17 +94,17 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-end gap-3 text-sm">
         <label>Safra{" "}
-          <select value={safra} onChange={(e) => { setSafra(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
+          <select value={safra} onChange={(e) => { setSafra(e.target.value); }} className="ml-1 rounded border px-2 py-1">
             {SAFRAS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
         <label>Cultura{" "}
-          <select value={cultura} onChange={(e) => { setCultura(e.target.value); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
+          <select value={cultura} onChange={(e) => { setCultura(e.target.value); }} className="ml-1 rounded border px-2 py-1">
             {Object.entries(CULTURAS_PLANTIO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
         <label>Período{" "}
-          <select value={modo} onChange={(e) => { setModo(e.target.value as "safra" | "personalizado"); setPagina(""); }} className="ml-1 rounded border px-2 py-1">
+          <select value={modo} onChange={(e) => { setModo(e.target.value as "safra" | "personalizado"); }} className="ml-1 rounded border px-2 py-1">
             <option value="safra">Safra {safra} (01/09 a 31/08)</option><option value="personalizado">Personalizado</option>
           </select>
         </label>
@@ -112,16 +112,11 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
           <label>De <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="rounded border px-2 py-1" /></label>
           <label>Até <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="rounded border px-2 py-1" /></label>
         </>}
-        <label>Páginas{" "}
-          <select value={pagina} onChange={(e) => setPagina(e.target.value)} className="ml-1 rounded border px-2 py-1">
-            <option value="">{daFazenda.length ? nomeFazenda(fazenda) : "Todas"}</option>
-            {paginas.map((p) => <option key={p.id} value={p.id}>{p.titulo}</option>)}
-          </select>
-        </label>
+        <EscolhaPaginas escolha={escolha} gerarPdf={gerarPdf} />
         {!limitado && ([["cores", "Cores por situação"], ["variedades", "Variedades e cores"]] as const).map(([k, nome]) => (
           <button key={k} onClick={() => setPainel(painel === k ? "" : k)} className="rounded border px-3 py-1" style={painel === k ? { background: "#3E5923", color: "#F1F0E7" } : {}}>{nome}</button>
         ))}
-        <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf(nomeArquivoColheita(nomeCultura, safra), dataHoje()), CSS_COLHEITA)}
+        <button disabled={!html} onClick={gerarPdf}
           className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
       </div>
       {painel === "cores" && <CoresMapa onPreview={setPrevia} colheita />}
