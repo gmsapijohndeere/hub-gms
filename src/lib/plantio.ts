@@ -224,7 +224,12 @@ export function haPorVariedade(ts: TalhaoPlantio[]): { id: number | null; nome: 
 // HTML (tela e PDF) — A4 paisagem, padrão GMS
 // ------------------------------------------------------------------------------------------------
 
-const COR_FAZ: Record<string, string> = { AL: "#A0C64B", CR: "#3E5923", MJ: "#E1B75A", SM: "#6D4B16", UI: "#4A90A4", VS: "#C0504D" };
+/**
+ * Cor de cada fazenda nos gráficos: as cinco cores oficiais do manual da GMS, sem alteração, e o cobre (Uirapuru) para completar as seis.
+ * A sigla dentro da barra reforça quem é quem.
+ */
+export const COR_FAZ: Record<string, string> = { AL: "#251C10", CR: "#3E5923", MJ: "#E1B75A", SM: "#6D4B16", UI: "#B87333", VS: "#A0C64B" };
+const COR_FAZ_TEXTO: Record<string, string> = { AL: "#fff", CR: "#fff", MJ: "#222", SM: "#fff", UI: "#fff", VS: "#222" };
 export const topo = (titulo: string, destaque = "") => cabecalhoGms({ titulo, destaque });
 /** Texto curto da estimativa de término de uma fazenda. */
 function textoTermino(r: ResumoFaz): { data: string; detalhe: string } {
@@ -654,7 +659,36 @@ function cartaoEficienciaFazenda(dias: DiaPlantio[], f: string, r: ResumoFaz): s
 }
 
 // ---- gráficos de eficiência -------------------------------------------------------------------
-function graficoDiario(dias: DiaPlantio[], fazs: string[], altura = 150): string {
+/** Moldura dos gráficos por dia: linhas horizontais com o valor em hectares, linhas verticais e datas, legíveis no papel e no celular. */
+interface Moldura { W: number; H: number; pl: number; pb: number; pt: number; bw: number; nd: number; topo: number; y: (v: number) => number; x: (i: number) => number; fs: number; /** largura do maior total: ou todos os totais cabem, ou nenhum aparece */ rot: number; svg: string }
+function molduraDiaria(t0: number, nd: number, max: number, W: number, H: number, fs: number): Moldura {
+  const passo = [5, 10, 20, 30, 40, 50, 100, 150, 200, 300, 400, 500, 600, 800, 1000].find((p) => (max * 1.08) / p <= 5) ?? 2000, topo = Math.ceil((max * 1.08) / passo) * passo;
+  const pl = fs * 3.6, pb = fs * 1.9, pt = fs * 0.8, bw = Math.min(W > 600 ? 54 : 46, (W - pl - 6) / nd);
+  const y = (v: number) => H - pb - (v / topo) * (H - pb - pt), x = (i: number) => pl + i * bw;
+  let svg = "";
+  for (let v = 0; v <= topo; v += passo) svg += `<line x1="${pl}" x2="${W - 2}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v ? "#CFCAB8" : "#3E5923"}" stroke-width="${v ? 0.8 : 1.4}"/><text x="${(pl - 5).toFixed(1)}" y="${(y(v) + fs * 0.35).toFixed(1)}" font-size="${fs}" font-weight="700" text-anchor="end" fill="#3E5923">${fmt(v, 0)}</text>`;
+  const cada = [1, 2, 3, 7, 14, 28].find((k) => k * bw >= fs * 3.4) ?? 28; // uma data a cada quantos dias, sem encostar
+  for (let i = 0; i < nd; i += cada) { const c = (x(i) + bw / 2).toFixed(1); svg += `<line x1="${c}" x2="${c}" y1="${pt}" y2="${(H - pb + 4).toFixed(1)}" stroke="#CFCAB8" stroke-width=".8" stroke-dasharray="3 3"/><text x="${c}" y="${(H - fs * 0.35).toFixed(1)}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#3E5923">${dmy(iso(t0 + i * DIA_MS))}</text>`; }
+  return { W, H, pl, pb, pt, bw, nd, topo, y, x, fs, rot: fmt(max, 0).length * fs * 0.6, svg };
+}
+/** Barras empilhadas de um dia, com a sigla dentro da fatia e o total em cima quando cabem. */
+function barraDia(m: Moldura, i: number, fatias: { ha: number; cor: string; texto: string; sigla: string }[]): string {
+  let acc = 0, out = "";
+  const vao = m.bw > 8 ? 1.5 : 0.4, larg = Math.max(m.bw - 2 * vao, 0.8);
+  for (const f of fatias) {
+    if (f.ha <= 0) continue;
+    const y1 = m.y(acc + f.ha), h = m.y(acc) - y1; acc += f.ha;
+    out += `<rect x="${(m.x(i) + vao).toFixed(1)}" y="${y1.toFixed(1)}" width="${larg.toFixed(1)}" height="${h.toFixed(1)}" fill="${f.cor}" stroke="#fff" stroke-width="${m.bw > 8 ? 1 : 0.3}"/>`;
+    if (f.sigla && larg >= m.fs * 1.7 && h >= m.fs * 1.35) out += `<text x="${(m.x(i) + m.bw / 2).toFixed(1)}" y="${(y1 + h / 2 + m.fs * 0.35).toFixed(1)}" font-size="${m.fs}" font-weight="700" text-anchor="middle" fill="${f.texto}">${esc(f.sigla)}</text>`;
+  }
+  const t = fmt(acc, 0);
+  if (acc > 0 && m.bw >= m.rot) out += `<text x="${(m.x(i) + m.bw / 2).toFixed(1)}" y="${(m.y(acc) - m.fs * 0.35).toFixed(1)}" font-size="${m.fs}" font-weight="700" text-anchor="middle" fill="#222" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">${t}</text>`;
+  return out;
+}
+/** O desenho encolhe para caber no cartão: a data e a legenda nunca são cortadas. */
+const quadroGrafico = (m: Moldura, barras: string, legenda: string) => `<div class="graf"><svg viewBox="0 0 ${m.W} ${m.H}" preserveAspectRatio="xMidYMid meet">${m.svg}${barras}</svg><div class="legmapa">${legenda}</div></div>`;
+
+function graficoDiario(dias: DiaPlantio[], fazs: string[], W = 900, H = 300): string {
   if (!dias.length) return "";
   const porDia = new Map<string, Map<string, number>>();
   for (const d of dias) {
@@ -662,32 +696,10 @@ function graficoDiario(dias: DiaPlantio[], fazs: string[], altura = 150): string
     m.set(d.fazenda, (m.get(d.fazenda) ?? 0) + d.ha);
     porDia.set(d.dia, m);
   }
-  const ds = [...porDia.keys()].sort();
-  const t0 = ms(ds[0]!), t1 = ms(ds[ds.length - 1]!);
-  const nd = Math.round((t1 - t0) / DIA_MS) + 1;
-  const W = 900, H = altura, pl = 34, pb = 16, pt = 6;
-  const tot = (d: string) => soma([...(porDia.get(d)?.values() ?? [])]);
-  const max = Math.max(...ds.map(tot), 1);
-  const passo = max > 200 ? 200 : max > 80 ? 40 : 20, topo10 = Math.ceil(max / passo) * passo;
-  const bw = Math.min(46, (W - pl - 4) / nd); // nos primeiros dias a barra não toma a folha toda
-  let bars = "";
-  for (let i = 0; i < nd; i++) {
-    const d = iso(t0 + i * DIA_MS), m = porDia.get(d);
-    if (!m) continue;
-    let y = H - pb;
-    for (const f of fazs) {
-      const v = m.get(f) ?? 0;
-      if (v <= 0) continue;
-      const h = (v / topo10) * (H - pb - pt);
-      y -= h;
-      bars += `<rect x="${(pl + i * bw + 0.6).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(bw - 1.2, 0.8).toFixed(1)}" height="${h.toFixed(1)}" fill="${COR_FAZ[f] ?? "#999"}"/>`;
-    }
-  }
-  let eixo = "";
-  for (let g = 0; g <= 4; g++) { const v = (topo10 / 4) * g, y = H - pb - (v / topo10) * (H - pb - pt); eixo += `<line x1="${pl}" x2="${W - 4}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#E7E4D8"/><text x="${pl - 4}" y="${(y + 3).toFixed(1)}" font-size="8" text-anchor="end" fill="#666">${fmt(v, 0)}</text>`; }
-  for (let i = 0; i < nd; i += 1) { const t = t0 + i * DIA_MS; if (i % 7 === 0) { const x = (pl + i * bw + bw / 2).toFixed(1); eixo += `<line x1="${x}" x2="${x}" y1="${pt}" y2="${H - pb}" stroke="#EFEDE3"/><text x="${x}" y="${H - 3}" font-size="8" text-anchor="middle" fill="#666">${dmy(iso(t))}</text>`; } }
-  const leg = fazs.map((f) => `<span><i style="background:${COR_FAZ[f] ?? "#999"}"></i>${esc(NOME_FAZENDA[f] ?? f)}</span>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${eixo}${bars}</svg><div class="legmapa">${leg}</div>`;
+  const ds = [...porDia.keys()].sort(), t0 = ms(ds[0]!), nd = Math.round((ms(ds[ds.length - 1]!) - t0) / DIA_MS) + 1;
+  const m = molduraDiaria(t0, nd, Math.max(...ds.map((d) => soma([...porDia.get(d)!.values()])), 1), W, H, W > 600 ? 10.5 : 9.5);
+  const barras = ds.map((d) => barraDia(m, Math.round((ms(d) - t0) / DIA_MS), fazs.map((f) => ({ ha: porDia.get(d)!.get(f) ?? 0, cor: COR_FAZ[f] ?? "#999", texto: COR_FAZ_TEXTO[f] ?? "#222", sigla: f })))).join("");
+  return quadroGrafico(m, barras, fazs.map((f) => `<span><i style="background:${COR_FAZ[f] ?? "#999"}"></i>${esc(NOME_FAZENDA[f] ?? f)}</span>`).join(""));
 }
 
 interface Rank { nome: string; fazs: string; ha: number; /** ha das linhas com horas: base do ha/h */ haH: number; horas: number; litros: number; dias: number }
@@ -713,7 +725,7 @@ function paginasEficiencia(e: EntradaRelatorio, res: Map<string, ResumoFaz>, tit
   const p1 = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Eficiência ${T.oper1} — ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Dados das máquinas John Deere · ha/dia usa a área ${colheita() ? "colhida" : "plantada"} sem sobreposição; ha/h e L/ha usam a área trabalhada pela máquina</div>
 <div class="kpis">${kpi("Dias efetivos (soma)", String(efet))}${kpi("Média ha/dia por fazenda", efet ? `${fmt(plantadoGms / efet, 0)} ha` : "—")}${kpi("Eficiência", totH > 0 ? `${fmt(totHaH / totH)} ha/h` : "—", "#E1B75A")}${kpi("Melhor dia (GMS)", melhor[0] ? `${fmt(melhor[1], 0)} ha · ${dmy(melhor[0])}` : "—", "#9a968a")}</div>
 <div class="cartao"><div class="ct">Resumo por fazenda</div>${tabela}</div>
-<div class="cartao" style="margin-top:8px;flex:1"><div class="ct">Área trabalhada por dia (ha) — por fazenda</div><div style="padding:4px 10px">${graficoDiario(rows, lista)}</div></div></div>${rodape}</div>`;
+<div class="cartao cgraf" style="margin-top:8px"><div class="ct">Área trabalhada por dia (ha) — por fazenda</div>${graficoDiario(rows, lista)}</div></div>${rodape}</div>`;
   const maq = ranking(colheita() ? rows.filter((d) => d.maquina !== "—") : rows, (d) => d.maquina).slice(0, colheita() ? 24 : 14), ope = ranking(e.operadores?.filter((d) => res.has(d.fazenda) && d.operador !== "—") ?? (colheita() ? [] : rows), (d) => d.operador).slice(0, colheita() ? 24 : 14);
   const p2 = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Máquinas e operadores — ${T.Oper} ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Maiores áreas trabalhadas · ha/h = área trabalhada ÷ horas de máquina · L/ha = combustível ÷ área</div><div class="duas${ope.length ? " iguais" : " uma"}">${tabelaRank("Por máquina", "Máquina", maq)}${ope.length ? tabelaRank("Por operador", "Operador", ope) : ""}</div></div>${rodape}</div>`;
   return [{ id: "eficiencia", titulo: "Eficiência", html: p1 }, { id: "maquinas", titulo: "Máquinas e operadores", html: p2 }];
@@ -764,24 +776,12 @@ function paginaTurnos(e: EntradaRelatorio, lista: string[], base: string, titulo
   for (const r of rows) { const a = porDia.get(r.dia) ?? [0, 0]; a[r.turno === 1 ? 0 : 1] += r.ha; porDia.set(r.dia, a); }
   const ds = [...porDia.keys()].sort();
   const t0 = ms(ds[0]!), nd = Math.round((ms(ds[ds.length - 1]!) - t0) / DIA_MS) + 1;
-  const W = 900, H = 190, pl = 34, pb = 16, pt = 6, bw = (W - pl - 4) / nd;
-  const max = Math.max(...ds.map((d) => porDia.get(d)![0] + porDia.get(d)![1]), 1), topo10 = Math.ceil(max / 200) * 200;
-  let barras = "", eixo = "";
-  for (let g = 0; g <= 4; g++) { const v = (topo10 / 4) * g, y = H - pb - (v / topo10) * (H - pb - pt); eixo += `<line x1="${pl}" x2="${W - 4}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#E7E4D8"/><text x="${pl - 4}" y="${(y + 3).toFixed(1)}" font-size="8" text-anchor="end" fill="#666">${fmt(v, 0)}</text>`; }
-  for (let i = 0; i < nd; i++) {
-    const d = iso(t0 + i * DIA_MS), v = porDia.get(d);
-    if (i % 7 === 0) { const x = (pl + i * bw + bw / 2).toFixed(1); eixo += `<text x="${x}" y="${H - 3}" font-size="8" text-anchor="middle" fill="#666">${dmy(d)}</text>`; }
-    if (!v) continue;
-    let y = H - pb;
-    ([[v[0], "#E1B75A"], [v[1], "#3E5923"]] as [number, string][]).forEach(([h0, cor]) => {
-      if (h0 <= 0) return; const h = (h0 / topo10) * (H - pb - pt); y -= h;
-      barras += `<rect x="${(pl + i * bw + 0.6).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(bw - 1.2, 0.8).toFixed(1)}" height="${h.toFixed(1)}" fill="${cor}"/>`;
-    });
-  }
+  const m = molduraDiaria(t0, nd, Math.max(...ds.map((d) => porDia.get(d)![0] + porDia.get(d)![1]), 1), 900, 260, 10.5);
+  const barras = ds.map((d) => barraDia(m, Math.round((ms(d) - t0) / DIA_MS), porDia.get(d)!.map((h, k) => ({ ha: h, cor: k ? "#3E5923" : "#E1B75A", texto: k ? "#fff" : "#222", sigla: "" })))).join("");
   const html = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Plantio por turno — ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">${esc(c.t1Nome)} ${hh(c.t1Inicio)}–${hh(c.t2Inicio)} · ${esc(c.t2Nome)} ${hh(c.t2Inicio)}–${hh(c.t1Inicio)} (a madrugada conta no dia em que o turno começou) · posição em ${dmy(base)} · área trabalhada pelas máquinas</div>
 <div class="kpis">${kpi(`${nome(1)} (ha)`, `${fmt(ha(rows, 1), 0)} · ${pc(ha(rows, 1), totHa)}`, "#E1B75A")}${kpi(`${nome(2)} (ha)`, `${fmt(ha(rows, 2), 0)} · ${pc(ha(rows, 2), totHa)}`, "#3E5923")}${kpi(`${nome(1)} ha/h`, rend(rows, 1), "#E1B75A")}${kpi(`${nome(2)} ha/h`, rend(rows, 2), "#3E5923")}</div>
 <div class="cartao"><div class="ct">Por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>${esc(nome(1))} ha</th><th>%</th><th>ha/h</th><th>${esc(nome(2))} ha</th><th>%</th><th>ha/h</th><th>Total ha</th></tr></thead><tbody>${linhas}<tr class="tot"><td>GMS</td><td>${fmt(ha(rows, 1), 0)}</td><td>${pc(ha(rows, 1), totHa)}</td><td>${rend(rows, 1)}</td><td>${fmt(ha(rows, 2), 0)}</td><td>${pc(ha(rows, 2), totHa)}</td><td>${rend(rows, 2)}</td><td>${fmt(totHa, 0)}</td></tr></tbody></table></div>
-<div class="cartao" style="margin-top:8px;flex:1"><div class="ct">Área trabalhada por dia e turno (ha) — GMS</div><div style="padding:4px 10px"><svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${eixo}${barras}</svg><div class="legmapa"><span><i style="background:#E1B75A"></i>${esc(nome(1))}</span><span><i style="background:#3E5923"></i>${esc(nome(2))}</span></div></div></div></div>${rodape}</div>`;
+<div class="cartao cgraf" style="margin-top:8px"><div class="ct">Área trabalhada por dia e turno (ha) — GMS</div>${quadroGrafico(m, barras, `<span><i style="background:#E1B75A"></i>${esc(nome(1))}</span><span><i style="background:#3E5923"></i>${esc(nome(2))}</span>`)}</div></div>${rodape}</div>`;
   return { id: "turnos", titulo: "Por turno", html };
 }
 
@@ -805,8 +805,8 @@ function montar(e: EntradaRelatorio): Pagina[] {
   const linhasFaz = lista.map((f) => { const r = res.get(f)!; return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${fmt(r.area)}</td><td>${fmt(r.plantado)}</td><td>${fmt(r.restante)}</td><td>${pct1(r.pct)}</td><td style="width:22%">${barra(r.pct)}</td><td>${chipStatus(r.status)}</td></tr>`; }).join("");
   const geral: Pagina = { id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>${T.andamento} ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Consolidado das ${lista.length} fazendas · posição em ${dmy(base)}</div>
 <div class="kpis">${kpi("Área total", `${fmt(area)} ha`)}${kpi(T.Feito, `${fmt(plantado)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(restante)} ha`, "#E1B75A")}${kpi(T.pctTit, pctGms != null ? `${fmt(pctGms)} %` : "—", "#3E5923")}</div>
-<div class="duas" style="grid-template-columns:1.25fr 1fr"><div style="display:flex;flex-direction:column;gap:8px;min-height:0"><div class="cartao"><div class="ct">Resumo por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área (ha)</th><th>${T.colFeito}</th><th>Restante (ha)</th><th>${T.pctCol}</th><th></th><th>Status</th></tr></thead><tbody>${linhasFaz}<tr class="tot"><td>GMS GERAL</td><td>${fmt(area)}</td><td>${fmt(plantado)}</td><td>${fmt(restante)}</td><td>${pct1(pctGms)}</td><td>${barra(pctGms, "#3E5923")}</td><td></td></tr></tbody></table></div>
-<div class="cartao" style="flex:1"><div class="ct">Área trabalhada por dia (ha)</div><div style="padding:2px 10px">${graficoDiario(e.dias.filter((d) => res.has(d.fazenda)), lista, 560)}</div></div></div>
+<div class="duas" style="grid-template-columns:1.25fr 1fr;grid-template-rows:minmax(0,1fr)"><div style="display:flex;flex-direction:column;gap:8px;min-height:0"><div class="cartao"><div class="ct">Resumo por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área (ha)</th><th>${T.colFeito}</th><th>Restante (ha)</th><th>${T.pctCol}</th><th></th><th>Status</th></tr></thead><tbody>${linhasFaz}<tr class="tot"><td>GMS GERAL</td><td>${fmt(area)}</td><td>${fmt(plantado)}</td><td>${fmt(restante)}</td><td>${pct1(pctGms)}</td><td>${barra(pctGms, "#3E5923")}</td><td></td></tr></tbody></table></div>
+<div class="cartao cgraf"><div class="ct">Área trabalhada por dia (ha)</div>${graficoDiario(e.dias.filter((d) => res.has(d.fazenda)), lista, 450, 270)}</div></div>
 ${painelAndamentoGeral(e.talhoes, lista, res, area, plantado, restante, pctGms, base)}</div></div>${rodape}</div>` };
 
   const tl = paginaTimeline(e, res, base, titulo, rodape, nomeCultura);
@@ -839,6 +839,7 @@ ${blocoTimelineFazenda(e, f, r, base)}</div>${rodape}</div>`;
 export const CSS_PLANTIO = `${CSS_ADUBACAO}
 .adb .fz { display:grid; grid-template-columns:86mm 1fr; gap:8px; flex:1; min-height:0; }
 .adb .corpo:has(> .fz) { gap:6px; }
+.adb .cartao.cgraf { flex:1 1 0; min-height:0; display:flex; flex-direction:column; } .adb .graf { flex:1 1 0; min-height:0; display:flex; flex-direction:column; padding:5px 10px 2px; } .adb .graf svg { flex:1 1 0; min-height:0; width:100%; display:block; } .adb .graf .legmapa { flex:none; }
 .adb .lat { display:flex; flex-direction:column; gap:6px; min-height:0; }
 .adb .kpi3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .adb .kpi3 .kpi b { font-size:13px; }
