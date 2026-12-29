@@ -1,3 +1,4 @@
+import { BarraFazenda } from "@/components/gms/barra-fazenda";
 import { fmtHa } from "@/components/gms/kit";
 import { abertosTexto, faltaTexto, feitoTexto, nomeOperacao, pctTexto, rotuloAbertos, talhoesTexto, type AndamentoFazenda, type OperacaoGeral } from "@/lib/andamento-dia";
 import { COR_OP } from "@/lib/cores-operacao";
@@ -23,7 +24,7 @@ export function StatusOperacoes({ ops, nomeDe, noDia, rotuloDia = "hoje", abrir 
             {o.fazendas.map((a) => { const d = noDia(a); return (
               <li key={a.fazenda} className={cn("border-t px-4 py-3 first:border-0", abrir && "cursor-pointer hover:bg-muted/50")} onClick={abrir && (() => abrir(a.fazenda))}>
                 <div className="flex items-baseline justify-between gap-3"><b className="text-secondary">{nomeDe(a.fazenda)}</b><span className="shrink-0 text-sm"><b className="tabular-nums">{pctTexto(a.pct)}</b><span className="text-muted-foreground"> · {faltaTexto(a).toLowerCase()}</span></span></div>
-                <div className="mt-1.5"><Barra pct={a.pct} cor={cor} alt="h-1.5" /></div>
+                <div className="mt-1.5"><BarraFazenda fazenda={a.fazenda} pct={a.pct} /></div>
                 <div className="mt-1.5 text-sm">{a.abertos.length > 0 ? <><span className="text-muted-foreground">{rotuloAbertos(a)}: </span><b>{abertosTexto(a)}</b></> : <span className="text-muted-foreground">{talhoesTexto(a)}</span>}{d > 0 && <span className="text-muted-foreground"> · {rotuloDia} {fmtHa(d)} ha</span>}</div>
               </li>
             ); })}

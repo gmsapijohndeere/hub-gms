@@ -1,4 +1,5 @@
 import { cabecalhoGms } from "./brand";
+import { COR_FAZ, COR_FAZ_TEXTO, barraFazenda } from "./cores-fazenda";
 import { getSupabase } from "./supabase";
 import { NOME_FAZENDA, fmt } from "./relatorio-html";
 import { CSS_ADUBACAO, type GeoTalhao } from "./adubacao";
@@ -224,12 +225,6 @@ export function haPorVariedade(ts: TalhaoPlantio[]): { id: number | null; nome: 
 // HTML (tela e PDF) — A4 paisagem, padrão GMS
 // ------------------------------------------------------------------------------------------------
 
-/**
- * Cor de cada fazenda nos gráficos: as cinco cores oficiais do manual da GMS, sem alteração, e o cobre (Uirapuru) para completar as seis.
- * A sigla dentro da barra reforça quem é quem.
- */
-export const COR_FAZ: Record<string, string> = { AL: "#251C10", CR: "#3E5923", MJ: "#E1B75A", SM: "#6D4B16", UI: "#B87333", VS: "#A0C64B" };
-const COR_FAZ_TEXTO: Record<string, string> = { AL: "#fff", CR: "#fff", MJ: "#222", SM: "#fff", UI: "#fff", VS: "#222" };
 export const topo = (titulo: string, destaque = "") => cabecalhoGms({ titulo, destaque });
 /** Texto curto da estimativa de término de uma fazenda. */
 function textoTermino(r: ResumoFaz): { data: string; detalhe: string } {
@@ -802,10 +797,10 @@ function montar(e: EntradaRelatorio): Pagina[] {
   if (!lista.length) return [{ id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Sem planejamento de ${T.Oper.toLowerCase()} de ${esc(nomeCultura.toLowerCase())} na safra ${esc(e.safra)}</h2><div class="sub">Cadastre em Planejamento (${T.Oper} · ${esc(nomeCultura)}) para acompanhar aqui.</div></div></div>` }];
   const area = soma(lista.map((f) => res.get(f)!.area)), plantado = soma(lista.map((f) => res.get(f)!.plantado)), restante = Math.max(area - plantado, 0);
   const pctGms = area > 0 ? (100 * plantado) / area : null;
-  const linhasFaz = lista.map((f) => { const r = res.get(f)!; return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${fmt(r.area)}</td><td>${fmt(r.plantado)}</td><td>${fmt(r.restante)}</td><td>${pct1(r.pct)}</td><td style="width:22%">${barra(r.pct)}</td><td>${chipStatus(r.status)}</td></tr>`; }).join("");
+  const linhasFaz = lista.map((f) => { const r = res.get(f)!; return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${fmt(r.area)}</td><td>${fmt(r.plantado)}</td><td>${fmt(r.restante)}</td><td>${pct1(r.pct)}</td><td style="width:22%">${barraFazenda(f, r.pct)}</td><td>${chipStatus(r.status)}</td></tr>`; }).join("");
   const geral: Pagina = { id: "geral", titulo: "Visão geral", html: `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>${T.andamento} ${esc(nomeCultura)} ${esc(e.safra)}</h2><div class="sub">Consolidado das ${lista.length} fazendas · posição em ${dmy(base)}</div>
 <div class="kpis">${kpi("Área total", `${fmt(area)} ha`)}${kpi(T.Feito, `${fmt(plantado)} ha`, "#2E9B3E")}${kpi("Restante", `${fmt(restante)} ha`, "#E1B75A")}${kpi(T.pctTit, pctGms != null ? `${fmt(pctGms)} %` : "—", "#3E5923")}</div>
-<div class="duas" style="grid-template-columns:1.25fr 1fr;grid-template-rows:minmax(0,1fr)"><div style="display:flex;flex-direction:column;gap:8px;min-height:0"><div class="cartao"><div class="ct">Resumo por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área (ha)</th><th>${T.colFeito}</th><th>Restante (ha)</th><th>${T.pctCol}</th><th></th><th>Status</th></tr></thead><tbody>${linhasFaz}<tr class="tot"><td>GMS GERAL</td><td>${fmt(area)}</td><td>${fmt(plantado)}</td><td>${fmt(restante)}</td><td>${pct1(pctGms)}</td><td>${barra(pctGms, "#3E5923")}</td><td></td></tr></tbody></table></div>
+<div class="duas" style="grid-template-columns:1.25fr 1fr;grid-template-rows:minmax(0,1fr)"><div style="display:flex;flex-direction:column;gap:8px;min-height:0"><div class="cartao"><div class="ct">Resumo por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área (ha)</th><th>${T.colFeito}</th><th>Restante (ha)</th><th>${T.pctCol}</th><th></th><th>Status</th></tr></thead><tbody>${linhasFaz}<tr class="tot"><td>GMS GERAL</td><td>${fmt(area)}</td><td>${fmt(plantado)}</td><td>${fmt(restante)}</td><td>${pct1(pctGms)}</td><td>${barraFazenda("GMS", pctGms, 24)}</td><td></td></tr></tbody></table></div>
 <div class="cartao cgraf"><div class="ct">Área trabalhada por dia (ha)</div>${graficoDiario(e.dias.filter((d) => res.has(d.fazenda)), lista, 450, 270)}</div></div>
 ${painelAndamentoGeral(e.talhoes, lista, res, area, plantado, restante, pctGms, base)}</div></div>${rodape}</div>` };
 

@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Painel, fmt, fmtHa } from "@/components/gms/kit";
 import { tituloPt } from "@/lib/alertas";
 import { listGeoTalhoes, type GeoTalhao } from "@/lib/adubacao";
+import { BarraFazenda } from "@/components/gms/barra-fazenda";
 import { StatusOperacoes } from "@/components/status-operacoes";
 import { listAndamento } from "@/lib/andamento";
 import { abertosTexto, andamentoDoDia, descontarAte, faltaNoDia, faltaTexto, feitoTexto, pctTexto, rotuloAbertos, safraDoDia, talhoesTexto, tituloAndamento, geralDoDia, type AndamentoFazenda, type OperacaoGeral } from "@/lib/andamento-dia";
@@ -190,7 +191,7 @@ function EmCurso({ a }: { a: AndamentoFazenda }) {
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: cor }} />
       <div className="text-xs font-medium text-muted-foreground">{tituloAndamento(a)}</div>
       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3"><span className="text-3xl font-bold tracking-tight text-secondary">{pctTexto(a.pct)}</span><b className="text-lg" style={{ color: a.falta < 0.5 ? "#3E5923" : "#8A5A00" }}>{faltaTexto(a)}</b></div>
-      <div className="mt-2 h-3 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full" style={{ width: `${Math.max(1, Math.min(100, a.pct))}%`, background: cor }} /></div>
+      <div className="mt-2"><BarraFazenda fazenda={a.fazenda} pct={a.pct} /></div>
       <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground"><span>{feitoTexto(a)}</span><span>{talhoesTexto(a)}</span></div>
       {a.abertos.length > 0 && <div className="mt-2 border-t pt-2 text-sm"><span className="text-muted-foreground">{rotuloAbertos(a)}: </span><b>{abertosTexto(a)}</b></div>}
     </div>

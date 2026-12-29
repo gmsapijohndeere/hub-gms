@@ -1,3 +1,4 @@
+import { CSS_BARRA_FAZENDA, corFazenda, corTextoFazenda } from "./cores-fazenda";
 import { CSS_CABECALHO_GMS, cabecalhoGms } from "./brand";
 import { comCache } from "./cache-local";
 import { versaoMapa } from "./pulso";
@@ -130,9 +131,9 @@ function donut(pct: number): string {
   return `<svg viewBox="0 0 200 200" style="width:100%;max-height:100%"><circle cx="100" cy="100" r="${r}" fill="none" stroke="#D9D4C7" stroke-width="30"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="#8DB63C" stroke-width="30" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 100 100)"/><text x="100" y="108" text-anchor="middle" font-size="28" font-weight="700" fill="#3E5923">${fmt(pct)} %</text></svg>`;
 }
 
-function barras(linhas: { nome: string; aplicada: number; faltante: number }[]): string {
+function barras(linhas: { fazenda: string; nome: string; aplicada: number; faltante: number }[]): string {
   const max = Math.max(1, ...linhas.map((l) => l.aplicada + l.faltante));
-  return `<div class="barras">${linhas.map((l) => `<div class="bl"><div class="bn">${esc(l.nome)}</div><div class="bb"><div style="width:${((l.aplicada / max) * 100).toFixed(1)}%;background:#8DB63C"></div><div style="width:${((l.faltante / max) * 100).toFixed(1)}%;background:#D9D4C7"></div></div><div class="bv">${fmt(l.aplicada, 0)} / ${fmt(l.aplicada + l.faltante, 0)} ha</div></div>`).join("")}<div class="legmapa"><span><i style="background:#8DB63C"></i>Aplicada</span><span><i style="background:#D9D4C7"></i>Faltante</span></div></div>`;
+  return `<div class="barras">${linhas.map((l) => `<div class="bl"><div class="bn">${esc(l.nome)}</div><div class="bb"><div style="width:${((l.aplicada / max) * 100).toFixed(1)}%;background:${corFazenda(l.fazenda)};color:${corTextoFazenda(l.fazenda)}">${l.aplicada / max >= 0.05 ? l.fazenda : ""}</div><div style="width:${((l.faltante / max) * 100).toFixed(1)}%;background:#D9D4C7"></div></div><div class="bv">${fmt(l.aplicada, 0)} / ${fmt(l.aplicada + l.faltante, 0)} ha</div></div>`).join("")}<div class="legmapa"><span>Cor da fazenda: área aplicada</span><span><i style="background:#D9D4C7"></i>Faltante</span></div></div>`;
 }
 
 export function htmlAdubacao(produto: string, safra: string, rows: TalhaoAdub[], geo: GeoTalhao[], gerado = new Date()): string {
@@ -147,7 +148,7 @@ export function htmlAdubacao(produto: string, safra: string, rows: TalhaoAdub[],
   const p1 = `<div class="pgA">${topo(titulo)}<div class="corpo"><h2>Visão Geral — ${esc(produto)}</h2><div class="sub">Consolidado das ${fazendas.length} fazendas · Safra ${esc(safra)}</div>${kpis(tot, "Área total planejada")}
 <div class="duas"><div class="cartao"><div class="ct">Resumo operacional por fazenda</div><table class="tb"><thead><tr><th>Fazenda</th><th>Área total (ha)</th><th>Aplicada (ha)</th><th>Faltante (ha)</th><th>% concluído</th><th>Status</th></tr></thead><tbody>${resumo.map(({ f, t }) => { const sf = statusFazenda(t); return `<tr><td><b>${esc(NOME_FAZENDA[f] ?? f)}</b></td><td>${fmt(t.meta)}</td><td>${fmt(t.aplicada)}</td><td>${fmt(t.faltante)}</td><td>${t.pct != null ? `${fmt(t.pct)}%` : "0,0%"}</td><td>${chip(sf.txt, sf.cls)}</td></tr>`; }).join("")}<tr class="tot"><td>Total GMS</td><td>${fmt(tot.meta)}</td><td>${fmt(tot.aplicada)}</td><td>${fmt(tot.faltante)}</td><td>${tot.pct != null ? `${fmt(tot.pct)}%` : "—"}</td><td></td></tr></tbody></table></div>
 <div class="cartao"><div class="ct">Progresso geral</div><div class="donut">${donut(tot.pct ?? 0)}</div><div class="legmapa"><span><i style="background:#8DB63C"></i>Aplicada</span><span><i style="background:#D9D4C7"></i>Faltante</span></div></div></div>
-<div class="cartao" style="margin-top:8px"><div class="ct">Área aplicada × faltante por fazenda (ha)</div>${barras(resumo.map(({ f, t }) => ({ nome: NOME_FAZENDA[f] ?? f, aplicada: t.aplicada, faltante: t.faltante })))}</div></div>${rodape}</div>`;
+<div class="cartao" style="margin-top:8px"><div class="ct">Área aplicada × faltante por fazenda (ha)</div>${barras(resumo.map(({ f, t }) => ({ fazenda: f, nome: NOME_FAZENDA[f] ?? f, aplicada: t.aplicada, faltante: t.faltante })))}</div></div>${rodape}</div>`;
 
   const paginas = resumo.filter(({ t }) => t.meta > 0).flatMap(({ f, t }) => {
     const linhas = (porFaz.get(f) ?? []).filter((r) => r.planejado);
@@ -168,6 +169,7 @@ export function htmlAdubacao(produto: string, safra: string, rows: TalhaoAdub[],
 
 export const CSS_ADUBACAO = `
 ${CSS_CABECALHO_GMS}
+${CSS_BARRA_FAZENDA}
 @page { size: A4 landscape; margin: 6mm; }
 .adb { font-family: Gilroy, Montserrat, Poppins, 'Helvetica Neue', Arial, sans-serif; color:#222; font-size:10px; }
 .adb .pgA { background:#F1F0E7; width:285mm; height:197mm; box-sizing:border-box; position:relative; overflow:hidden; page-break-after:always; break-after:page; margin:0 auto 10px; display:flex; flex-direction:column; }
@@ -187,7 +189,7 @@ ${CSS_CABECALHO_GMS}
 .adb .mapacard.grande { flex:1; } .adb .vazio { padding:20px; color:#6b6b60; }
 .adb .legmapa { display:flex; gap:12px; justify-content:center; font-size:8px; padding-top:5px; color:#444; } .adb .legmapa i { display:inline-block; width:9px; height:9px; margin-right:4px; vertical-align:-1px; }
 .adb .donut { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:4px 30px; }
-.adb .barras { padding:2px 10px; } .adb .bl { display:grid; grid-template-columns:78px 1fr 92px; gap:8px; align-items:center; margin:4px 0; font-size:8.5px; } .adb .bb { display:flex; height:11px; background:#F1F0E7; } .adb .bv { text-align:right; color:#555; }
+.adb .barras { padding:2px 10px; } .adb .bl { display:grid; grid-template-columns:78px 1fr 92px; gap:8px; align-items:center; margin:4px 0; font-size:8.5px; } .adb .bb { display:flex; height:13px; background:#F1F0E7; } .adb .bb div { text-align:center; font-size:8px; font-weight:700; line-height:13px; overflow:hidden; white-space:nowrap; } .adb .bv { text-align:right; color:#555; }
 .adb .rod { padding:3px 14px 6px; color:#6b6b60; font-size:7.5px; text-align:center; }
 @media screen { .adb .pgA { box-shadow:0 1px 4px rgba(0,0,0,.2); } }
 `;

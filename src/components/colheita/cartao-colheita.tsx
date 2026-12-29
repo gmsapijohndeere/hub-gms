@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Tractor } from "lucide-react";
+import { BarraFazenda } from "@/components/gms/barra-fazenda";
 import { KpiCard, Painel, Progresso, dm, fmt, fmtHa } from "@/components/gms/kit";
 import { CULTURA, DIAS_PARA_TERMINO, culturasDe, dataPrevista, emEvidencia, resumirPainel, semDadoDeHoje, terminoDe, usePainelColheita, type PainelColheita } from "@/lib/colheita-painel";
 import { nomeFazenda, useFiltros } from "@/lib/filtros";
@@ -32,7 +33,7 @@ function Cultura({ p, cultura, fazenda }: { p: PainelColheita; cultura: string; 
               {colhendo.map((f) => (
                 <div key={f.fazenda}>
                   <div className="mb-1 flex items-baseline justify-between text-sm"><b className="text-secondary">{nomeFazenda(f.fazenda)}</b><span className="text-xs text-muted-foreground">{fmtHa(f.feito)} de {fmtHa(f.meta)} ha{terminoDe(p, f) ? ` · até ${dataPrevista(terminoDe(p, f), p.hoje)}` : ""}</span></div>
-                  <Progresso pct={f.meta > 0 ? (100 * f.feito) / f.meta : null} />
+                  <BarraFazenda fazenda={f.fazenda} pct={f.meta > 0 ? (100 * f.feito) / f.meta : null} />
                 </div>
               ))}
             </div>

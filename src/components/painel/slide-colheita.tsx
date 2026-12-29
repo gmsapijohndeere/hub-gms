@@ -2,7 +2,8 @@ import { COR_GRUPO, dataPrevista, linhasMaquina, porGrupo, resumirPainel, semDad
 import { META_UTILIZACAO } from "@/lib/frota";
 import { nomeMaquina, type UsoMaquina } from "@/lib/painel-tv";
 import { useEstadoDado } from "@/lib/pulso";
-import { Barra, Cartao, FiguraTv, Grande, LARANJA, LINHA, OURO, VERDE, Vazio, dm, fmt, fmtHa, nomeFaz } from "./pecas-tv";
+import { BarraFazenda } from "@/components/gms/barra-fazenda";
+import { Cartao, FiguraTv, Grande, LARANJA, LINHA, OURO, VERDE, Vazio, dm, fmt, fmtHa, nomeFaz } from "./pecas-tv";
 
 /** Colheita e colheitadeiras no mesmo quadro: quanto falta em cada fazenda e quem está rendendo. */
 export function SlideColheita({ p, cultura, uso }: { p: PainelColheita; cultura: string; /** uso do motor por máquina, 7 dias */ uso: UsoMaquina[] }) {
@@ -30,7 +31,7 @@ export function SlideColheita({ p, cultura, uso }: { p: PainelColheita; cultura:
                 return (
                   <tr key={f.fazenda} className="h-[84px] border-t" style={{ ...LINHA, opacity: f.inicio ? 1 : 0.75 }}>
                     <td className="font-bold">{nomeFaz(f.fazenda)}</td>
-                    {f.inicio ? <td><div className="flex items-center gap-3"><div className="flex-1"><Barra pct={pct} alt={16} /></div><b className="tabular-nums">{fmt(pct)}%</b></div><div className="mt-1 text-[18px] tabular-nums opacity-70">{fmtHa(f.feito)} de {fmtHa(f.meta)} ha</div></td>
+                    {f.inicio ? <td><div className="flex items-center gap-3"><div className="flex-1"><BarraFazenda fazenda={f.fazenda} pct={pct} alt={28} letra={19} minimo={18} /></div><b className="tabular-nums">{fmt(pct)}%</b></div><div className="mt-1 text-[18px] tabular-nums opacity-70">{fmtHa(f.feito)} de {fmtHa(f.meta)} ha</div></td>
                       : <td><b>começa em {dm(f.previsto)}</b><div className="mt-1 text-[18px] tabular-nums opacity-70">{fmtHa(f.meta)} ha · {f.talhoes} talhões</div></td>}
                     <td className="text-right font-extrabold tabular-nums" style={{ color: f.hoje > 0 ? VERDE : undefined }}>{f.inicio ? `${fmtHa(f.hoje)} ha` : "—"}</td>
                     <td className="pl-6">{nm ? <span className="flex items-center gap-3"><FiguraTv figura="colheitadeira" plataforma={plat} w={84} h={48} /><b className="text-[28px]">{nm}</b></span> : <span className="opacity-50">—</span>}</td>
