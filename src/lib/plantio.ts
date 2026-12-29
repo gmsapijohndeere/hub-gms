@@ -552,22 +552,24 @@ let culturaTl = "SOYBEANS";
 /** Soqueira: hastes cortadas e palha, o que fica depois que a colheitadeira passa. */
 const SOQUEIRA = `<path d="M-3.6 0L-4.4 -13M3 0L3.8 -18" stroke="#A8752B" stroke-width="3" /><path d="M-6.1 -12L-2.7 -14.4M2 -17L5.7 -19.4" stroke="#F1D58E" stroke-width="1.9"/><path d="M3.4 -8L7 -12M-4 -5L-7 -8.4" stroke="#A8752B" stroke-width="1.7" stroke-linecap="round"/><path d="M-8 -.8L0 -2.4M-1 .2L8 -1.6" stroke="#E1B75A" stroke-width="1.8" stroke-linecap="round"/>`;
 /** Marca do dia colhido (atrás da colheitadeira) e da soja que ainda está em pé, no período planejado (à frente dela). */
-const ICONE_COLHEU = (x: number, y: number) => (culturaTl === "SOYBEANS" ? `<g transform="translate(${x} ${y}) scale(.56)">${SOQUEIRA}</g>` : FEIXE(x, y));
-const ICONE_EM_PE = (x: number, y: number) => `<g transform="translate(${x} ${y}) scale(.533)">${SOJA_SECA}</g>`;
+const ICONE_COLHEU = (x: number, y: number) => (culturaTl === "SOYBEANS" ? `<g transform="translate(${x} ${y}) scale(.46)">${SOQUEIRA}</g>` : FEIXE(x, y));
+const ICONE_EM_PE = (x: number, y: number) => `<g transform="translate(${x} ${y}) scale(.4)">${SOJA_SECA}</g>`;
 let temEmPe = false; // a legenda só cita a soja em pé quando ela aparece no desenho
 /** Soja em pé do dia seguinte à colheitadeira (ou do início previsto) até o fim do período. */
 function sojaEmPe(r: ResumoFaz, es: EscalaTl, y: number): string {
   if (!colheita() || culturaTl !== "SOYBEANS" || r.status === "CONCLUIDO") return "";
   const de = r.ultimo || r.inicioPrev || "", ate = r.janelaFim && r.janelaFim > de ? r.janelaFim : r.projecao;
   if (!de || !ate || ate <= de) return "";
-  const pxDia = es.X(ms(de) + DIA_MS) - es.X(de), passo = Math.max(1, Math.ceil(9 / pxDia)) * DIA_MS;
-  const livre = r.ultimo ? es.X(r.ultimo) + 50 : -Infinity; // espaço da colheitadeira
+  const pxDia = es.X(ms(de) + DIA_MS) - es.X(de), passo = Math.max(1, Math.ceil(8 / pxDia)) * DIA_MS;
+  const livre = r.ultimo ? es.X(r.ultimo) + larguraColhedora(es) + 8 : -Infinity; // espaço da colheitadeira
   let out = "";
   for (let t = ms(de) + (r.ultimo ? DIA_MS : 0); t <= ms(ate); t += passo) if (es.X(t) >= livre) { temEmPe = true; out += ICONE_EM_PE(+es.X(t).toFixed(1), y); }
   return out;
 }
 let imgColheita = "/icones/maquinas/colheitadeira-soja.png?v=3";
-const CONJUNTO = (x: number, yb: number) => (colheita() ? `<image href="${imgColheita}" x="${x + 4}" y="${yb - 25}" width="42" height="25" preserveAspectRatio="xMidYMax meet"/>` : CONJUNTO_PLANTIO(x, yb));
+/** Largura da colheitadeira: maior que a soja; a folha da fazenda é desenhada numa régua mais larga e por isso pede mais. */
+const larguraColhedora = (es: EscalaTl) => Math.round(es.W * 0.081);
+const CONJUNTO = (x: number, yb: number, larg: number) => (colheita() ? `<image href="${imgColheita}" x="${x + 3}" y="${yb - 34}" width="${larg}" height="34" preserveAspectRatio="xMidYMax meet"/>` : CONJUNTO_PLANTIO(x, yb));
 const ICONE_DIA = (x: number, y: number) => (colheita() ? ICONE_COLHEU(x, y) : ICONE_PLANTA(x, y));
 
 interface EscalaTl { ini: number; fim: number; W: number; pad: number; X: (d: string | number) => number }
@@ -593,7 +595,7 @@ function linhaTl(f: string, r: ResumoFaz, es: EscalaTl, H = 60): string {
   if (r.inicio) svg += `<text x="${X(r.inicio).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#3E5923" font-weight="700">${dmy(r.inicio)}</text>`;
   if (r.ultimo && r.ultimo !== r.inicio && !r.projecao) svg += `<text x="${X(r.ultimo).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#3E5923" font-weight="700">${dmy(r.ultimo)}</text>`;
   if (r.ultimo && r.ultimo !== r.inicio && r.projecao) svg += `<text x="${(X(r.ultimo) - 2).toFixed(1)}" y="${y0 + 14}" font-size="8" text-anchor="middle" fill="#3E5923" font-weight="700">${dmy(r.ultimo)}</text>`;
-  if (r.status === "EM_PLANTIO" && r.ultimo) svg += CONJUNTO(+X(r.ultimo).toFixed(1), y0 + 3);
+  if (r.status === "EM_PLANTIO" && r.ultimo) svg += CONJUNTO(+X(r.ultimo).toFixed(1), y0 + 3, larguraColhedora(es));
   if (r.status === "NAO_INICIADO" && r.inicioPrev) svg += `<line x1="${X(r.inicioPrev).toFixed(1)}" x2="${X(r.inicioPrev).toFixed(1)}" y1="6" y2="${y0 + 4}" stroke="#C9A23D" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M${X(r.inicioPrev).toFixed(1)} 6l9 4l-9 4z" fill="#E1B75A"/><text x="${(X(r.inicioPrev) + 11).toFixed(1)}" y="12" font-size="8.5" font-weight="700" fill="#6D4B16">início ${dmy(r.inicioPrev)}</text>`;
   const fimPrev = r.janelaFim;
   if (fimPrev && r.status !== "CONCLUIDO") svg += `<line x1="${X(fimPrev).toFixed(1)}" x2="${X(fimPrev).toFixed(1)}" y1="6" y2="${y0 + 4}" stroke="#C9A23D" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M${X(fimPrev).toFixed(1)} 6l9 4l-9 4z" fill="#E1B75A"/><text x="${(X(fimPrev) + 11).toFixed(1)}" y="12" font-size="8.5" font-weight="700" fill="#6D4B16">${colheita() ? "fim " : ""}${dmy(fimPrev)}</text>`;
@@ -604,7 +606,7 @@ function linhaTl(f: string, r: ResumoFaz, es: EscalaTl, H = 60): string {
 <div class="tli"><div><b>${r.diasEfetivos}</b> dias ${T.emOper} <small>${esc(cal)}</small></div><div><b>${r.maquinas}</b> máquinas</div><div><b>${fmt(r.plantado, 0)}</b> de ${fmt(r.area, 0)} ha</div><div>${r.inicio || !r.inicioPrev ? `Início ${dmy(r.inicio)} · último ${dmy(r.ultimo)}` : `Início previsto ${dmy(r.inicioPrev)}`}</div><div>Término est. <b>${textoTermino(r).data}</b></div><div class="tlp">${pct1(r.pct)} ${chipStatus(r.status)}</div></div></div>`;
 }
 const legendaTl = () => colheita()
-  ? `<div class="legmapa"><span><svg width="12" height="14" viewBox="-8 -14 16 16" style="vertical-align:-3px">${ICONE_COLHEU(0, 0)}</svg> Dia colhido (≥ 1 ha)</span>${temEmPe ? `<span><svg width="12" height="14" viewBox="-8 -17 16 18" style="vertical-align:-3px">${ICONE_EM_PE(0, 0)}</svg> Soja a colher (período planejado)</span>` : ""}<span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> ${T.fimPlano}</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span><span><img src="${imgColheita}" alt="" style="height:12px;width:auto;vertical-align:-2px"> Colheita em andamento (última posição)</span></div>`
+  ? `<div class="legmapa"><span><svg width="12" height="14" viewBox="-7 -12 14 14" style="vertical-align:-3px">${ICONE_COLHEU(0, 0)}</svg> Dia colhido (≥ 1 ha)</span>${temEmPe ? `<span><svg width="12" height="14" viewBox="-6 -13 12 14" style="vertical-align:-3px">${ICONE_EM_PE(0, 0)}</svg> Soja a colher (período planejado)</span>` : ""}<span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> ${T.fimPlano}</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span><span><img src="${imgColheita}" alt="" style="height:12px;width:auto;vertical-align:-2px"> Colheita em andamento (última posição)</span></div>`
   : `<div class="legmapa"><span><svg width="12" height="14" viewBox="-8 -15 16 16" style="vertical-align:-3px">${ICONE_PLANTA(0, 0)}</svg> Dia efetivo de plantio (≥ 1 ha)</span><span><svg width="12" height="12" viewBox="0 0 12 12"><path d="M0 0l9 4l-9 4z" fill="#E1B75A"/></svg> Fim previsto no Planejamento</span><span><i style="background:#4A90A4"></i>Projeção pelo ritmo atual</span><span><img src="/icones/maquinas/trator.png?v=3" alt="" style="height:11px;width:auto;vertical-align:-2px"> Plantio em andamento (última posição)</span></div>`;
 const tlInicio = (safra: string) => ms(`20${safra.slice(0, 2)}-09-01`);
 /** Janela da linha do tempo: no plantio começa em 01/09; na colheita, uma semana antes do primeiro início (real ou previsto). */
