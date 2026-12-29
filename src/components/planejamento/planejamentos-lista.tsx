@@ -38,10 +38,10 @@ export function PlanejamentosLista({ variedades, produtos, podeEditar }: Props) 
   useLimparSeInvalido(fazenda, fazendas, () => setFazenda(""), todas.length > 0);
   const lista = todas.filter((r) =>
     r.status !== "CANCELADO" && (!tipo || r.tipo === tipo) && (!cultura || r.cultura === cultura) && (!fazenda || r.fazenda === fazenda) && (!semData || !r.janelaIni) &&
-    (!busca || `${r.talhao} ${r.fazenda} ${r.variedade} ${r.produto}`.toLowerCase().includes(busca.toLowerCase())));
+    (!busca || `${r.talhao} ${r.fazenda} ${r.variedade} ${r.produto} ${r.aplicacaoNome}`.toLowerCase().includes(busca.toLowerCase())));
 
   const janela = (r: PlanRow) => (r.janelaIni ? (r.janelaIni === r.janelaFim ? dm(r.janelaIni) : `${dm(r.janelaIni)} – ${dm(r.janelaFim)}`) : "sem data");
-  const detalhe = (r: PlanRow) => (r.tipo === "PLANTIO" ? r.variedade || "—" : r.tipo === "COLHEITA" ? "—" : r.produto || "—");
+  const detalhe = (r: PlanRow) => (r.tipo === "PLANTIO" ? r.variedade || "—" : r.tipo === "COLHEITA" ? "—" : [r.produto, r.aplicacaoNome].filter(Boolean).join(" · ") || "—");
   const doseTxt = (r: PlanRow) =>
     r.tipo === "PLANTIO" ? (r.populacao != null ? `${fmt(r.populacao, 0)} pl/ha` : "—")
       : r.tipo === "APLICACAO" && r.dose != null ? `${fmt(r.dose)} ${r.forma === "LIQUIDO" ? "L/ha" : "kg/ha"}` : "—";
@@ -113,7 +113,7 @@ function EditarDialog({ row, variedades, produtos, onClose, onSaved }: { row: Pl
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>{TIPO[row.tipo]} — {row.fazenda} {row.talhao}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{TIPO[row.tipo]} — {row.fazenda} {row.talhao}{row.aplicacaoNome ? ` · ${row.aplicacaoNome}` : ""}</DialogTitle></DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Início previsto" htmlFor="e-ini"><Input id="e-ini" type="date" className="h-10" value={ini} onChange={(e) => setIni(e.target.value)} /></Field>
           <Field label="Fim previsto" htmlFor="e-fim"><Input id="e-fim" type="date" className="h-10" min={ini} value={fim} onChange={(e) => setFim(e.target.value)} /></Field>

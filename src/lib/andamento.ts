@@ -57,7 +57,12 @@ async function paged(fn: string, args: Record<string, unknown>): Promise<Record<
 }
 
 export async function listAndamento(safra: string): Promise<Andamento[]> {
-  const rows = await paged("app_andamento_rpc", { p_safra: safra });
+  // a safra inteira numa resposta só: em páginas de mil linhas o banco refaria a conta pesada a cada página
+  const sb = getSupabase();
+  if (!sb) throw new Error("não conectado");
+  const { data, error } = await sb.rpc("app_andamento_json_rpc", { p_safra: safra });
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as Record<string, unknown>[];
   return rows.map((r) => ({
     id: Number(r["id"]),
     epoca: s(r["epoca"]),

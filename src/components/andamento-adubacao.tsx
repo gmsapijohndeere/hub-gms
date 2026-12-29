@@ -3,7 +3,7 @@ import { EscolhaPaginas, usePaginas } from "@/components/escolha-paginas";
 import { PreviaPaginas } from "@/components/previa-paginas";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CSS_ADUBACAO, paginasAdubacao, listAdubacao, listGeoTalhoes, listProdutosJd, salvarDepara } from "@/lib/adubacao";
+import { CSS_ADUBACAO, NOME_CULTURA, aplicacoesDaCultura, doseTexto, paginasAdubacao, paginasResumoCultura, listAdubacao, listGeoTalhoes, listProdutosJd, salvarDepara } from "@/lib/adubacao";
 import { listProdutosRows, salvarProduto } from "@/lib/cadastros";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { Link } from "@tanstack/react-router";
@@ -14,10 +14,12 @@ import { useAuth } from "@/hooks/use-auth";
 const fmt = (v: number, d = 1) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const dm = (d: string) => (d ? d.split("-").reverse().slice(0, 2).join("/") : "—");
 
-/** Aba "Adubação sólida": planejado × realizado de um produto (ex.: KCL no R1), por talhão, com mapa de status por fazenda. */
+const RESUMO = "resumo";
+/** Aba "Adubação sólida": planejado × realizado por cultura e aplicação (ex.: algodão, KCL no pré-plantio), por talhão, com mapa de status por fazenda. */
 export function AndamentoAdubacao({ safra }: { safra: string }) {
   const qc = useQueryClient();
-  const [produtoId, setProdutoId] = useState<number | null>(null);
+  const [culturaEsc, setCultura] = useState("");
+  const [aplEsc, setApl] = useState("");
   const [mostrarNomes, setMostrarNomes] = useState(false);
   const [novoNome, setNovoNome] = useState("");
   const { user } = useAuth();
@@ -28,10 +30,16 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
 
   const prods = useQuery({ queryKey: ["produtos-cad"], queryFn: listProdutosRows });
   const solidos = useMemo(() => (prods.data ?? []).filter((p) => p.tipo === "SOLIDO" && p.ativo), [prods.data]);
-  useEffect(() => { if (produtoId == null && solidos.length) setProdutoId(Number(solidos[0]!.id)); }, [solidos, produtoId]);
-  const produto = solidos.find((p) => Number(p.id) === produtoId);
-
-  const dados = useQuery({ queryKey: ["adubacao", safra, produtoId], queryFn: () => listAdubacao(safra, produtoId!), enabled: produtoId != null });
+  const dados = useQuery({ queryKey: ["adubacao", safra], queryFn: () => listAdubacao(safra) });
+  const culturas = useMemo(() => { const c = new Set((dados.data ?? []).map((r) => r.cultura)); return Object.keys(NOME_CULTURA).filter((k) => c.has(k)); }, [dados.data]);
+  // abre na cultura e na aplicação que andaram por último
+  const recente = useMemo(() => (dados.data ?? []).reduce((a, r) => (r.ultimoDia > a.dia ? { dia: r.ultimoDia, cultura: r.cultura } : a), { dia: "", cultura: "" }).cultura, [dados.data]);
+  const cultura = culturas.includes(culturaEsc) ? culturaEsc : recente || culturas[0] || "";
+  const aplicacoes = useMemo(() => aplicacoesDaCultura(dados.data ?? [], cultura), [dados.data, cultura]);
+  const padrao = aplicacoes.length === 1 ? aplicacoes[0]!.chave : [...aplicacoes].sort((x, y) => y.ultimoDia.localeCompare(x.ultimoDia))[0]?.chave ?? "";
+  const apl = aplEsc === RESUMO || aplicacoes.some((x) => x.chave === aplEsc) ? aplEsc : padrao;
+  const aplicacao = aplicacoes.find((x) => x.chave === apl);
+  const nomeC = NOME_CULTURA[cultura] ?? cultura, tituloRel = aplicacao ? [aplicacao.produto, nomeC, aplicacao.nome].filter(Boolean).join(" ") : nomeC;
   const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 });
   const nomes = useQuery({ queryKey: ["produtos-jd"], queryFn: listProdutosJd, enabled: mostrarNomes });
 
@@ -44,22 +52,34 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
     onSuccess: () => { setNovoNome(""); void qc.invalidateQueries({ queryKey: ["produtos-cad"] }); },
   });
 
-  const planejados = (dados.data ?? []).filter((r) => r.planejado).length;
-  const linhas = useMemo(() => (dados.data ?? []).filter((r) => r.planejado && (!fazFiltro || r.fazenda === fazFiltro) && (!soPend || r.situacao !== "CONCLUIDO")), [dados.data, fazFiltro, soPend]);
-  const fazendas = useMemo(() => [...new Set((dados.data ?? []).filter((r) => r.planejado).map((r) => r.fazenda))].sort(), [dados.data]);
+  const planejados = aplicacao?.linhas.length ?? 0;
+  const linhas = useMemo(() => (aplicacao?.linhas ?? []).filter((r) => (!fazFiltro || r.fazenda === fazFiltro) && (!soPend || r.situacao !== "CONCLUIDO")), [aplicacao, fazFiltro, soPend]);
+  const fazendas = useMemo(() => [...new Set((aplicacao?.linhas ?? []).map((r) => r.fazenda))].sort(), [aplicacao]);
   const COR: Record<string, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENTO: "#EA7F31", PENDENTE: "#7F7F7F" };
   const NOME: Record<string, string> = { CONCLUIDO: "Concluído", EM_ANDAMENTO: "Em andamento", PENDENTE: "Pendente" };
-  const paginas = useMemo(() => (produto && dados.data && geo.data ? paginasAdubacao(produto.nome, safra, dados.data, geo.data) : []), [produto, dados.data, geo.data, safra]);
-  const escolha = usePaginas("adubacao", paginas), html = escolha.visiveis.map((p) => p.html).join("");
-  const gerarPdf = () => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf("Relatório de Adubação", produto?.nome, `Safra ${safra}`, dataHoje()), CSS_ADUBACAO);
+  const paginas = useMemo(() => {
+    if (!dados.data) return [];
+    if (apl === RESUMO) return paginasResumoCultura(cultura, safra, dados.data);
+    if (!aplicacao || !geo.data) return [];
+    // a soja mostra também a fazenda sem plano, como o PCP sempre recebeu; nas demais, só as fazendas do plano
+    return paginasAdubacao([aplicacao.produto, nomeC, aplicacao.nome && `· ${aplicacao.nome}`].filter(Boolean).join(" "), safra, aplicacao.linhas, geo.data, cultura === "SOYBEANS" ? [...new Set(geo.data.map((g) => g.fazenda))] : []);
+  }, [dados.data, geo.data, aplicacao, apl, cultura, nomeC, safra]);
+  const escolha = usePaginas(apl === RESUMO ? "adubacao-resumo" : "adubacao", paginas), html = escolha.visiveis.map((p) => p.html).join("");
+  const gerarPdf = () => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf("Relatório de Adubação", tituloRel, `Safra ${safra}`, dataHoje()), CSS_ADUBACAO);
 
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-end gap-3 text-sm">
-        <label>Produto (padrão){" "}
-          <select value={produtoId ?? ""} onChange={(e) => setProdutoId(Number(e.target.value))} className="ml-1 rounded border px-2 py-1">
-            {solidos.length === 0 && <option value="">Nenhum produto sólido cadastrado</option>}
-            {solidos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+        <label className="w-full sm:w-auto">Cultura{" "}
+          <select value={cultura} onChange={(e) => { setCultura(e.target.value); setApl(""); }} className="min-h-10 w-full rounded border px-2 py-1 sm:ml-1 sm:min-h-0 sm:w-auto">
+            {culturas.length === 0 && <option value="">Sem adubação planejada</option>}
+            {culturas.map((c) => <option key={c} value={c}>{NOME_CULTURA[c]}</option>)}
+          </select>
+        </label>
+        <label className="w-full sm:w-auto">Aplicação{" "}
+          <select value={apl} onChange={(e) => setApl(e.target.value)} className="min-h-10 w-full rounded border px-2 py-1 sm:ml-1 sm:min-h-0 sm:w-auto">
+            {aplicacoes.length > 1 && <option value={RESUMO}>Resumo: todas as aplicações</option>}
+            {aplicacoes.map((x) => <option key={x.chave} value={x.chave}>{x.rotulo}{doseTexto(x.linhas) ? ` (${doseTexto(x.linhas)})` : ""}</option>)}
           </select>
         </label>
         <button onClick={() => setMostrarNomes((v) => !v)} className="rounded border px-3 py-1">{mostrarNomes ? "Ocultar" : "Associar nomes das máquinas"}</button>
@@ -67,7 +87,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
         <button disabled={!html} onClick={gerarPdf}
           className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
         <div className="ml-auto flex items-center gap-2">
-          <input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Novo produto sólido (ex.: KCL R1)" className="rounded border px-2 py-1" />
+          <input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Novo produto sólido (ex.: Ureia)" className="rounded border px-2 py-1" />
           <button disabled={!novoNome.trim() || criar.isPending} onClick={() => criar.mutate()} className="rounded border px-3 py-1">Criar</button>
         </div>
       </div>
@@ -77,7 +97,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
         <div className="no-print rounded-lg border p-3">
           <p className="mb-2 text-sm text-muted-foreground">
             Cada nome abaixo foi digitado no monitor da máquina. Associe ao produto padrão para que a área trabalhada seja contada no relatório
-            (a janela de datas do planejamento separa, por exemplo, o KCL do pré-plantio do KCL do R1). Dados da máquina nunca são alterados.
+            (o mesmo KCL conta na soja até a colheita e, depois dela, no milho ou no algodão). Dados da máquina nunca são alterados.
           </p>
           {nomes.isLoading && <p className="text-sm">Carregando…</p>}
           {dep.error && <p className="text-sm text-red-600">Erro ao salvar: {(dep.error as Error).message}</p>}
@@ -107,12 +127,12 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
 
       {(dados.isLoading || geo.isLoading) && <p>Carregando…</p>}
       {(dados.error || geo.error) && <p className="text-red-600">Erro: {((dados.error ?? geo.error) as Error).message}</p>}
-      {produto && dados.data && planejados === 0 && (
+      {dados.data && culturas.length === 0 && (
         <div className="rounded-lg border p-4 text-sm" style={{ background: "#F7F4E6" }}>
-          Nenhum planejamento de <b>{produto.nome}</b> na safra {safra}. Cadastre em <b>Planejamento</b> (Aplicação · sólido, com produto, dose e janela de datas) e associe os nomes das máquinas ao produto.
+          Nenhuma adubação planejada na safra {safra}. Cadastre em <b>Planejamento</b> (Aplicação · sólido, com produto e dose) e associe os nomes das máquinas ao produto.
         </div>
       )}
-      {html && planejados > 0 && (
+      {html && (
         <PreviaPaginas css={CSS_ADUBACAO} html={html} />
       )}
 
@@ -142,7 +162,7 @@ export function AndamentoAdubacao({ safra }: { safra: string }) {
                     <td className="px-2 py-1">
                       <div className="flex justify-end gap-2">
                         {podeEditar && (r.manualHa ?? 0) > 0 && <Link to="/andamento" search={{ aba: "ajustes", talhao: r.talhao }} className="inline-flex min-h-10 items-center rounded border px-2.5 text-xs hover:bg-muted md:min-h-7">Ver lançamento</Link>}
-                        {podeEditar && <button onClick={() => setLanc(lancamentoVazio({ fazenda: r.fazenda, talhao: r.talhao, atividade: "FERTILIZANTE", produtoId: produtoId == null ? "" : String(produtoId) }))} className="min-h-10 rounded border px-2.5 text-xs hover:bg-muted md:min-h-7">Lançar</button>}
+                        {podeEditar && <button onClick={() => setLanc(lancamentoVazio({ fazenda: r.fazenda, talhao: r.talhao, atividade: "FERTILIZANTE", produtoId: r.produtoId == null ? "" : String(r.produtoId) }))} className="min-h-10 rounded border px-2.5 text-xs hover:bg-muted md:min-h-7">Lançar</button>}
                       </div>
                     </td>
                   </tr>

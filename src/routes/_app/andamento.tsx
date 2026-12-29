@@ -99,7 +99,7 @@ function Andamento() {
     { id: "talhao", titulo: "Talhão", valor: (d) => d.talhao, celula: (d) => <b>{d.talhao}</b> },
     { id: "tipo", titulo: "Atividade", valor: (d) => ATIV[d.tipo] ?? d.tipo },
     { id: "cultura", titulo: "Cultura", valor: (d) => CULT[d.cultura] ?? d.cultura },
-    { id: "variedade", titulo: "Variedade", valor: (d) => d.variedade, celula: (d) => d.variedade || "—" },
+    { id: "variedade", titulo: "Variedade / produto", valor: (d) => d.variedade, celula: (d) => d.variedade || "—" },
     { id: "meta", titulo: "Meta ha", alinhar: "right", valor: (d) => d.meta, celula: (d) => fmt(d.meta) },
     { id: "real", titulo: "Realizado ha", alinhar: "right", valor: (d) => d.realizado, celula: (d) => (
       <span>{fmt(d.realizado)}{(d.manualHa ?? 0) > 0 && <span title={`${fmt(d.manualHa)} ha lançados à mão`} className="ml-1 rounded bg-accent px-1 text-[10px] font-semibold text-accent-foreground">manual</span>}</span>) },
@@ -142,7 +142,7 @@ function Andamento() {
       {aba === "plano" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <KpiCard titulo="Meta" valor={`${fmtHa(res.meta)} ha`} sub={`${lista.length} talhões`} />
+            <KpiCard titulo="Meta" valor={`${fmtHa(res.meta)} ha`} sub={`${new Set(lista.map((d) => d.talhao)).size} talhões${atividades.length > 1 && !atividade ? " · soma das atividades" : ""}`} />
             <KpiCard titulo="Realizado" valor={`${fmtHa(res.real)} ha`} sub={`${fmt(res.pct)}% da meta`} tom="ok" />
             <KpiCard titulo="Restante" valor={`${fmtHa(res.restante)} ha`} />
             <KpiCard titulo="Concluídos" valor={`${res.cont.CONCLUIDO + res.cont.ENCERRADO_MANUAL}`} sub={`${res.cont.EM_ANDAMENTO} em andamento · ${res.cont.NAO_INICIADO} não iniciados`} />
@@ -152,7 +152,7 @@ function Andamento() {
           <BarraFiltros>
             <div className="relative w-full sm:w-auto">
               <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar talhão ou variedade" className="h-9 w-full rounded-md border bg-card pl-8 pr-2 text-sm outline-none focus:ring-2 focus:ring-ring sm:w-56 md:h-8" />
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar talhão, variedade ou produto" className="h-9 w-full rounded-md border bg-card pl-8 pr-2 text-sm outline-none focus:ring-2 focus:ring-ring sm:w-56 md:h-8" />
             </div>
             <FiltroSelect valor={atividade} onChange={setAtividade} todos="Todas as atividades" opcoes={atividades.map((t) => ({ value: t, label: ATIV[t] ?? t }))} />
             <FiltroSelect valor={cultura} onChange={setCultura} todos="Todas as culturas" opcoes={culturas.map((c) => ({ value: c, label: CULT[c] ?? c }))} />
@@ -161,7 +161,7 @@ function Andamento() {
           </BarraFiltros>
 
           <Tabela colunas={colunas} linhas={lista} chave={(d) => String(d.id)} onLinha={setSel} linhaAtiva={(d) => d.id === sel?.id} exportar={`andamento-${safra.replace("/", "-")}`} altura={620}
-            cartao={{ titulo: (d) => d.talhao, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["tipo", "cultura", "janela", "meta", "real", "prog", "restante"] }} />
+            cartao={{ titulo: (d) => d.talhao, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["tipo", "cultura", "variedade", "janela", "meta", "real", "prog", "restante"] }} />
           {!f.limitado && <p className="no-print text-xs text-muted-foreground">
             Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. Clique numa linha para ver detalhes, lançar área à mão ou encerrar. Para tirar testes da conta, use a aba Ajustes.
           </p>}

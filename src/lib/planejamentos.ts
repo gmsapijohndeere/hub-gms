@@ -21,6 +21,8 @@ export type PlanRow = {
   area: number | null;
   status: string;
   obs: string;
+  /** época da aplicação: Pré-plantio, 40 DAE, V4… */
+  aplicacaoNome: string;
 };
 
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
@@ -41,7 +43,7 @@ export async function listPlanejamentos(safra: string): Promise<PlanRow[]> {
         variedadeId: num(r.variedade_id), produtoId: num(r.produto_id),
         populacao: num(r.populacao_alvo), dose: num(r.dose),
         forma: (r.forma_aplicacao as PlanRow["forma"]) ?? null, area: num(r.area_prevista_ha),
-        status: String(r.status), obs: String(r.observacao ?? ""),
+        status: String(r.status), obs: String(r.observacao ?? ""), aplicacaoNome: String(r.aplicacao_nome ?? ""),
       });
     }
     if (rows.length < 1000) break;

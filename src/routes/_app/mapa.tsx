@@ -18,6 +18,8 @@ export const Route = createFileRoute("/_app/mapa")({
 });
 
 const CULT: Record<string, string> = { SOYBEANS: "Soja", CORN: "Milho", COTTON: "Algodão", RICE: "Arroz" };
+/** Cada aplicação de adubo é uma camada própria (KCL no pré-plantio, SAM aos 10 DAE…). */
+const camadaDe = (d: { tipo: string; cultura: string; variedade: string }) => `${d.tipo}|${d.cultura}${d.tipo === "APLICACAO" ? `|${d.variedade}` : ""}`;
 const TIPO: Record<string, string> = { PLANTIO: "Plantio", COLHEITA: "Colheita", APLICACAO: "Aplicação" };
 const COR: Record<string, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENTO: "#EA7F31", NAO_INICIADO: "#B9B6A8", ENCERRADO_MANUAL: "#6D4B16" };
 const SEM_PLANO = "#6b6b6b";
@@ -38,7 +40,7 @@ function Mapa() {
 
   const camadas = useMemo(() => {
     const m = new Map<string, string>();
-    (and.data ?? []).forEach((d) => m.set(`${d.tipo}|${d.cultura}`, `${TIPO[d.tipo] ?? d.tipo} · ${CULT[d.cultura] ?? d.cultura}`));
+    (and.data ?? []).forEach((d) => m.set(camadaDe(d), [TIPO[d.tipo] ?? d.tipo, CULT[d.cultura] ?? d.cultura, d.tipo === "APLICACAO" ? d.variedade : ""].filter(Boolean).join(" · ")));
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
   }, [and.data]);
   useEffect(() => { if (!camada && camadas.length) setCamada((camadas.find(([k]) => k === "PLANTIO|SOYBEANS") ?? camadas[0]!)[0]); }, [camadas, camada]);
@@ -63,12 +65,12 @@ function Mapa() {
     (and.data ?? []).forEach((d) => { const k = chaveT(d.fazenda, d.talhao); m.set(k, [...(m.get(k) ?? []), d]); });
     return m;
   }, [and.data]);
-  const daCamada = (k: string) => (porTalhao.get(k) ?? []).find((d) => `${d.tipo}|${d.cultura}` === camada);
+  const daCamada = (k: string) => (porTalhao.get(k) ?? []).find((d) => camadaDe(d) === camada);
 
   const resumo = useMemo(() => {
     const c = { CONCLUIDO: 0, EM_ANDAMENTO: 0, NAO_INICIADO: 0, ENCERRADO_MANUAL: 0 } as Record<string, number>;
     let meta = 0, real = 0;
-    (and.data ?? []).filter((d) => `${d.tipo}|${d.cultura}` === camada && (!f.fazenda || d.fazenda === f.fazenda)).forEach((d) => { c[d.situacao] = (c[d.situacao] ?? 0) + 1; meta += d.meta; real += Math.min(d.realizado, d.meta); });
+    (and.data ?? []).filter((d) => camadaDe(d) === camada && (!f.fazenda || d.fazenda === f.fazenda)).forEach((d) => { c[d.situacao] = (c[d.situacao] ?? 0) + 1; meta += d.meta; real += Math.min(d.realizado, d.meta); });
     return { c, meta, real, pct: meta > 0 ? (100 * real) / meta : null };
   }, [and.data, camada, f.fazenda]);
 
