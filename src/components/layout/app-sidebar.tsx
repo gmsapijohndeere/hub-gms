@@ -1,12 +1,14 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, Bell, BellRing, CalendarRange, ClipboardList, Database, Gauge, Handshake, LayoutDashboard, ListChecks, Map as MapIcon, Target, Tractor, Users, Wifi } from "lucide-react";
+import { BarChart3, Bell, BellRing, CalendarRange, ClipboardList, Database, Gauge, Handshake, LayoutDashboard, ListChecks, Map as MapIcon, Sparkles, Target, Tractor, Users, Wifi } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
 import { BrandMark, Simbolo } from "./brand";
 import { useAuth } from "@/hooks/use-auth";
+import { useLido } from "@/lib/lido";
 import { useNaoLidas } from "@/lib/notificacoes";
+import { VERSAO_ATUAL } from "@/lib/versoes";
 import { useGravesRecentes } from "@/components/alertas/painel-graves";
 
 const grupos = [
@@ -15,6 +17,7 @@ const grupos = [
     { title: "Relatório diário", url: "/resumo-diario", icon: ClipboardList },
     { title: "Mapa", url: "/mapa", icon: MapIcon },
     { title: "Notificações", url: "/notificacoes", icon: Bell },
+    { title: "Novidades", url: "/novidades", icon: Sparkles },
   ] },
   { titulo: "Analisar", itens: [
     { title: "Máquinas", url: "/analisar-maquina", icon: Tractor },
@@ -36,7 +39,7 @@ const grupos = [
 ] as const;
 
 /** Menu de quem acessa só a própria fazenda: curto, na ordem do uso diário e sem telas da equipe (terceiros, seletiva, planejamento, cadastros). */
-const MENU_FAZENDA = ["/visao-geral", "/resumo-diario", "/andamento", "/mapa", "/analisar-maquina", "/conectividade", "/alertas", "/notificacoes"];
+const MENU_FAZENDA = ["/visao-geral", "/resumo-diario", "/andamento", "/mapa", "/analisar-maquina", "/conectividade", "/alertas", "/notificacoes", "/novidades"];
 const todosItens = grupos.flatMap((g) => [...g.itens]);
 const menuFazenda = [{ titulo: "", itens: MENU_FAZENDA.map((u) => todosItens.find((i) => i.url === u)!) }];
 
@@ -47,6 +50,7 @@ export function AppSidebar() {
   const ehAdmin = user?.role === "admin";
   const ehGestao = ehAdmin || user?.role === "editor";
   const daFazenda = user?.fazendas != null;
+  const { versaoNova } = useLido(user?.email ?? "");
   const graves = useGravesRecentes(), naoLidas = useNaoLidas();
   const visiveis = daFazenda ? menuFazenda : grupos.map((g) => ({ ...g, itens: g.itens.filter((item) => (!("admin" in item && item.admin) || ehAdmin) && (!("gestao" in item && item.gestao) || ehGestao)) })).filter((g) => g.itens.length);
   return (
@@ -74,6 +78,7 @@ export function AppSidebar() {
                       </Link>
                     </SidebarMenuButton>
                     {item.url === "/notificacoes" && naoLidas > 0 && <SidebarMenuBadge className="bg-[#C23B22] !text-white">{naoLidas > 99 ? "99+" : naoLidas}</SidebarMenuBadge>}
+                    {item.url === "/novidades" && versaoNova && <SidebarMenuBadge className="bg-primary !text-primary-foreground">nova</SidebarMenuBadge>}
                     {item.url === "/alertas" && graves > 0 && <SidebarMenuBadge className="bg-[#C23B22] !text-white">{graves}</SidebarMenuBadge>}
                   </SidebarMenuItem>
                 ))}
@@ -83,10 +88,10 @@ export function AppSidebar() {
         ))}
       </SidebarContent>
       <SidebarFooter className={state === "collapsed" ? "items-center border-t p-1.5" : "border-t p-3"}>
-        <div className="flex items-center gap-3">
+        <Link to="/novidades" onClick={() => setOpenMobile(false)} title={`VAR ${VERSAO_ATUAL}: ver novidades`} className="flex items-center gap-3 rounded-lg hover:bg-muted">
           <img src="/var-agronomo-rosto.webp" alt="" className={state === "collapsed" ? "size-9 rounded-full" : "size-14 shrink-0 rounded-full border-2 border-primary"} />
-          {state !== "collapsed" && <div className="min-w-0 leading-tight"><div className="text-base font-bold text-secondary">VAR</div><div className="text-xs text-muted-foreground">Verificação Agrícola Remota</div></div>}
-        </div>
+          {state !== "collapsed" && <div className="min-w-0 leading-tight"><div className="text-base font-bold text-secondary">VAR</div><div className="text-xs text-muted-foreground">Verificação Agrícola Remota</div><div className="mt-0.5 text-xs font-medium text-secondary underline underline-offset-2">Versão {VERSAO_ATUAL}</div></div>}
+        </Link>
       </SidebarFooter>
     </Sidebar>
   );

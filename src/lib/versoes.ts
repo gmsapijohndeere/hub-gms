@@ -1,0 +1,94 @@
+import type { Tela } from "./guias";
+
+/**
+ * Histórico de versões do VAR, da mais nova para a mais antiga. A primeira da lista é a versão no ar.
+ * A cada publicação que o usuário percebe: some um item na versão do dia ou abra uma nova no topo.
+ * Texto para quem usa no campo: o que mudou e para que serve, sem termo técnico.
+ */
+export type TipoMudanca = "novo" | "melhoria" | "correcao";
+export interface Mudanca { tipo: TipoMudanca; texto: string; /** tela onde a mudança aparece */ tela?: Tela; /** só interessa à equipe: quem entra pela fazenda não vê */ equipe?: boolean }
+export interface Versao { numero: string; data: string; nome: string; resumo: string; itens: Mudanca[] }
+
+export const VERSOES: Versao[] = [
+  { numero: "1.5", data: "2026-12-29", nome: "Cabine aberta", resumo: "O VAR agora explica as próprias jogadas.", itens: [
+    { tipo: "novo", texto: "Novidades: o histórico de versões, com o que mudou e onde encontrar.", tela: "/novidades" },
+    { tipo: "novo", texto: "Guia em cada tela no primeiro acesso, com o que ela mostra e como navegar. Para rever, toque em Como usar, ao lado do título." },
+  ] },
+  { numero: "1.4", data: "2026-12-29", nome: "Adubo em campo", resumo: "Milho e algodão entram na escalação da adubação.", itens: [
+    { tipo: "novo", texto: "Adubação por cultura e por aplicação, com o plano de milho e algodão da safra 26/27.", tela: "/andamento" },
+    { tipo: "novo", texto: "Resumo da adubação da cultura: todas as aplicações por fazenda e por talhão, em PDF.", tela: "/andamento" },
+    { tipo: "novo", texto: "Finalizar talhão: fecha o que já terminou no campo e ficou aberto por falta de dado da máquina.", tela: "/andamento", equipe: true },
+    { tipo: "melhoria", texto: "Cada adubação virou uma camada própria no mapa.", tela: "/mapa" },
+    { tipo: "correcao", texto: "Talhão encerrado à mão aparece como concluído também no relatório de colheita.", tela: "/andamento" },
+    { tipo: "correcao", texto: "O VAR não sai mais do ar quando várias telas pesadas abrem juntas." },
+  ] },
+  { numero: "1.3", data: "2026-12-28", nome: "Uniforme novo", resumo: "Relatórios com a mesma camisa e as cores de cada fazenda.", itens: [
+    { tipo: "novo", texto: "Plantio e colheita em andamento na Visão geral: geral, fazenda e talhão.", tela: "/visao-geral" },
+    { tipo: "novo", texto: "Escolha das páginas antes de gerar os relatórios de plantio, colheita e adubação.", tela: "/andamento" },
+    { tipo: "melhoria", texto: "Relatório de colheita com o mesmo desenho do plantio e linha do tempo da soja.", tela: "/andamento" },
+    { tipo: "melhoria", texto: "Cada fazenda ganhou a sua cor e a sigla nas barras de andamento." },
+    { tipo: "melhoria", texto: "Variedades: trocar cor, renomear e juntar direto no relatório.", tela: "/andamento", equipe: true },
+    { tipo: "correcao", texto: "PDF gerado no computador sai na posição certa e com nome. No celular, sai mais rápido." },
+    { tipo: "melhoria", texto: "Endereço novo: var-gms.lovable.app." },
+  ] },
+  { numero: "1.2", data: "2026-12-27", nome: "Sinal do campo", resumo: "Quem está em campo e quem sumiu do rádio.", itens: [
+    { tipo: "novo", texto: "Conectividade: a última vez que cada máquina mandou dado.", tela: "/conectividade" },
+    { tipo: "melhoria", texto: "O relatório diário chega 1 hora depois que as máquinas param, e o toque na notificação já abre o PDF.", tela: "/notificacoes" },
+    { tipo: "melhoria", texto: "Relatório diário com o total da fazenda no plantio e na colheita.", tela: "/resumo-diario" },
+    { tipo: "melhoria", texto: "Acesso das fazendas mais simples: menu curto, só com o que se usa no dia a dia." },
+    { tipo: "melhoria", texto: "Painel da TV refeito, com quadros voltados à decisão e página de alertas.", tela: "/visao-geral", equipe: true },
+    { tipo: "novo", texto: "Arquivar e trazer de volta máquina da frota.", tela: "/cadastros", equipe: true },
+  ] },
+  { numero: "1.1", data: "2026-12-26", nome: "Time entrosado", resumo: "O mesmo placar em todas as telas.", itens: [
+    { tipo: "correcao", texto: "Área igual em todas as telas e relatórios, conferida com a John Deere." },
+    { tipo: "melhoria", texto: "Alertas das máquinas em português, com a orientação do que fazer.", tela: "/alertas" },
+    { tipo: "melhoria", texto: "Visão geral direta: operações de hoje, máquinas e eficiência.", tela: "/visao-geral" },
+    { tipo: "melhoria", texto: "Relatório diário com o contorno do talhão e o desenho de cada máquina.", tela: "/resumo-diario" },
+    { tipo: "novo", texto: "Botões para ativar e testar as notificações no aparelho.", tela: "/notificacoes" },
+    { tipo: "melhoria", texto: "Painel da TV também no celular, com a tela deitada.", tela: "/visao-geral", equipe: true },
+  ] },
+  { numero: "1.0", data: "2026-12-25", nome: "Apito inicial", resumo: "O Hub GMS vira VAR, Verificação Agrícola Remota.", itens: [
+    { tipo: "novo", texto: "Nome novo e o agrônomo do VAR na cabine." },
+    { tipo: "novo", texto: "Central de notificações por fazenda.", tela: "/notificacoes" },
+    { tipo: "novo", texto: "Relatório diário da fazenda, que o próprio gerente gera.", tela: "/resumo-diario" },
+    { tipo: "novo", texto: "Acesso por fazenda: cada uma vê só o que é dela." },
+    { tipo: "novo", texto: "Ajustes: tirar da conta um teste ou lançar o que a máquina não enviou.", tela: "/andamento", equipe: true },
+    { tipo: "novo", texto: "GMS × Terceiros: a colheita da frota própria e dos parceiros.", tela: "/terceiros", equipe: true },
+  ] },
+  { numero: "0.6", data: "2026-12-23", nome: "Linha de passe", resumo: "Projeto de linhas para pulverização e plantio.", itens: [
+    { tipo: "novo", texto: "Projeto de Linhas: avaliar e criar linhas por talhão, com drenos e bordadura.", equipe: true },
+  ] },
+  { numero: "0.5", data: "2026-12-20", nome: "Telão do estádio", resumo: "Indicadores e metas à vista.", itens: [
+    { tipo: "novo", texto: "Eficiência das máquinas, com a meta de 70% de utilização.", tela: "/visao-geral" },
+    { tipo: "novo", texto: "Painel para TV.", tela: "/visao-geral", equipe: true },
+    { tipo: "novo", texto: "Previsão de colheita da soja por talhão.", tela: "/visao-geral", equipe: true },
+    { tipo: "novo", texto: "Pulverização seletiva: uso e economia de calda.", tela: "/seletiva", equipe: true },
+  ] },
+  { numero: "0.4", data: "2026-12-19", nome: "Cartão na mão", resumo: "Alertas das máquinas e a primeira colheita no relatório.", itens: [
+    { tipo: "novo", texto: "Painel de alertas das máquinas: graves, médios e informações.", tela: "/alertas" },
+    { tipo: "novo", texto: "Relatório de colheita por fazenda e talhão.", tela: "/andamento" },
+    { tipo: "novo", texto: "Escolha da safra, de 01/09 a 31/08.", equipe: true },
+  ] },
+  { numero: "0.3", data: "2026-12-18", nome: "Súmula da partida", resumo: "Relatórios padronizados e PDF no celular.", itens: [
+    { tipo: "novo", texto: "Relatórios operacionais de máquinas: plantio, pulverização, adubação e colheita.", tela: "/analisar-maquina", equipe: true },
+    { tipo: "melhoria", texto: "PDFs no padrão GMS, sempre em paisagem e com nome pronto." },
+    { tipo: "novo", texto: "PDF gerado no celular, pronto para compartilhar." },
+  ] },
+  { numero: "0.2", data: "2026-12-17", nome: "Escalação", resumo: "Cara nova, mapa e planejamento.", itens: [
+    { tipo: "novo", texto: "Menu, filtros, Visão geral e Mapa.", tela: "/mapa" },
+    { tipo: "novo", texto: "Relatório de plantio com mapa por variedade e linha do tempo.", tela: "/andamento" },
+    { tipo: "novo", texto: "Linha do tempo das horas de operação de cada máquina.", tela: "/analisar-maquina" },
+    { tipo: "novo", texto: "Planejamento de plantio, colheita e aplicação com datas.", tela: "/planejamento", equipe: true },
+    { tipo: "novo", texto: "Usuários com convite, cadastro de operadores e turnos.", tela: "/cadastros", equipe: true },
+  ] },
+  { numero: "0.1", data: "2026-12-08", nome: "Aquecimento", resumo: "Os primeiros toques na bola, ainda como Hub GMS.", itens: [
+    { tipo: "novo", texto: "Mapa e PDF de cada operação, com os dados da máquina.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "novo", texto: "Adubação sólida: planejado × realizado por talhão.", tela: "/andamento" },
+  ] },
+];
+
+export const VERSAO_ATUAL = VERSOES[0]!.numero;
+/** O histórico que a pessoa vê: quem entra pela fazenda não recebe itens de telas que ela não tem. */
+export function versoesPara(daFazenda: boolean, lista: Versao[] = VERSOES): Versao[] {
+  return daFazenda ? lista.map((v) => ({ ...v, itens: v.itens.filter((i) => !i.equipe) })).filter((v) => v.itens.length > 0) : lista;
+}

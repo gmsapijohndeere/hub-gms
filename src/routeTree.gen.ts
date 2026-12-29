@@ -21,6 +21,7 @@ import { Route as AppCadastrosRouteImport } from './routes/_app/cadastros'
 import { Route as AppConectividadeRouteImport } from './routes/_app/conectividade'
 import { Route as AppMapaRouteImport } from './routes/_app/mapa'
 import { Route as AppNotificacoesRouteImport } from './routes/_app/notificacoes'
+import { Route as AppNovidadesRouteImport } from './routes/_app/novidades'
 import { Route as AppPlanejamentoRouteImport } from './routes/_app/planejamento'
 import { Route as AppResumoDiarioRouteImport } from './routes/_app/resumo-diario'
 import { Route as AppSeletivaRouteImport } from './routes/_app/seletiva'
@@ -88,6 +89,11 @@ const AppNotificacoesRoute = AppNotificacoesRouteImport.update({
   path: '/notificacoes',
   getParentRoute: () => AppRoute,
 } as any)
+const AppNovidadesRoute = AppNovidadesRouteImport.update({
+  id: '/novidades',
+  path: '/novidades',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPlanejamentoRoute = AppPlanejamentoRouteImport.update({
   id: '/planejamento',
   path: '/planejamento',
@@ -136,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/conectividade': typeof AppConectividadeRoute
   '/mapa': typeof AppMapaRoute
   '/notificacoes': typeof AppNotificacoesRoute
+  '/novidades': typeof AppNovidadesRoute
   '/planejamento': typeof AppPlanejamentoRoute
   '/resumo-diario': typeof AppResumoDiarioRoute
   '/seletiva': typeof AppSeletivaRoute
@@ -156,6 +163,7 @@ export interface FileRoutesByTo {
   '/conectividade': typeof AppConectividadeRoute
   '/mapa': typeof AppMapaRoute
   '/notificacoes': typeof AppNotificacoesRoute
+  '/novidades': typeof AppNovidadesRoute
   '/planejamento': typeof AppPlanejamentoRoute
   '/resumo-diario': typeof AppResumoDiarioRoute
   '/seletiva': typeof AppSeletivaRoute
@@ -178,6 +186,7 @@ export interface FileRoutesById {
   '/_app/conectividade': typeof AppConectividadeRoute
   '/_app/mapa': typeof AppMapaRoute
   '/_app/notificacoes': typeof AppNotificacoesRoute
+  '/_app/novidades': typeof AppNovidadesRoute
   '/_app/planejamento': typeof AppPlanejamentoRoute
   '/_app/resumo-diario': typeof AppResumoDiarioRoute
   '/_app/seletiva': typeof AppSeletivaRoute
@@ -200,6 +209,7 @@ export interface FileRouteTypes {
     | '/conectividade'
     | '/mapa'
     | '/notificacoes'
+    | '/novidades'
     | '/planejamento'
     | '/resumo-diario'
     | '/seletiva'
@@ -220,6 +230,7 @@ export interface FileRouteTypes {
     | '/conectividade'
     | '/mapa'
     | '/notificacoes'
+    | '/novidades'
     | '/planejamento'
     | '/resumo-diario'
     | '/seletiva'
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/_app/conectividade'
     | '/_app/mapa'
     | '/_app/notificacoes'
+    | '/_app/novidades'
     | '/_app/planejamento'
     | '/_app/resumo-diario'
     | '/_app/seletiva'
@@ -343,6 +355,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppNotificacoesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/novidades': {
+      id: '/_app/novidades'
+      path: '/novidades'
+      fullPath: '/novidades'
+      preLoaderRoute: typeof AppNovidadesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/planejamento': {
       id: '/_app/planejamento'
       path: '/planejamento'
@@ -404,6 +423,7 @@ interface AppRouteChildren {
   AppConectividadeRoute: typeof AppConectividadeRoute
   AppMapaRoute: typeof AppMapaRoute
   AppNotificacoesRoute: typeof AppNotificacoesRoute
+  AppNovidadesRoute: typeof AppNovidadesRoute
   AppPlanejamentoRoute: typeof AppPlanejamentoRoute
   AppResumoDiarioRoute: typeof AppResumoDiarioRoute
   AppSeletivaRoute: typeof AppSeletivaRoute
@@ -422,6 +442,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppConectividadeRoute: AppConectividadeRoute,
   AppMapaRoute: AppMapaRoute,
   AppNotificacoesRoute: AppNotificacoesRoute,
+  AppNovidadesRoute: AppNovidadesRoute,
   AppPlanejamentoRoute: AppPlanejamentoRoute,
   AppResumoDiarioRoute: AppResumoDiarioRoute,
   AppSeletivaRoute: AppSeletivaRoute,
