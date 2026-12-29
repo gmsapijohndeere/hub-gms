@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, Download } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useModoPdf } from "@/lib/modo-pdf";
 
 /** Indicador (KPI) no padrão do VAR. `tom` colore o card para alertas. */
 export function KpiCard({ titulo, valor, sub, tom = "neutro", icone }: { titulo: string; valor: ReactNode; sub?: ReactNode; tom?: "neutro" | "alerta" | "ok"; icone?: ReactNode }) {
@@ -103,7 +104,7 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, linhaAtiva, altura 
   /** No celular a tabela vira lista de cartões: título, destaque (à direita) e os campos (ids de coluna) mostrados abaixo. */
   cartao?: { titulo: (r: T) => ReactNode; destaque?: (r: T) => ReactNode; campos: string[]; /** se informado, substitui a grade de campos */ corpo?: (r: T) => ReactNode };
 }) {
-  const celular = useIsMobile();
+  const celular = useIsMobile(), pdf = useModoPdf();
   const [ord, setOrd] = useState<{ id: string; dir: "asc" | "desc" } | null>(ordemInicial ?? null);
   const cols = colunas.filter((c) => !c.oculta);
   const ordenadas = useMemo(() => {
@@ -136,7 +137,7 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, linhaAtiva, altura 
           <button onClick={baixar} className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-1 hover:bg-muted"><Download className="size-3.5" /> CSV</button>
         </div>
       )}
-      {celular && cartao ? (
+      {celular && cartao && !pdf ? (
         <div className="space-y-2">
           {ordenadas.slice(0, 200).map((r, i) => (
             <div key={chave(r, i)} onClick={onLinha ? () => onLinha(r) : undefined}

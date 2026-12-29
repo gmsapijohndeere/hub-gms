@@ -1,10 +1,11 @@
 /**
- * PDF como arquivo, gerado no próprio aparelho (celular/tablet e app instalado na tela de início).
- * O botão de imprimir do iOS não funciona no app instalado, então cada página do relatório é
- * desenhada numa imagem e juntada num PDF A4 paisagem, entregue pelo menu de compartilhar/salvar.
+ * PDF como arquivo, gerado no próprio aparelho (celular, tablet, app instalado e computador).
+ * A janela de impressão não serve: no app do iPhone ela não abre e, no Windows, a "Microsoft Print to PDF"
+ * gira a folha deitada e pede o nome em branco. Então cada página do relatório é desenhada numa imagem e
+ * juntada num PDF A4 paisagem, já com o nome do relatório.
  */
 
-const PAGINAS = ".sp, .up, .pg, .pgA";
+const PAGINAS = ".sp, .up, .pg, .pgA, .pgx";
 const FUNDO = "#F1F0E7";
 const LARGURA_PX = 1123; // 297 mm a 96 dpi
 const FONTES = /fonts\.(googleapis|gstatic)\.com/;
@@ -17,7 +18,9 @@ const cssParaTela = (css: string) => css.replace(/@page[^{]*\{[^}]*\}/g, "").rep
 const comRepeticao = async <T>(fn: () => Promise<T>) => { try { return await fn(); } catch { await sleep(600); return fn(); } };
 const msgErro = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
 
-export async function gerarPdfArquivo(corpo: string, css: string, nome: string, aoProgredir?: (feito: number, total: number) => void): Promise<File> {
+/** Como desenhar: `escalas` = nitidez a tentar, da maior para a menor; `cabeca` = estilos extras; `preparar` = ajuste do documento antes de desenhar. */
+export interface OpcoesPdf { escalas?: number[]; cabeca?: string; preparar?: (doc: Document) => void }
+export async function gerarPdfArquivo(corpo: string, css: string, nome: string, aoProgredir?: (feito: number, total: number) => void, op: OpcoesPdf = {}): Promise<File> {
   let etapa = "carregar bibliotecas";
   try {
     const [{ default: html2canvas }, { jsPDF }] = await Promise.all([comRepeticao(() => import("html2canvas")), comRepeticao(() => import("jspdf"))]);
@@ -29,7 +32,7 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
     const doc = quadro.contentDocument;
     if (!doc) { quadro.remove(); throw new Error("sem iframe"); }
     doc.open();
-    doc.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=${LARGURA_PX}"><base href="${location.origin}/"><style>html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{margin:0;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222}${cssParaTela(css)}</style></head><body>${corpo}</body></html>`);
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=${LARGURA_PX}"><base href="${location.origin}/">${op.cabeca ?? ""}<style>html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{margin:0;background:${FUNDO};font-family:Gilroy,Montserrat,Poppins,'Helvetica Neue',Arial,sans-serif;color:#222}${cssParaTela(css)}</style></head><body>${corpo}</body></html>`);
     doc.close();
     const raiz = doc.body;
     // a biblioteca mede a altura da letra com uma imagem no documento do app; o CSS do app deixa imagem em bloco e o texto saía mais baixo que a linha
@@ -50,6 +53,7 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
       if (fontes.length) {
         await Promise.race([Promise.all(["400", "500", "600", "700", "800"].map((w) => doc.fonts.load(`${w} 12px Montserrat`).catch(() => []))), sleep(4000)]);
       }
+      if (op.cabeca) for (let k = 0; k < 80 && [...doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].some((l) => !l.sheet); k++) await sleep(100);
       etapa = "carregar imagens";
       // figura dentro de desenho SVG (máquinas da linha do tempo): só aparece no PDF se for embutida no próprio desenho
       const embutidas = new Map<string, Promise<string | null>>();
@@ -73,11 +77,13 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
       if (doc.fonts?.ready) await Promise.race([doc.fonts.ready, sleep(6000)]);
       await sleep(150);
 
+      op.preparar?.(doc);
       let paginas = [...doc.querySelectorAll<HTMLElement>(PAGINAS)].filter((p) => !p.parentElement?.closest(PAGINAS));
       if (!paginas.length) paginas = [raiz];
 
       etapa = "montar o PDF";
       const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+      pdf.setProperties({ title: nome });
       const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
       // a biblioteca copia o documento inteiro a cada página: deixando as outras de fora, o relatório completo sai bem mais rápido
       const outras = new Set<Element>(paginas);
@@ -88,7 +94,7 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
         // iPhone tem pouca memória para canvas: se falhar, tenta de novo em resolução menor
         let canvas: HTMLCanvasElement | null = null;
         let ultimoErro: unknown;
-        for (const escala of [1.6, 1.2, 1]) {
+        for (const escala of op.escalas ?? [1.6, 1.2, 1]) {
           try {
             // o canvas nasce no iframe: assim as fontes usadas para desenhar são as mesmas usadas para medir o texto
             const base = doc.createElement("canvas");
@@ -135,7 +141,8 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
 }
 
 /** Painel simples por cima do app: gerando → pronto (compartilhar/salvar) ou erro. */
-export function painelPdf(titulo: string, versaoImpressao: () => void, tentarDeNovo: () => void = () => {}) {
+type JanelaSalvar = Window & { showSaveFilePicker?: (o: unknown) => Promise<{ createWritable: () => Promise<{ write: (b: Blob) => Promise<void>; close: () => Promise<void> }> }> };
+export function painelPdf(titulo: string, versaoImpressao: () => void, tentarDeNovo: () => void = () => {}, movel = true) {
   const fundo = document.createElement("div");
   fundo.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif";
   const caixa = document.createElement("div");
@@ -143,7 +150,8 @@ export function painelPdf(titulo: string, versaoImpressao: () => void, tentarDeN
   fundo.appendChild(caixa);
   document.body.appendChild(fundo);
   let url: string | null = null;
-  const fechar = () => { if (url) URL.revokeObjectURL(url); fundo.remove(); };
+  // no computador o PDF pode ter ficado aberto noutra aba: o endereço dele só é liberado mais tarde
+  const fechar = () => { if (url) { const u = url; setTimeout(() => URL.revokeObjectURL(u), movel ? 0 : 600_000); } fundo.remove(); };
   const botao = (rotulo: string, principal: boolean, acao: () => void) => {
     const b = document.createElement("button");
     b.textContent = rotulo;
@@ -169,6 +177,21 @@ export function painelPdf(titulo: string, versaoImpressao: () => void, tentarDeN
           else baixar();
         } catch (e) { if ((e as Error).name !== "AbortError") baixar(); }
       };
+      if (!movel) {
+        baixar(); // já com o nome do relatório; se o navegador estiver configurado para perguntar, ele sugere o mesmo nome
+        const escolher = async () => {
+          try {
+            const alvo = await (window as JanelaSalvar).showSaveFilePicker!({ suggestedName: arq.name, types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }] });
+            const w = await alvo.createWritable(); await w.write(arq); await w.close(); fechar();
+          } catch (e) { if ((e as Error).name !== "AbortError") baixar(); }
+        };
+        const temEscolha = !!(window as JanelaSalvar).showSaveFilePicker;
+        montar("PDF pronto", `${arq.name} foi para a pasta de downloads.`,
+          temEscolha ? botao("Salvar em outra pasta", true, () => void escolher()) : botao("Baixar de novo", true, baixar),
+          botao("Abrir para ver ou imprimir", false, () => { window.open(url!, "_blank"); }),
+          botao("Fechar", false, fechar));
+        return;
+      }
       montar("PDF pronto", arq.name,
         botao("Compartilhar / salvar em Arquivos", true, () => void compartilhar()),
         botao("Baixar", false, baixar),

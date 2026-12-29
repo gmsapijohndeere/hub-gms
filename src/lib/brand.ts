@@ -15,7 +15,7 @@ export const dataHoje = () => new Date().toLocaleDateString("pt-BR", { timeZone:
 export function nomeArquivoPdf(...partes: (string | null | undefined)[]): string {
   return partes
     .filter((p): p is string => !!p && p.trim() !== "")
-    .map((p) => p.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\\/:*?"<>|&#'’]+/g, "-").replace(/\s+/g, " ").replace(/[—–·]/g, "-").replace(/-{2,}/g, "-").replace(/(^[\s-]+|[\s-]+$)/g, ""))
+    .map((p) => p.replace(/×/g, "x").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\\/:*?"<>|&#'’]+/g, "-").replace(/\s+/g, " ").replace(/[—–·]/g, "-").replace(/-{2,}/g, "-").replace(/(^[\s-]+|[\s-]+$)/g, ""))
     .filter(Boolean)
     .join(" - ")
     .slice(0, 150);

@@ -7,7 +7,7 @@ import { CatBadge, FazendaChip, GavetaAlerta, Selos, Serie, nomeFazenda } from "
 import { useFiltros } from "@/lib/filtros";
 import { CAT, haQuanto, situacaoDe, tipoMaquina, tituloPt, useAlertasGrupos, type Cat, type GrupoAlerta } from "@/lib/alertas";
 import { cn } from "@/lib/utils";
-import { abrirJanelaImpressao, imprimirHtml } from "@/lib/relatorio-html";
+import { imprimirHtml } from "@/lib/relatorio-html";
 import { CSS_ALERTAS, htmlRelatorioAlertas, nomeRelatorioAlertas } from "@/lib/relatorio-alertas";
 
 export const Route = createFileRoute("/_app/alertas")({
@@ -27,9 +27,8 @@ function GerarRelatorio({ todos, fazendaAtual }: { todos: GrupoAlerta[]; fazenda
   const [usouAtual, setUsouAtual] = useState(false);
   const escopoEf = usouAtual ? escopo : fazendaAtual;
   function gerar() {
-    const janela = abrirJanelaImpressao(); // no celular precisa abrir dentro do clique
     const o = { fazenda: escopoEf, dias: Number(dias) };
-    imprimirHtml(htmlRelatorioAlertas(todos, o), nomeRelatorioAlertas(o), CSS_ALERTAS, janela);
+    imprimirHtml(htmlRelatorioAlertas(todos, o), nomeRelatorioAlertas(o), CSS_ALERTAS);
   }
   return (
     <div className="flex w-full flex-wrap items-center gap-2 text-sm sm:w-auto">

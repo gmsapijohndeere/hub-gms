@@ -1,7 +1,7 @@
 import type { TrabalhoDia } from "./trabalho";
 import type { Imagem, MapaOperacao } from "./mapa-operacao";
 import { CSS_CABECALHO_GMS, cabecalhoGms, imprimirComNome } from "./brand";
-import { gerarPdfArquivo, painelPdf } from "./pdf-arquivo";
+import { gerarPdfArquivo, painelPdf, type OpcoesPdf } from "./pdf-arquivo";
 
 export const NOME_ATIV: Record<string, string> = {
   PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita",
@@ -188,29 +188,31 @@ export function escreverJanelaImpressao(w: Window, html: string) {
   w.document.open(); w.document.write(doc); w.document.close();
 }
 
-export function imprimirHtml(corpo: string, titulo: string, cssExtra = "", janelaAberta: Window | null = null) {
-  const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(titulo)}</title><style>${CSS}${cssExtra}</style></head><body>${corpo}</body></html>`;
-  if (ehMovel()) {
-    // celular/tablet e app instalado: gera o arquivo PDF no aparelho (o botão de imprimir não funciona no app da tela de início)
-    janelaAberta?.close();
-    const painel = painelPdf(titulo, () => { const w = abrirJanelaImpressao(); if (w) escreverJanelaImpressao(w, html); }, () => imprimirHtml(corpo, titulo, cssExtra));
-    void gerarPdfArquivo(corpo, CSS + cssExtra, titulo, painel.progresso).then(painel.pronto).catch((e: unknown) => painel.erro(e instanceof Error ? e.message : "Erro desconhecido"));
-    return;
-  }
-  const janela = janelaAberta ?? abrirJanelaImpressao();
+/** Reserva, quando o PDF não pôde ser gerado: a janela de impressão do navegador. */
+function abrirImpressao(html: string, titulo: string) {
+  const janela = abrirJanelaImpressao();
   if (janela) { escreverJanelaImpressao(janela, html); return; }
   const iframe = document.createElement("iframe");
-  iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  iframe.style.cssText = "position:fixed;left:-10000px;top:0;width:1123px;height:794px;border:0;visibility:hidden";
   document.body.appendChild(iframe);
   const doc = iframe.contentDocument, win = iframe.contentWindow;
   if (!doc || !win) { iframe.remove(); return; }
   doc.open(); doc.write(html); doc.close();
   const imgs = [...doc.images];
   const prontas = Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise<void>((ok) => { im.onload = im.onerror = () => ok(); }))));
-  void Promise.race([prontas, new Promise((ok) => setTimeout(ok, 8000))]).then(() => Promise.all(imgs.map((im) => im.decode().catch(() => undefined)))).then(() => {
-    setTimeout(() => {
-      imprimirComNome(win, titulo, () => iframe.remove());
-    }, 300);
-  });
+  void Promise.race([prontas, new Promise((ok) => setTimeout(ok, 8000))]).then(() => { setTimeout(() => imprimirComNome(win, titulo, () => iframe.remove()), 500); });
 }
 
+/** Gera o arquivo PDF no próprio aparelho, no celular e no computador: folha deitada na posição certa e já com o nome. */
+export function entregarPdf(corpo: string, css: string, titulo: string, op: OpcoesPdf = {}) {
+  const movel = ehMovel();
+  const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${esc(titulo)}</title>${op.cabeca ?? ""}<style>${css}</style></head><body>${corpo}</body></html>`;
+  const painel = painelPdf(titulo, () => abrirImpressao(html, titulo), () => entregarPdf(corpo, css, titulo, op), movel);
+  // o computador tem memória de sobra: desenha mais nítido
+  void gerarPdfArquivo(corpo, css, titulo, painel.progresso, { escalas: movel ? [1.6, 1.2, 1] : [2.2, 1.6, 1.2, 1], ...op }).then(painel.pronto).catch((e: unknown) => painel.erro(e instanceof Error ? e.message : "Erro desconhecido"));
+}
+
+export function imprimirHtml(corpo: string, titulo: string, cssExtra = "", janelaAberta: Window | null = null) {
+  janelaAberta?.close();
+  entregarPdf(corpo, CSS + cssExtra, titulo);
+}

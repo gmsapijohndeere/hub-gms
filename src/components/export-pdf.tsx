@@ -1,15 +1,14 @@
 import { useFiltros } from "@/lib/filtros";
 import { useRef, useState, type RefObject } from "react";
-import { abrirJanelaImpressao, escreverJanelaImpressao, imprimirHtml } from "@/lib/relatorio-html";
-import { CSS_CABECALHO_GMS, cabecalhoGms, dataHoje, imprimirComNome, nomeArquivoPdf } from "@/lib/brand";
+import { definirModoPdf } from "@/lib/modo-pdf";
+import { CSS_PGX, paginarTela, resolverCores } from "@/lib/pdf-tela";
+import { entregarPdf, imprimirHtml } from "@/lib/relatorio-html";
+import { CSS_CABECALHO_GMS, cabecalhoGms, dataHoje, nomeArquivoPdf } from "@/lib/brand";
 
 export type EscopoOpcao = { value: string; label: string };
 
-/**
- * Imprime/salva em PDF o conteúdo de `el` (cabeçalho GMS + conteúdo sem filtros e botões).
- * Usa um iframe oculto, então não depende do layout do app nem de pop-ups.
- */
-export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string, janela: Window | null = null) {
+/** PDF do conteúdo de `el`: cabeçalho GMS e a tela sem filtros nem botões, dividida em folhas deitadas. */
+export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string) {
   const clone = el.cloneNode(true) as HTMLElement;
   // o cabeçalho das tabelas é um botão de ordenar: vira texto; e a tabela sai inteira, sem a altura da tela
   clone.querySelectorAll("th button").forEach((b) => b.replaceWith(document.createTextNode(b.textContent ?? "")));
@@ -19,29 +18,16 @@ export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string
   const estilos = [...document.querySelectorAll('link[rel="stylesheet"], style')]
     .map((n) => (n instanceof HTMLLinkElement ? `<link rel="stylesheet" href="${n.href}">` : n.outerHTML))
     .join("");
-  const data = new Date().toLocaleString("pt-BR");
-  const nome = nomeArquivoPdf(titulo, escopo, dataHoje());
-  const html = `<!doctype html><html><head><meta charset="utf-8"><base href="${location.origin}/"><title>${nome}</title>${estilos}
-<style>
+  const css = `
   @page { size: A4 landscape; margin: 9mm 10mm; }
   html, body { background: #F1F0E7 !important; color: #222222; font-family: Gilroy, Montserrat, Poppins, 'Helvetica Neue', Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  ${CSS_CABECALHO_GMS}
+  ${CSS_CABECALHO_GMS}${CSS_PGX}
   .gh { margin-bottom: 12px; }
   .pdf-body { padding:0 !important; } .pdf-body > div { padding:0 !important; }
   table { width:100%; font-size:10px; } thead { display: table-header-group; position: static !important; } td, th { padding: 3px 6px !important; } tr { break-inside: avoid; }
-  svg { max-width:100%; height:auto; }
-</style></head><body>
-${cabecalhoGms({ titulo, sub: escopo, meta: [["Gerado em", data]] })}
-<div class="pdf-body">${clone.outerHTML}</div></body></html>`;
-  if (janela) { escreverJanelaImpressao(janela, html); return; }
-  const iframe = document.createElement("iframe");
-  iframe.style.cssText = "position:fixed;left:-10000px;top:0;width:1047px;height:740px;border:0;visibility:hidden";
-  document.body.appendChild(iframe);
-  const doc = iframe.contentDocument;
-  const win = iframe.contentWindow;
-  if (!doc || !win) { iframe.remove(); return; }
-  doc.open(); doc.write(html); doc.close();
-  setTimeout(() => imprimirComNome(win, nome, () => iframe.remove()), 700);
+  svg { max-width:100%; height:auto; }`;
+  entregarPdf(`${cabecalhoGms({ titulo, sub: escopo, meta: [["Gerado em", new Date().toLocaleString("pt-BR")]] })}<div class="pdf-body">${clone.outerHTML}</div>`, css, nomeArquivoPdf(titulo, escopo, dataHoje()),
+    { cabeca: estilos, preparar: (doc) => { paginarTela(doc); resolverCores(doc); } });
 }
 
 interface Props {
@@ -68,13 +54,14 @@ export function ExportarPdf({ titulo, areaRef, opcoes, aplicar, descricaoAtual, 
     const el = areaRef.current;
     if (!el) return;
     setBusy(true);
-    const janela = abrirJanelaImpressao(); // no celular precisa abrir dentro do clique
+    definirModoPdf(true);
     const restaura = escopo === "atual" ? () => {} : aplicar(escopo);
     const desc = escopo === "atual" ? descricaoAtual : escopo === "todos" ? `Completo (${limitado ? fazendas.map((x) => x.nome).join(", ") : "todas as fazendas"})` : opcoes.find((o) => o.value === escopo)?.label ?? escopo;
     setTimeout(() => {
       const proprio = gerarRef.current?.(desc);
-      if (proprio) imprimirHtml(proprio.html, proprio.nome, proprio.css, janela);
-      else imprimirElemento(areaRef.current ?? el, titulo, desc, janela);
+      if (proprio) imprimirHtml(proprio.html, proprio.nome, proprio.css);
+      else imprimirElemento(areaRef.current ?? el, titulo, desc);
+      definirModoPdf(false);
       restaura();
       setBusy(false);
     }, 500);
