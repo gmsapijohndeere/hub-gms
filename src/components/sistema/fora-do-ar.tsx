@@ -3,7 +3,7 @@ import { DatabaseZap, RefreshCw } from "lucide-react";
 import { TelaEntrada } from "@/components/layout/tela-entrada";
 import { Button } from "@/components/ui/button";
 
-const ESPERA_S = 60;
+const ESPERA_S = 20;
 
 /** Tela de quando a pessoa tem acesso, mas o banco não responde: a sessão é mantida e o VAR tenta de novo sozinho. */
 export function ForaDoAr({ tentando, onTentar }: { tentando: boolean; onTentar: () => void }) {

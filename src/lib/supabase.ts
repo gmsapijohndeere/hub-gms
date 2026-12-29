@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { respostaDeAcesso } from "./disponibilidade";
+import { criarFila, esperaNaFila } from "./fila";
 import { contarResposta } from "./medidor";
 
 // URL e chave PÚBLICA (publishable) do projeto gms-jd-ops-2. São feitas para ficar no navegador:
@@ -15,10 +16,12 @@ const anonKey = (import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined
 export const isSupabaseConfigured = Boolean(url && anonKey);
 
 /** Toda chamada ao banco passa por aqui: mede o que foi baixado e não deixa a sessão cair quando a cota estoura (402). */
+const naFila = criarFila(3);
 const chamada: typeof fetch = async (input, init) => {
-  const res = await fetch(input, init);
+  const alvo = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const res = await (esperaNaFila(alvo) ? naFila(() => fetch(input, init), init?.signal) : fetch(input, init));
   contarResposta(res);
-  return respostaDeAcesso(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, res);
+  return respostaDeAcesso(alvo, res);
 };
 
 function make(u: string, k: string) {
