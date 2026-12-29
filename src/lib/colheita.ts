@@ -212,7 +212,12 @@ export interface EntradaColheita {
 }
 export type PaginaColh = Pagina;
 
-export function montarRelatorioColheita(e: EntradaColheita): PaginaColh[] {
+/** Vale do Sol: VS 20 a VS 30 não têm planejamento de colheita; só entram se a máquina colher ou o plano passar a ter a cultura neles. */
+const foraDaColheita = (fazenda: string, talhao: string) => { const n = Number(/\d+/.exec(talhao)?.[0]); return fazenda === "VS" && n >= 20 && n <= 30; };
+
+export function montarRelatorioColheita(e0: EntradaColheita): PaginaColh[] {
+  const comColheita = new Set(e0.talhoes.map((t) => `${t.fazenda}|${t.talhao}`));
+  const e = { ...e0, geo: e0.geo.filter((g) => !foraDaColheita(g.fazenda, g.talhao) || comColheita.has(`${g.fazenda}|${g.talhao}`)) };
   const base = posicaoDaColheita(e.rows, e.fim), res = resumirColheita(e.talhoes, e.rows, base);
   const ops = (e.operadores ?? []).filter((o) => o.atividade === "COLHEITA" && o.cultura.split("_")[0] === e.cultura && o.dia >= e.ini && o.dia <= e.fim && o.ha > 0);
   return montarRelatorioPlantio({

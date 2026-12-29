@@ -66,4 +66,12 @@ describe("colheita", () => {
     expect(f(periodosPrevistos(pl, "SOYBEANS"))).toContain("Soja a colher (período planejado)");
     expect(f()).not.toContain("Soja a colher (período planejado)");
   });
+  it("Vale do Sol: VS 20 a VS 30 ficam fora da folha, a não ser que tenham colheita", () => {
+    const quad = [[[-55, -13], [-54.9, -13], [-54.9, -13.1], [-55, -13.1]]], g = ["VS 01", "VS 15", "VS 20", "VS 30"].map((talhao) => ({ fazenda: "VS", talhao, areaHa: 100, aneis: quad }));
+    const rows = [L({ fazenda: "VS", talhao: "VS 01", ha: 50 })];
+    const mapa = (b: string[]) => montarRelatorioColheita({ cultura: "SOYBEANS", nomeCultura: "Soja", safra: "25/26", ini: "2025-09-01", fim: "2026-08-31", rows, geo: g, talhoes: montarTalhoesColheita(rows, g, b.map((talhao) => ({ fazenda: "VS", talhao, area: 100 }))) }).find((p) => p.id === "faz:VS")!.html;
+    const a = mapa(["VS 01"]);
+    expect(a).toContain(">VS 15<"); expect(a).not.toContain(">VS 20<"); expect(a).not.toContain(">VS 30<");
+    expect(mapa(["VS 01", "VS 20"])).toContain(">VS 20<");
+  });
 });

@@ -79,6 +79,8 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
       etapa = "montar o PDF";
       const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
       const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
+      // a biblioteca copia o documento inteiro a cada página: deixando as outras de fora, o relatório completo sai bem mais rápido
+      const outras = new Set<Element>(paginas);
       for (let i = 0; i < paginas.length; i++) {
         aoProgredir?.(i, paginas.length);
         const el = paginas[i]!;
@@ -92,7 +94,7 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
             const base = doc.createElement("canvas");
             const caixa = el.getBoundingClientRect();
             base.width = Math.floor(caixa.width * escala); base.height = Math.floor(caixa.height * escala);
-            canvas = await html2canvas(el, { canvas: base, scale: escala, backgroundColor: FUNDO, useCORS: true, logging: false, windowWidth: LARGURA_PX });
+            canvas = await html2canvas(el, { canvas: base, scale: escala, backgroundColor: FUNDO, useCORS: true, logging: false, windowWidth: LARGURA_PX, ignoreElements: (x) => x !== el && outras.has(x) });
             if (canvas.width > 0 && canvas.height > 0) break;
             canvas = null;
           } catch (e) { ultimoErro = e; canvas = null; }
