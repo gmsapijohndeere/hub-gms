@@ -5,10 +5,12 @@ import { listGeoTalhoes } from "@/lib/adubacao";
 import { dataHoje, nomeArquivoPdf } from "@/lib/brand";
 import { SAFRAS, janelaSafra, nomeFazenda, useFiltros } from "@/lib/filtros";
 import { listAndamento } from "@/lib/andamento";
-import { CSS_COLHEITA, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, nomeArquivoColheita, posicaoDaColheita, resumirColheita, type SitColh, type TalhaoColh } from "@/lib/colheita";
+import { CSS_COLHEITA, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, nomeArquivoColheita, periodosPrevistos, posicaoDaColheita, resumirColheita, type SitColh, type TalhaoColh } from "@/lib/colheita";
 import { Progresso, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { CULTURAS_PLANTIO, listTalhoesPlantio } from "@/lib/plantio";
+import { CORES_PADRAO, CULTURAS_PLANTIO, getCoresStatus, listTalhoesPlantio, type CoresStatus } from "@/lib/plantio";
+import { CoresMapa } from "@/components/cadastros/cores-mapa";
+import { VariedadesRelatorio } from "@/components/variedades-relatorio";
 import { listOperacaoMaquina } from "@/lib/relatorio-operacional";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { imprimirHtml } from "@/lib/relatorio-html";
@@ -44,7 +46,7 @@ function ColheitaNoCelular({ talhoes, rows, base, fazenda }: { talhoes: TalhaoCo
 
 /** Aba "Relatório de colheita": visão geral e uma página por fazenda, com área colhida × área do talhão. Tela e PDF A4 paisagem. */
 export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
-  const { fazenda } = useFiltros();
+  const { fazenda, limitado } = useFiltros();
   const celular = useIsMobile();
   const [folha, setFolha] = useState(false);
   const [safra, setSafra] = useState(safraInicial); // segue a safra do topo; dá para trocar só aqui
@@ -52,6 +54,10 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
   const { ini: inicioSafra, fim: fimSafraHoje } = janelaSafra(safra);
   const [cultura, setCultura] = useState("SOYBEANS");
   const [pagina, setPagina] = useState("");
+  const [painel, setPainel] = useState<"" | "cores" | "variedades">("");
+  const [previa, setPrevia] = useState<CoresStatus | null>(null);
+  const coresQ = useQuery({ queryKey: ["cores-status"], queryFn: getCoresStatus, staleTime: 60_000 });
+  const cores = previa ?? coresQ.data ?? CORES_PADRAO; // as mesmas do relatório de plantio
   const [modo, setModo] = useState<"safra" | "personalizado">("safra");
   const [de, setDe] = useState(inicioSafra);
   const [ate, setAte] = useState(fimSafraHoje);
@@ -67,18 +73,14 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
   // operadores: só os dias que tiveram colheita; se não vier, o relatório sai do mesmo jeito
   const dColh = useMemo(() => (linhas.data ?? []).filter((l) => l.ha > 0).map((l) => l.dia).sort(), [linhas.data]), d1 = dColh[0] ?? "", d2 = dColh[dColh.length - 1] ?? "";
   const oper = useQuery({ queryKey: ["trabalho-dia", d1, d2], queryFn: () => listTrabalhoDia(d1, d2), enabled: !!d1, staleTime: 300_000, retry: false });
-  const previstos = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const a of plano.data ?? []) if (a.tipo === "COLHEITA" && a.cultura === cultura && a.janelaIni && (!m.has(a.fazenda) || a.janelaIni < m.get(a.fazenda)!)) m.set(a.fazenda, a.janelaIni);
-    return m;
-  }, [plano.data, cultura]);
+  const previstos = useMemo(() => periodosPrevistos(plano.data ?? [], cultura), [plano.data, cultura]);
 
   const nomeCultura = CULTURAS_PLANTIO[cultura] ?? cultura;
   const talhoes = useMemo(() => {
     if (!linhas.data || !geo.data || (dentroDaSafra && (!tal.data || !plano.data))) return null;
     return montarTalhoesColheita(linhas.data, geo.data, dentroDaSafra ? baseDeColheita(cultura, plano.data ?? null, tal.data ?? null, geo.data) : null);
   }, [linhas.data, geo.data, tal.data, plano.data, dentroDaSafra, cultura]);
-  const paginas = useMemo(() => (talhoes && linhas.data && geo.data ? montarRelatorioColheita({ cultura, nomeCultura, safra, ini, fim, talhoes, rows: linhas.data, geo: geo.data, plantados: tal.data, previstos, operadores: oper.data }) : []), [talhoes, linhas.data, geo.data, tal.data, previstos, oper.data, cultura, nomeCultura, safra, ini, fim]);
+  const paginas = useMemo(() => (talhoes && linhas.data && geo.data ? montarRelatorioColheita({ cultura, nomeCultura, safra, ini, fim, talhoes, rows: linhas.data, geo: geo.data, plantados: tal.data, previstos, operadores: oper.data, cores }) : []), [talhoes, linhas.data, geo.data, tal.data, previstos, oper.data, cores, cultura, nomeCultura, safra, ini, fim]);
   // fazenda escolhida no topo: abre só as páginas dela
   const daFazenda = fazenda ? paginas.filter((p) => p.id === `faz:${fazenda}` || p.id.startsWith(`faz:${fazenda}:`)) : [];
   const visiveis = pagina ? paginas.filter((p) => p.id === pagina) : daFazenda.length ? daFazenda : paginas;
@@ -115,9 +117,14 @@ export function AndamentoColheita({ safra: safraInicial }: { safra: string }) {
             {paginas.map((p) => <option key={p.id} value={p.id}>{p.titulo}</option>)}
           </select>
         </label>
+        {!limitado && ([["cores", "Cores por situação"], ["variedades", "Variedades e cores"]] as const).map(([k, nome]) => (
+          <button key={k} onClick={() => setPainel(painel === k ? "" : k)} className="rounded border px-3 py-1" style={painel === k ? { background: "#3E5923", color: "#F1F0E7" } : {}}>{nome}</button>
+        ))}
         <button disabled={!html} onClick={() => imprimirHtml(`<div class="adb">${html}</div>`, nomeArquivoPdf(nomeArquivoColheita(nomeCultura, safra), dataHoje()), CSS_COLHEITA)}
           className="rounded px-3 py-1.5" style={{ background: "#3E5923", color: "#F1F0E7", opacity: html ? 1 : 0.5 }}>Exportar PDF</button>
       </div>
+      {painel === "cores" && <CoresMapa onPreview={setPrevia} colheita />}
+      {painel === "variedades" && tal.data && <VariedadesRelatorio cultura={cultura} nomeCultura={nomeCultura} talhoes={tal.data} />}
       {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
       {erro && <p className="text-sm text-red-600">Não foi possível carregar agora. O VAR tenta de novo sozinho.</p>}
       {celular && talhoes && linhas.data && (

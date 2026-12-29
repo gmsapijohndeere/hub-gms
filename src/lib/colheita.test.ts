@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { andamentoColheita, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, posicaoDaColheita, resumirColheita } from "./colheita";
+import { andamentoColheita, baseDeColheita, montarRelatorioColheita, montarTalhoesColheita, periodosPrevistos, posicaoDaColheita, resumirColheita } from "./colheita";
 import type { TalhaoPlantio } from "./plantio";
 import type { LinhaOp } from "./relatorio-operacional";
 
@@ -55,5 +55,15 @@ describe("colheita", () => {
     expect(txt).not.toMatch(/plant(io|ad|and|ar)|NaN|undefined|Infinity/i);
     expect(p[2]!.html).toContain("140 de 200 ha · 70,0%");
     expect(p[2]!.html).toContain("5,0 ha/h"); // a área lançada à mão, sem horas, não infla o rendimento
+  });
+  it("linha do tempo: soqueira atrás, soja em pé à frente até o fim planejado", () => {
+    const quad = [[[-55, -13], [-54.9, -13], [-54.9, -13.1], [-55, -13.1]]], g = geo.map((x) => ({ ...x, aneis: quad }));
+    const rows = [L({ ha: 100 })], ts = montarTalhoesColheita(rows, g, [{ fazenda: "UI", talhao: "UI 01", area: 200 }]);
+    const pl = ["2026-01-05", "2026-01-30"].map((janelaIni) => ({ tipo: "COLHEITA", cultura: "SOYBEANS", fazenda: "UI", janelaIni }));
+    expect(periodosPrevistos(pl, "SOYBEANS").get("UI")).toEqual({ ini: "2026-01-05", fim: "2026-01-30" });
+    const f = (previstos?: ReturnType<typeof periodosPrevistos>) => montarRelatorioColheita({ cultura: "SOYBEANS", nomeCultura: "Soja", safra: "25/26", ini: "2025-09-01", fim: "2026-08-31", talhoes: ts, rows, geo: g, previstos })[1]!.html;
+    expect(f(periodosPrevistos(pl, "SOYBEANS"))).toContain("fim 30/01");
+    expect(f(periodosPrevistos(pl, "SOYBEANS"))).toContain("Soja a colher (período planejado)");
+    expect(f()).not.toContain("Soja a colher (período planejado)");
   });
 });
