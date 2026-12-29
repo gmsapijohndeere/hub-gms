@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { ExportarPdf } from "@/components/export-pdf";
@@ -7,6 +7,7 @@ import { AndamentoAdubacao } from "@/components/andamento-adubacao";
 import { AndamentoColheita } from "@/components/andamento-colheita";
 import { AndamentoPlantio } from "@/components/andamento-plantio";
 import { AjustesAba } from "@/components/ajustes/ajustes-aba";
+import { FinalizarTalhao } from "@/components/ajustes/finalizar-talhao";
 import { FormLancamento } from "@/components/ajustes/form-lancamento";
 import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Progresso, SITUACAO, StatusDot, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
@@ -16,7 +17,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 import { lancamentoVazio, type LancamentoForm } from "@/lib/ajustes";
-import { encerrarPlanejamento, listAndamento, listForaPlano, type Andamento as Item, type ForaPlano, type Situacao } from "@/lib/andamento";
+import { listAndamento, listForaPlano, type Andamento as Item, type ForaPlano, type Situacao } from "@/lib/andamento";
 
 type Aba = "plano" | "ajustes" | "plantio" | "colheita" | "adub" | "fora";
 const ABAS: Aba[] = ["ajustes", "plantio", "colheita", "adub", "fora"];
@@ -39,7 +40,6 @@ const atrasado = (d: Item) => !!d.janelaFim && d.janelaFim < hojeISO() && d.situ
 const CORES_PROG: Record<Situacao, string> = { CONCLUIDO: "#5DB534", EM_ANDAMENTO: "#EA7F31", NAO_INICIADO: "#B9B6A8", ENCERRADO_MANUAL: "#6D4B16" };
 
 function Andamento() {
-  const qc = useQueryClient();
   const { aba: abaUrl = "plano", talhao = "" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const f = useFiltros();
@@ -54,13 +54,10 @@ function Andamento() {
   const podeEditar = user?.role === "admin" || user?.role === "editor";
   const [sel, setSel] = useState<Item | null>(null);
   const [lanc, setLanc] = useState<LancamentoForm | null>(null);
+  const [finalizar, setFinalizar] = useState<Item | null>(null);
 
   const a = useQuery({ queryKey: ["andamento", safra], queryFn: () => listAndamento(safra) });
   const fp = useQuery({ queryKey: ["fora-plano", safra], queryFn: () => listForaPlano(safra) });
-  const enc = useMutation({
-    mutationFn: (v: { id: number; concluir: boolean }) => encerrarPlanejamento(v.id, v.concluir),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["andamento", safra] }); setSel(null); },
-  });
 
   const dados = a.data ?? [];
   // filtros em cascata: cada lista mostra só o que existe com os outros filtros (e a fazenda do cabeçalho) já aplicados
@@ -135,7 +132,6 @@ function Andamento() {
 
       {aba !== "ajustes" && (a.isLoading || fp.isLoading) && <p className="text-sm text-muted-foreground">Carregando…</p>}
       {aba !== "ajustes" && a.error && <p className="text-sm text-destructive">Erro: {(a.error as Error).message}</p>}
-      {enc.error && <p className="text-sm text-destructive">Erro ao salvar: {(enc.error as Error).message}</p>}
 
       {aba === "ajustes" && <AjustesAba safra={safra} talhao={talhao} onLimparTalhao={() => void navigate({ search: { aba: "ajustes" }, replace: true })} />}
 
@@ -163,7 +159,7 @@ function Andamento() {
           <Tabela colunas={colunas} linhas={lista} chave={(d) => String(d.id)} onLinha={setSel} linhaAtiva={(d) => d.id === sel?.id} exportar={`andamento-${safra.replace("/", "-")}`} altura={620}
             cartao={{ titulo: (d) => d.talhao, destaque: (d) => <StatusDot situacao={d.situacao} />, campos: ["tipo", "cultura", "variedade", "janela", "meta", "real", "prog", "restante"] }} />
           {!f.limitado && <p className="no-print text-xs text-muted-foreground">
-            Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. Clique numa linha para ver detalhes, lançar área à mão ou encerrar. Para tirar testes da conta, use a aba Ajustes.
+            Concluído quando a área trabalhada chega a 98% da área real do talhão; o excedente é sobreposição. Clique numa linha para ver detalhes, lançar área à mão ou finalizar o talhão. Para tirar testes da conta, use a aba Ajustes.
           </p>}
         </div>
       )}
@@ -208,7 +204,7 @@ function Andamento() {
                   )}
                   {!f.limitado && <Button variant="outline" className="h-10" onClick={() => { const alvo = sel.talhao; setSel(null); void navigate({ search: { aba: "ajustes", talhao: alvo } }); }}>Ver dados da máquina</Button>}
                   {podeEditar && sel.situacao !== "CONCLUIDO" && (
-                    <Button variant="outline" className="h-10" disabled={enc.isPending} onClick={() => enc.mutate({ id: sel.id, concluir: !sel.encerradoManual })}>{sel.encerradoManual ? "Reabrir" : "Encerrar manualmente"}</Button>
+                    <Button variant="outline" className="h-10" onClick={() => { setFinalizar(sel); setSel(null); }}>{sel.encerradoManual ? "Reabrir" : "Finalizar talhão"}</Button>
                   )}
                 </div>
                 {!f.limitado && <p className="text-xs text-muted-foreground">{podeEditar ? "Em Ver dados da máquina você tira da conta um teste ou registro errado deste talhão, corrige ou retira um lançamento." : "Seu perfil é de leitura: lançamentos e encerramentos ficam com editores e admins."}</p>}
@@ -218,6 +214,7 @@ function Andamento() {
         </SheetContent>
       </Sheet>
 
+      <FinalizarTalhao aberto={!!finalizar} item={finalizar} safra={safra} fazenda={f.fazenda} onFechar={() => setFinalizar(null)} onLancar={setLanc} />
       <FormLancamento inicial={lanc} onFechar={() => setLanc(null)} />
     </div>
   );

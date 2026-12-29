@@ -75,3 +75,9 @@ describe("colheita", () => {
     expect(mapa(["VS 01", "VS 20"])).toContain(">VS 20<");
   });
 });
+it("talhão finalizado à mão sai concluído no relatório, com a área que a máquina mandou", () => {
+  const g = [{ fazenda: "UI", talhao: "UI 01", areaHa: 100, aneis: [] }], rows = [L({ talhao: "UI 01", ha: 90 })];
+  const plano = (encerradoManual: boolean) => baseDeColheita("SOYBEANS", [{ tipo: "COLHEITA", cultura: "SOYBEANS", fazenda: "UI", talhao: "UI 01", meta: 100, encerradoManual }], null, g);
+  expect(montarTalhoesColheita(rows, g, plano(false))[0]).toMatchObject({ colhido: 90, situacao: "EM_COLHEITA" });
+  expect(montarTalhoesColheita(rows, g, plano(true))[0]).toMatchObject({ colhido: 90, situacao: "CONCLUIDO" });
+});

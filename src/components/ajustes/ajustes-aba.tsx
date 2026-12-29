@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CalendarOff, PencilLine, Plus, Search, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarOff, CheckCircle2, PencilLine, Plus, Search, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useMaquinasCadastro } from "./campo-maquina";
 import { BotaoConfirma, COR_TOM, Selo, hojeCuiaba, quandoPt, quemPt, somaDiasIso } from "./comum";
 import { DialogoMotivo } from "./dialogo-motivo";
+import { FinalizarTalhao } from "./finalizar-talhao";
 import { FormLancamento } from "./form-lancamento";
 import { FormPeriodo } from "./form-periodo";
 import { RegrasPeriodo } from "./regras";
@@ -51,6 +52,7 @@ export function AjustesAba({ safra, talhao, onLimparTalhao }: { safra: string; t
   const [motivoDe, setMotivoDe] = useState<LinhaAjuste[]>([]);
   const [lanc, setLanc] = useState<LancamentoForm | null>(null);
   const [periodo, setPeriodo] = useState(false);
+  const [finalizar, setFinalizar] = useState(false);
 
   const fazServidor = talhao ? "" : fazenda;
   const q = useQuery({
@@ -106,9 +108,10 @@ export function AjustesAba({ safra, talhao, onLimparTalhao }: { safra: string; t
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <p className="max-w-2xl text-sm text-muted-foreground">Tire da conta testes e registros errados, ou lance o que a máquina não enviou. Vale para todas as operações, nos relatórios e no VAR, e sempre dá para desfazer.</p>
+        <p className="max-w-2xl text-sm text-muted-foreground">Tire da conta testes e registros errados, lance o que a máquina não enviou ou finalize o talhão que já terminou. Vale para todas as operações, nos relatórios e no VAR, e sempre dá para desfazer.</p>
         {podeEditar && (
           <div className="no-print flex shrink-0 flex-col gap-2 sm:flex-row">
+            <Button variant="outline" className="h-11 bg-card md:h-9" onClick={() => setFinalizar(true)}><CheckCircle2 />Finalizar talhão</Button>
             <Button variant="outline" className="h-11 bg-card md:h-9" onClick={() => setPeriodo(true)}><CalendarOff />Não contar um período</Button>
             <Button variant="secondary" className="h-11 md:h-9" onClick={() => setLanc(lancamentoVazio({ fazenda: talhao ? talhao.split(" ")[0]! : fazenda, talhao }))}><Plus />Lançar dados à mão</Button>
           </div>
@@ -210,6 +213,7 @@ export function AjustesAba({ safra, talhao, onLimparTalhao }: { safra: string; t
       )}
 
       <DialogoMotivo linhas={motivoDe} salvando={tirar.isPending} erro={tirar.error ? (tirar.error as Error).message : ""} onFechar={() => { setMotivoDe([]); tirar.reset(); }} onConfirmar={(motivo, obs) => tirar.mutate({ linhas: motivoDe, motivo, obs })} />
+      <FinalizarTalhao aberto={finalizar} safra={safra} fazenda={fazenda} busca={talhao} onFechar={() => setFinalizar(false)} onLancar={setLanc} />
       <FormLancamento inicial={lanc} onFechar={() => setLanc(null)} />
       <FormPeriodo aberto={periodo} fazendaInicial={fazenda} onFechar={() => setPeriodo(false)} />
     </div>
