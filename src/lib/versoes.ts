@@ -15,6 +15,7 @@ export const VERSOES: Versao[] = [
     { tipo: "novo", texto: "Mapa do talhão completo: junta as máquinas e as operações do mesmo trabalho, e o talhão aparece inteiro, com o que falta em cinza.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "melhoria", texto: "O PDF da operação mostra o que cada máquina fez no talhão.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "melhoria", texto: "Onde duas operações de aplicação passaram no mesmo chão, o mapa mostra a soma das doses.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "melhoria", texto: "Colheita: onde a colhedora passou sem medir a produtividade, o mapa mostra a área colhida numa cor própria, em vez de parecer não colhida.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "novo", texto: "Limites do Supabase com os mapas guardados e quanto da saída de dados foi mapa de operação.", tela: "/sistema", equipe: true },
     { tipo: "melhoria", texto: "Mapa guardado há mais de 90 dias é apagado sozinho. Se alguém abrir de novo, ele é montado outra vez.", equipe: true },
   ] },

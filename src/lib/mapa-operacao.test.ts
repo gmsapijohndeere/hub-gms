@@ -154,6 +154,40 @@ describe("mapa da operação", () => {
     expect(Math.max(...m.camadas[2]!.valores)).toBeCloseTo(18, 3);
   });
 
+  it("colheita: máquina sem monitor de produtividade conta na área coberta e não some do mapa", () => {
+    const a = Array.from({ length: 20 }, (_, i): [number, number] => [LON, LAT + ((i + 1) * 5) / KY]);
+    const b = a.map(([x, y]): [number, number] => [x + 10 / KX, y]);
+    const COM = ["Heading", "DISTANCE", "SWATHWIDTH", "SECTIONID", "WetMass", "Machine", "VEHICLSPEED", "IsoTime"], SEM = COM.filter((c) => c !== "WetMass");
+    // o arquivo sem produtividade vem primeiro: mesmo assim a produtividade é a camada principal
+    const g = criarGrade([caixaDoShp(shp(b))!, caixaDoShp(shp(a))!], null, [...SEM, ...COM].filter((c) => c === "WetMass" || c === "VEHICLSPEED"));
+    const fb = g.arquivo(shp(b));
+    fb.processar(dbf(SEM, b.map((_, i) => [0, 5, 10, 1, 1, 6, `2026-12-27T15:00:${String(i).padStart(2, "0")}.000Z`])));
+    fb.terminar(null);
+    const fa = g.arquivo(shp(a));
+    // metade dos registros com o sensor zerado
+    fa.processar(dbf(COM, a.map((_, i) => [0, 5, 10, 1, i < 10 ? 0 : 3.6, 1, 5, `2026-12-27T11:00:${String(i).padStart(2, "0")}.000Z`])));
+    fa.terminar(null);
+    const m = g.finalizar();
+    expect(m.camadas.map((c) => c.chave)).toEqual(["WetMass", "VEHICLSPEED"]);
+    expect(m.stats.validos).toBe(40);
+    expect(m.stats.areaBrutaHa).toBeCloseTo(0.2, 3);
+    expect(m.stats.areaCoberturaHa).toBeGreaterThan(0.19);
+    const com = Array.from(m.camadas[0]!.valores).filter((x) => x > 0).length, vel = Array.from(m.camadas[1]!.valores).filter((x) => x > 0).length;
+    expect(com / vel).toBeGreaterThan(0.22); // produtividade só onde o sensor mediu (1/4 da área)
+    expect(com / vel).toBeLessThan(0.28);
+  });
+
+  it("aplicação: registro com dose zero continua fora, mesmo no mapa de várias operações", () => {
+    const pts = Array.from({ length: 10 }, (_, i): [number, number] => [LON, LAT + ((i + 1) * 5) / KY]);
+    const g = criarGrade([caixaDoShp(shp(pts))!, caixaDoShp(shp(pts))!], null, ["AppliedRate", "TargetRate", "VEHICLSPEED"]);
+    const f = g.arquivo(shp(pts));
+    f.processar(dbf(CAMPOS, pts.map((_, i) => [0, 5, 30, 1, i < 5 ? 0 : 100, 100, 1, 18, `2026-12-29T11:00:0${i}.000Z`])));
+    f.terminar(null);
+    const m = g.finalizar();
+    expect(m.stats.validos).toBe(5);
+    expect(m.stats.areaBrutaHa).toBeCloseTo(0.075, 4);
+  });
+
   it("o talhão aparece inteiro mesmo quando o trabalho pegou só uma parte dele", () => {
     const pts = Array.from({ length: 40 }, (_, i): [number, number] => [LON, LAT + ((i + 1) * 5) / KY]);
     const talhao = [[[LON - 300 / KX, LAT - 50 / KY], [LON + 100 / KX, LAT - 50 / KY], [LON + 100 / KX, LAT + 600 / KY], [LON - 300 / KX, LAT + 600 / KY]]];

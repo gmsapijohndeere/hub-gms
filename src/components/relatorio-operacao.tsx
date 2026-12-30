@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, parseISO, subDays } from "date-fns";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listGeoTalhoes, listProdutosJd } from "@/lib/adubacao";
-import { ArquivoGrande, MAX_OPS, carregarMapaTalhao, gravarCache, guardadoVale, lerCache, lerImagemGuardada, ordenarOps, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
+import { ArquivoGrande, COR_SEM_DADO, MAX_OPS, carregarMapaTalhao, gravarCache, guardadoVale, lerCache, lerImagemGuardada, ordenarOps, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
 import { CSS, NOME_ATIV, dataHora, ehMovel, entregarPdf, fmt, fmtUnid, resumir } from "@/lib/relatorio-html";
-import { CSS_OPERACAO, DOSE_SOMADA, faixaTexto, fmtTaxa, haTexto, htmlRelatorioOperacao, semRegistro, tituloCamada } from "@/lib/relatorio-operacao";
+import { CSS_OPERACAO, DOSE_SOMADA, SEM_DADO, faixaTexto, fmtTaxa, haTexto, htmlRelatorioOperacao, semRegistro, tituloCamada } from "@/lib/relatorio-operacao";
 import { acharTrabalho, agruparTrabalhos, deparaDe, porMaquina } from "@/lib/trabalho-talhao";
 import { baixarArquivo, compartilharArquivos, gerarPdf, type PdfPronto } from "@/lib/pdf-arquivo";
 
@@ -249,8 +249,8 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
                   PDF com as outras camadas ({mapa.camadas.filter((_, i) => i !== camada).slice(0, 3).map((c) => c.rotulo.toLowerCase()).join(", ")})
                 </label>
               )}
-              <div className="grid gap-3 md:grid-cols-[1fr_270px]">
-                <div className="rounded border bg-white p-1">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1fr)_270px]">
+                <div className="min-w-0 rounded border bg-white p-1">
                   {img ? <img src={img.dataUrl} alt={`Mapa: ${cam.rotulo}`} className="mx-auto max-h-[62vh] w-auto max-w-full object-contain" /> : <div className="grid h-48 place-items-center text-xs text-muted-foreground">Desenhando a camada…</div>}
                   {(mapa.contorno || mapa.doseSomada) && resumo && (
                     <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1 pt-1 text-[11px] text-muted-foreground">
@@ -259,7 +259,7 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
                     </div>
                   )}
                 </div>
-                <div className="self-start rounded border bg-white p-3">
+                <div className="min-w-0 self-start rounded border bg-white p-3">
                   <div className="mb-1 text-xs font-semibold" style={{ color: "#3E5923" }}>{tituloCamada(cam)}</div>
                   {img?.classes.map((c) => (
                     <div key={`${c.de}-${c.ate}`} className="flex items-center gap-2 border-b py-1 text-xs last:border-b-0">
@@ -269,6 +269,14 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
                       <span className="w-9 text-right font-medium">{fmt(c.pct, 0)} %</span>
                     </div>
                   ))}
+                  {img?.semDado != null && (
+                    <div className="flex items-center gap-2 py-1 text-xs">
+                      <i style={{ background: COR_SEM_DADO, width: 14, height: 11, borderRadius: 2, display: "inline-block", flex: "none", border: "0.5px solid rgba(0,0,0,.18)" }} />
+                      <span className="flex-1 font-medium">{SEM_DADO}</span>
+                      <span className="whitespace-nowrap text-muted-foreground">{haTexto(img.semDado)}</span>
+                      <span className="w-9" />
+                    </div>
+                  )}
                   {maquinas.length > 1 && (
                     <div className="mt-3 border-t pt-2">
                       <div className="mb-1 text-xs font-semibold" style={{ color: "#3E5923" }}>O que cada máquina fez</div>

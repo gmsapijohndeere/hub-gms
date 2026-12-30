@@ -1,4 +1,4 @@
-import type { Camada, Classe, Imagem, MapaOperacao } from "./mapa-operacao";
+import { COR_SEM_DADO, type Camada, type Classe, type Imagem, type MapaOperacao } from "./mapa-operacao";
 import { cabecalhoGms } from "./brand";
 import { NOME_ATIV, NOME_FAZENDA, dataHora, dmy, esc, fmt, fmtUnid, hhmm, ptCeu, venVel, type Resumo } from "./relatorio-html";
 import { porMaquina } from "./trabalho-talhao";
@@ -10,8 +10,8 @@ import { porMaquina } from "./trabalho-talhao";
  * de um dia, as passadas por máquina e dia. Os números de área, taxa e total são os mesmos da tela Trabalho.
  */
 
-/** "95 – 101" (ou só "100" quando a classe é um valor único). */
-export const faixaTexto = (c: Classe, casas: number) => (c.ate - c.de < Math.pow(10, -casas) / 2 ? fmt(c.de, casas) : `${fmt(c.de, casas)} – ${fmt(c.ate, casas)}`);
+/** "95 – 101" (só "100" quando a classe é um valor único; "38 ou mais" quando o teto é um pico de sensor). */
+export const faixaTexto = (c: Classe, casas: number) => (c.semTeto ? `${fmt(c.de, casas)} ou mais` : c.ate - c.de < Math.pow(10, -casas) / 2 ? fmt(c.de, casas) : `${fmt(c.de, casas)} – ${fmt(c.ate, casas)}`);
 export const haTexto = (ha: number) => `${fmt(ha, ha >= 100 ? 0 : 1)} ha`;
 /** Taxas pequenas com uma casa (104,5 kg/ha); populações e afins sem casas (86.981 sementes/ha). */
 export const fmtTaxa = (v: number | null | undefined) => fmt(v, v != null && Math.abs(v) >= 1000 ? 0 : 1);
@@ -20,12 +20,15 @@ export const tituloCamada = (c: Pick<Camada, "rotulo" | "unidade">) => `${c.rotu
 const SEM: Record<string, string> = { PULVERIZACAO: "sem aplicação", FERTILIZANTE: "sem aplicação", PLANTIO: "sem plantio", COLHEITA: "sem colheita" };
 /** Rótulo da área do talhão que ficou sem cor no mapa. */
 export const semRegistro = (atividade: string) => `talhão ${SEM[atividade] ?? "sem trabalho"}`;
+/** Legenda da cor de onde a máquina passou e não mediu a camada (colhedora sem monitor de produtividade). */
+export const SEM_DADO = "sem dado nesta camada";
 /** Legenda do mapa em que duas operações de aplicação passaram no mesmo chão. */
 export const DOSE_SOMADA = "onde duas operações passaram, o mapa mostra a soma das doses";
 
 function legenda(img: Imagem, barras: boolean): string {
   const max = Math.max(1, ...img.classes.map((c) => c.pct));
-  return img.classes.map((c) => `<div class="lg"><i style="background:${c.cor}"></i><span class="v">${faixaTexto(c, img.casas)}</span>${barras ? `<span class="bar"><b style="width:${((c.pct / max) * 100).toFixed(1)}%"></b></span>` : ""}<span class="h">${haTexto(c.ha)}</span><span class="p">${fmt(c.pct, 0)} %</span></div>`).join("");
+  return img.classes.map((c) => `<div class="lg"><i style="background:${c.cor}"></i><span class="v">${faixaTexto(c, img.casas)}</span>${barras ? `<span class="bar"><b style="width:${((c.pct / max) * 100).toFixed(1)}%"></b></span>` : ""}<span class="h">${haTexto(c.ha)}</span><span class="p">${fmt(c.pct, 0)} %</span></div>`).join("")
+    + (img.semDado ? `<div class="lg"><i style="background:${COR_SEM_DADO}"></i><span class="v">${SEM_DADO}</span><span class="h">${haTexto(img.semDado)}</span><span class="p"></span></div>` : "");
 }
 
 const lista = (itens: string[], max = 3) => (itens.length > max ? `${itens.slice(0, max - 1).join(", ")} e mais ${itens.length - (max - 1)}` : itens.join(", ")) || "—";
