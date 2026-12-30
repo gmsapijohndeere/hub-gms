@@ -1,7 +1,7 @@
 import { COR_OP } from "@/lib/cores-operacao";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { listTrabalhoDia, type TrabalhoDia } from "@/lib/trabalho";
 import { ExportarPdf } from "@/components/export-pdf";
@@ -9,7 +9,7 @@ import { RelatorioOperacao } from "@/components/relatorio-operacao";
 import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { fmtUnid } from "@/lib/relatorio-html";
-import { prefetchMapa } from "@/lib/mapa-operacao";
+import { prefetchMapa, prepararMapas } from "@/lib/mapa-operacao";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 
@@ -20,6 +20,8 @@ export const Route = createFileRoute("/_app/analisar-trabalho")({
   component: AnalisarTrabalho,
 });
 
+/** Só operação que veio da John Deere tem mapa (lançamento feito à mão não tem). */
+const temMapa = (op: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(op);
 const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
 
 interface ResTalhao { fazenda: string; talhao: string; atividade: string; ha: number; horas: number; litros: number; dias: Set<string>; maq: Set<string> }
@@ -31,7 +33,7 @@ function AnalisarTrabalho() {
   const [atividade, setAtividade] = useState("");
   const [maquina, setMaquina] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
-  const [relat, setRelat] = useState<{ op: string; dia: string; titulo: string } | null>(null);
+  const [relat, setRelat] = useState<{ op: string; dia: string; titulo: string; fazenda: string; talhao: string } | null>(null);
 
   const q = useQuery({ queryKey: ["trabalho-dia", f.ini, f.fim], queryFn: () => listTrabalhoDia(f.ini, f.fim) });
   const dados = q.data ?? [];
@@ -43,6 +45,17 @@ function AnalisarTrabalho() {
   useLimparSeInvalido(atividade, atividades, () => setAtividade(""), dados.length > 0);
   useLimparSeInvalido(maquina, maquinas, () => setMaquina(""), dados.length > 0);
   const lista = useMemo(() => noFaz.filter((d) => (!atividade || d.atividade === atividade) && (!maquina || d.maquina === maquina)), [noFaz, atividade, maquina]);
+  // último ponto de cada operação: diz se o mapa guardado ainda vale e quais operações já pararam
+  const ultimoDaOp = useMemo(() => { const m = new Map<string, string>(); for (const d of dados) if (d.operationId && d.ultimoPonto && d.ultimoPonto > (m.get(d.operationId) ?? "")) m.set(d.operationId, d.ultimoPonto); return m; }, [dados]);
+  // operações paradas há mais de 2 h (as mais recentes da lista): já pede os dados do mapa à John Deere, para abrir sem espera
+  useEffect(() => {
+    const limite = new Date(Date.now() - 2 * 3600_000).toISOString(), desde = new Date(Date.now() - 3 * 86400_000).toISOString();
+    const paradas = [...new Set(lista.filter((d) => temMapa(d.operationId) && d.ha >= 1).map((d) => d.operationId))]
+      .map((id) => [id, ultimoDaOp.get(id) ?? ""] as const)
+      .filter(([, u]) => u && new Date(u).toISOString() < limite && new Date(u).toISOString() > desde)
+      .sort((a, b) => b[1].localeCompare(a[1])).slice(0, 8).map(([id]) => id);
+    if (paradas.length) prepararMapas(paradas);
+  }, [lista, ultimoDaOp]);
 
   const aplicarEscopo = (e: string) => {
     const ant = { fazenda: f.fazenda, atividade, maquina };
@@ -91,9 +104,9 @@ function AnalisarTrabalho() {
     { id: "lha", titulo: "L/ha", alinhar: "right", valor: (d) => d.lPorHa, celula: (d) => fmt(d.lPorHa, 2) },
     { id: "taxa", titulo: "Taxa (aplic./alvo)", valor: (d) => d.taxaAplicada, celula: (d) => (d.taxaAplicada != null ? `${fmt(d.taxaAplicada)} / ${fmt(d.taxaAlvo)} ${fmtUnid(d.taxaUnid)}` : "—") },
     { id: "desvio", titulo: "Desvio", alinhar: "right", valor: (d) => d.desvioPct, celula: (d) => <span className={d.alertaTaxa ? "font-semibold text-[#EA7F31]" : ""}>{d.desvioPct != null ? `${fmt(d.desvioPct)}%` : "—"}</span> },
-    { id: "mapa", titulo: "", semExportar: true, celula: (d) => d.operationId ? (
+    { id: "mapa", titulo: "", semExportar: true, celula: (d) => temMapa(d.operationId) ? (
       <button onMouseEnter={() => prefetchMapa(d.operationId)} onFocus={() => prefetchMapa(d.operationId)}
-        onClick={(e) => { e.stopPropagation(); setRelat({ op: d.operationId, dia: d.dia, titulo: `${d.fazenda} · ${d.talhao} · ${NOME[d.atividade] ?? d.atividade}` }); }}
+        onClick={(e) => { e.stopPropagation(); setRelat({ op: d.operationId, dia: d.dia, titulo: `${d.fazenda} · ${d.talhao} · ${NOME[d.atividade] ?? d.atividade}`, fazenda: d.fazenda, talhao: d.talhao }); }}
         className="no-print whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-foreground hover:brightness-95" title="Mapa e PDF da operação (dados da máquina)">Mapa/PDF</button>) : null },
   ];
   const colTalhao: Coluna<ResTalhao>[] = [
@@ -151,7 +164,7 @@ function AnalisarTrabalho() {
           cartao={{ titulo: (d) => <>{dm(d.dia)} · {d.fazenda} {d.talhao}</>, destaque: (d) => <span className="text-sm font-medium">{fmt(d.ha)} ha</span>, campos: ["atividade", "maquina", "operador", "produto", "h", "hah", "desvio", "mapa"] }} />
         : <Tabela colunas={colTalhao} linhas={porTalhao} chave={(t) => t.fazenda + t.talhao + t.atividade} exportar="trabalho-por-talhao" altura={620}
           cartao={{ titulo: (t) => <>{t.fazenda} {t.talhao}</>, destaque: (t) => <span className="text-sm font-medium">{fmt(t.ha)} ha</span>, campos: ["atividade", "h", "hah", "lha", "dias", "maq"] }} />}
-      {relat && <RelatorioOperacao op={relat.op} dia={relat.dia} titulo={relat.titulo} onFechar={() => setRelat(null)} />}
+      {relat && <RelatorioOperacao op={relat.op} dia={relat.dia} titulo={relat.titulo} fazenda={relat.fazenda} talhao={relat.talhao} ultimoPonto={ultimoDaOp.get(relat.op) ?? null} onFechar={() => setRelat(null)} />}
       <p className="no-print mt-3 text-xs text-muted-foreground">Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; no resumo, a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
     </div>
   );

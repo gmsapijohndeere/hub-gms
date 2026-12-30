@@ -23,6 +23,8 @@ export type TrabalhoDia = {
   alertaTaxa: boolean;
   vento: number | null;
   operationId: string;
+  /** Hora do último ponto que a máquina mandou nesta linha (ISO). */
+  ultimoPonto: string | null;
 };
 
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
@@ -64,5 +66,6 @@ export async function listTrabalhoDia(ini: string, fim: string): Promise<Trabalh
     alertaTaxa: Boolean(r["alerta_taxa"]),
     vento: n(r["vento_kmh"]),
     operationId: String(r["operation_id"] ?? ""),
+    ultimoPonto: r["ultimo_ponto"] ? String(r["ultimo_ponto"]) : null,
   }));
 }

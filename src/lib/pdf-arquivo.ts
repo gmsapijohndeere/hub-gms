@@ -5,6 +5,9 @@
  * juntada num PDF A4 paisagem, já com o nome do relatório.
  */
 
+import { embutir, prepararRapido, type Rapido } from "./pdf-rapido";
+import { modoDesenho } from "./pdf-modo";
+
 const PAGINAS = ".sp, .up, .pg, .pgA, .pgx";
 const FUNDO = "#F1F0E7";
 const LARGURA_PX = 1123; // 297 mm a 96 dpi
@@ -19,13 +22,32 @@ const comRepeticao = async <T>(fn: () => Promise<T>) => { try { return await fn(
 const msgErro = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
 
 /** Como desenhar: `escalas` = nitidez a tentar, da maior para a menor; `cabeca` = estilos extras; `preparar` = ajuste do documento antes de desenhar. */
-export interface OpcoesPdf { escalas?: number[]; cabeca?: string; preparar?: (doc: Document) => void }
+export interface OpcoesPdf {
+  escalas?: number[]; cabeca?: string; preparar?: (doc: Document) => void;
+  /** Ajuste que só o desenho de reserva precisa (ex.: trocar as cores modernas do app). */
+  prepararReserva?: (doc: Document) => void;
+  /** false = não tenta o desenho rápido. */
+  rapido?: boolean;
+  /** Guarda também a imagem (JPEG) de cada folha, para compartilhar como foto. */
+  imagens?: boolean;
+}
+/** PDF gerado: o arquivo e, quando pedido, a imagem de cada folha. */
+export interface PdfPronto { arquivo: File; imagens: Blob[]; paginas: number; ms: number; modo: string }
 export async function gerarPdfArquivo(corpo: string, css: string, nome: string, aoProgredir?: (feito: number, total: number) => void, op: OpcoesPdf = {}): Promise<File> {
+  return (await gerarPdf(corpo, css, nome, aoProgredir, op)).arquivo;
+}
+const jpegParaBlob = (dataUrl: string) => { const bin = atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: "image/jpeg" }); };
+export async function gerarPdf(corpo: string, css: string, nome: string, aoProgredir?: (feito: number, total: number) => void, op: OpcoesPdf = {}): Promise<PdfPronto> {
   let etapa = "carregar bibliotecas";
+  const T0 = performance.now(), tempos: Record<string, number> = {};
+  let marca = T0;
+  const medir = (k: string) => { const a = performance.now(); tempos[k] = (tempos[k] ?? 0) + Math.round(a - marca); marca = a; };
+  const imagens: Blob[] = [];
   try {
-    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([comRepeticao(() => import("html2canvas")), comRepeticao(() => import("jspdf"))]);
+    const { jsPDF } = await comRepeticao(() => import("jspdf"));
     // As páginas são desenhadas num iframe isolado, só com o CSS do relatório: o CSS do app usa cores
     // modernas (oklch) que a biblioteca de captura não entende.
+    medir("bibliotecas");
     const quadro = document.createElement("iframe");
     quadro.style.cssText = `position:fixed;left:-20000px;top:0;width:${LARGURA_PX}px;height:900px;border:0`;
     document.body.appendChild(quadro);
@@ -54,13 +76,9 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
         await Promise.race([Promise.all(["400", "500", "600", "700", "800"].map((w) => doc.fonts.load(`${w} 12px Montserrat`).catch(() => []))), sleep(4000)]);
       }
       if (op.cabeca) for (let k = 0; k < 80 && [...doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].some((l) => !l.sheet); k++) await sleep(100);
+      medir("fontes");
       etapa = "carregar imagens";
       // figura dentro de desenho SVG (máquinas da linha do tempo): só aparece no PDF se for embutida no próprio desenho
-      const embutidas = new Map<string, Promise<string | null>>();
-      const embutir = (u: string) => {
-        if (!embutidas.has(u)) embutidas.set(u, fetch(u).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("figura")))).then((b) => new Promise<string>((ok, falha) => { const l = new FileReader(); l.onload = () => ok(String(l.result)); l.onerror = falha; l.readAsDataURL(b); })).catch(() => null));
-        return embutidas.get(u)!;
-      };
       await Promise.all([...doc.querySelectorAll("svg image")].map(async (i) => {
         const h = i.getAttribute("href") ?? "";
         if (!h || h.startsWith("data:")) return;
@@ -77,10 +95,16 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
       if (doc.fonts?.ready) await Promise.race([doc.fonts.ready, sleep(6000)]);
       await sleep(150);
 
+      medir("imagens");
       op.preparar?.(doc);
       let paginas = [...doc.querySelectorAll<HTMLElement>(PAGINAS)].filter((p) => !p.parentElement?.closest(PAGINAS));
       if (!paginas.length) paginas = [raiz];
 
+      const escalas = op.escalas ?? [1.6, 1.2, 1];
+      let html2canvas: typeof import("html2canvas").default | null = null;
+      let rapido: Rapido | null = op.rapido === false || modoDesenho() === "reserva" ? null : await prepararRapido(doc, document).catch(() => null);
+      let modo = rapido ? "rapido" : "reserva";
+      medir("preparar");
       etapa = "montar o PDF";
       const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
       pdf.setProperties({ title: nome });
@@ -91,22 +115,34 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
         aoProgredir?.(i, paginas.length);
         const el = paginas[i]!;
         etapa = `desenhar a página ${i + 1}`;
-        // iPhone tem pouca memória para canvas: se falhar, tenta de novo em resolução menor
         let canvas: HTMLCanvasElement | null = null;
         let ultimoErro: unknown;
-        for (const escala of op.escalas ?? [1.6, 1.2, 1]) {
-          try {
-            // o canvas nasce no iframe: assim as fontes usadas para desenhar são as mesmas usadas para medir o texto
-            const base = doc.createElement("canvas");
-            const caixa = el.getBoundingClientRect();
-            base.width = Math.floor(caixa.width * escala); base.height = Math.floor(caixa.height * escala);
-            canvas = await html2canvas(el, { canvas: base, scale: escala, backgroundColor: FUNDO, useCORS: true, logging: false, windowWidth: LARGURA_PX, ignoreElements: (x) => x !== el && outras.has(x) });
-            if (canvas.width > 0 && canvas.height > 0) break;
-            canvas = null;
-          } catch (e) { ultimoErro = e; canvas = null; }
-          await sleep(200);
+        if (rapido) {
+          try { canvas = await rapido.desenhar(el, Math.max(2, escalas[0]!), FUNDO); } catch (e) { ultimoErro = e; rapido = null; canvas = null; modo = "reserva"; }
+        }
+        if (!canvas) {
+          if (!html2canvas) {
+            etapa = "carregar bibliotecas";
+            html2canvas = (await comRepeticao(() => import("html2canvas"))).default;
+            op.prepararReserva?.(doc);
+            etapa = `desenhar a página ${i + 1}`;
+          }
+          // iPhone tem pouca memória para canvas: se falhar, tenta de novo em resolução menor
+          for (const escala of escalas) {
+            try {
+              // o canvas nasce no iframe: assim as fontes usadas para desenhar são as mesmas usadas para medir o texto
+              const base = doc.createElement("canvas");
+              const caixa = el.getBoundingClientRect();
+              base.width = Math.floor(caixa.width * escala); base.height = Math.floor(caixa.height * escala);
+              canvas = await html2canvas(el, { canvas: base, scale: escala, backgroundColor: FUNDO, useCORS: true, logging: false, windowWidth: LARGURA_PX, ignoreElements: (x) => x !== el && outras.has(x) });
+              if (canvas.width > 0 && canvas.height > 0) break;
+              canvas = null;
+            } catch (e) { ultimoErro = e; canvas = null; }
+            await sleep(200);
+          }
         }
         if (!canvas) throw ultimoErro ?? new Error("página vazia");
+        medir("desenhar");
         etapa = `gravar a página ${i + 1}`;
         // se o conteúdo for mais comprido que uma página, fatia na proporção da folha
         const fatiaH = Math.round((canvas.width * H) / W);
@@ -123,14 +159,21 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
           pdf.setFillColor(241, 240, 231); pdf.rect(0, 0, W, H, "F");
           const ratio = Math.min(W / canvas.width, H / alt);
           const w = canvas.width * ratio, h = alt * ratio;
-          pdf.addImage(parte.toDataURL("image/jpeg", 0.9), "JPEG", (W - w) / 2, 0, w, h, undefined, "FAST");
+          // desenho mais nítido (2x ou mais) aguenta um pouco mais de compressão sem perder leitura: arquivo ~15 % menor
+          const jpeg = parte.toDataURL("image/jpeg", canvas.width >= LARGURA_PX * 1.95 ? 0.84 : 0.9);
+          pdf.addImage(jpeg, "JPEG", (W - w) / 2, 0, w, h, undefined, "FAST");
+          if (op.imagens) imagens.push(jpegParaBlob(jpeg));
           parte.width = parte.height = 0;
         }
         canvas.width = canvas.height = 0;
+        medir("gravar");
       }
       aoProgredir?.(paginas.length, paginas.length);
       etapa = "criar o arquivo";
-      return new File([pdf.output("blob")], `${nome}.pdf`, { type: "application/pdf" });
+      const arq = new File([pdf.output("blob")], `${nome}.pdf`, { type: "application/pdf" });
+      medir("arquivo");
+      (window as unknown as { __varPdf?: unknown }).__varPdf = { nome, paginas: pdf.getNumberOfPages(), kb: Math.round(arq.size / 1024), ms: Math.round(performance.now() - T0), tempos, modo };
+      return { arquivo: arq, imagens, paginas: pdf.getNumberOfPages(), ms: Math.round(performance.now() - T0), modo };
     } finally {
       quadro.remove();
       medida.remove();
@@ -138,6 +181,21 @@ export async function gerarPdfArquivo(corpo: string, css: string, nome: string, 
   } catch (e) {
     throw new Error(`Falhou ao ${etapa} (${msgErro(e)})`);
   }
+}
+
+/** Baixa o arquivo com o nome dele. */
+export function baixarArquivo(arq: File) {
+  const url = URL.createObjectURL(arq), a = document.createElement("a");
+  a.href = url; a.download = arq.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+/** Abre o compartilhar do aparelho (WhatsApp, e-mail, Arquivos…). Onde não existir, baixa. Chame direto no toque. */
+export async function compartilharArquivos(arqs: File[], titulo: string): Promise<"compartilhado" | "baixado" | "cancelado"> {
+  try {
+    if (navigator.canShare?.({ files: arqs })) { await navigator.share({ files: arqs, title: titulo }); return "compartilhado"; }
+  } catch (e) { if ((e as Error).name === "AbortError") return "cancelado"; }
+  arqs.forEach(baixarArquivo);
+  return "baixado";
 }
 
 /** Painel simples por cima do app: gerando → pronto (compartilhar/salvar) ou erro. */

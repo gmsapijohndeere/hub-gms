@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/layout/page-header";
 import { Limites } from "@/components/sistema/limites";
 import { ConexoesParceiros, DadosJohnDeere, HistoricoAvisos } from "@/components/sistema/paineis";
+import { PdfDoAparelho } from "@/components/sistema/pdf-aparelho";
 import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_app/sistema")({
@@ -21,6 +22,7 @@ function Sistema() {
         <DadosJohnDeere />
         <div className="space-y-5"><ConexoesParceiros /><HistoricoAvisos /></div>
       </div>
+      <PdfDoAparelho />
     </div>
   );
 }

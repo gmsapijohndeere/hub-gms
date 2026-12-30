@@ -68,7 +68,7 @@ export const GUIAS: Guia[] = [
       { nome: "Período e fazenda", texto: "Escolha na faixa verde do topo." },
       { nome: "Detalhe", texto: "Uma linha por dia, máquina e talhão, com área, horas, consumo e taxa aplicada." },
       { nome: "Resumo por talhão", texto: "Soma tudo o que foi feito em cada talhão." },
-      { nome: "Mapa/PDF", texto: "Abre o mapa da operação com os dados da máquina e gera o PDF." },
+      { nome: "Mapa/PDF", texto: "Abre o mapa da operação (taxa aplicada, taxa alvo, velocidade) e deixa o PDF pronto para compartilhar, em PDF ou em imagem." },
     ], dica: "Toque no título de uma coluna para ordenar e achar o melhor rendimento.", para: "equipe" },
   { tela: "/terceiros", nome: "GMS × Terceiros", lance: "Amistoso: GMS × convidados",
     fala: "Aqui todo mundo joga do mesmo lado, mas o placar é separado: o que a nossa frota colheu e o que veio dos parceiros.",
@@ -136,6 +136,7 @@ export const GUIAS: Guia[] = [
       { nome: "Dados da John Deere", texto: "Quando cada tipo de dado chegou pela última vez." },
       { nome: "Conexões dos parceiros", texto: "Quem está conectado e quem precisa liberar o acesso." },
       { nome: "Histórico de avisos", texto: "O que já saiu do normal e quando voltou." },
+      { nome: "PDF neste aparelho", texto: "Escolhe o jeito de gerar os PDFs: rápido ou o antigo. No iPhone o rápido está em teste." },
     ], dica: "Tudo verde? Pode seguir o jogo.", para: "equipe" },
 ];
 

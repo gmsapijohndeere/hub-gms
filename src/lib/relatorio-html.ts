@@ -1,5 +1,4 @@
 import type { TrabalhoDia } from "./trabalho";
-import type { Imagem, MapaOperacao } from "./mapa-operacao";
 import { CSS_CABECALHO_GMS, cabecalhoGms, imprimirComNome } from "./brand";
 import { gerarPdfArquivo, painelPdf, type OpcoesPdf } from "./pdf-arquivo";
 
@@ -8,7 +7,7 @@ export const NOME_ATIV: Record<string, string> = {
 };
 export const fmt = (v: number | null | undefined, d = 1) =>
   v == null || !Number.isFinite(v) ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const dmy = (d: string) => d.split("-").reverse().join("/");
+export const dmy = (d: string) => d.split("-").reverse().join("/");
 /** "l1ha-1" → "l/ha", "kg1ha-1" → "kg/ha" (formato bruto da John Deere). */
 export function fmtUnid(u: string | null | undefined): string {
   if (!u) return "";
@@ -16,7 +15,7 @@ export function fmtUnid(u: string | null | undefined): string {
   return m ? `${m[1]}/${m[2]}` : u;
 }
 export const NOME_FAZENDA: Record<string, string> = { AL: "Aliança", CR: "Cristalina", MJ: "Maria José", SM: "Santa Maria", UI: "Uirapuru", VS: "Vale do Sol" };
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 export interface Resumo {
   fazenda: string; talhao: string; atividade: string; produto: string; ini: string; fim: string;
@@ -47,101 +46,23 @@ export function resumir(rows: TrabalhoDia[]): Resumo | null {
 }
 
 const TZ = "America/Cuiaba";
-const dataHora = (iso: string | null | undefined) => {
+export const dataHora = (iso: string | null | undefined) => {
   if (!iso) return "—";
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
-const hhmm = (h: number | null | undefined) => {
+export const hhmm = (h: number | null | undefined) => {
   if (h == null || !Number.isFinite(h)) return "—";
   const t = Math.round(h * 60);
   return `${Math.floor(t / 60)} h ${String(t % 60).padStart(2, "0")} min`;
 };
-const ptCeu = (c: string | null) => {
+export const ptCeu = (c: string | null) => {
   if (!c) return "—";
   const k = c.toLowerCase();
   const mapa: Record<string, string> = { clear: "Claro", clean: "Claro", cloudy: "Nublado", overcast: "Encoberto", partlycloudy: "Parcialmente nublado", "partly cloudy": "Parcialmente nublado", rain: "Chuva" };
   return mapa[k] ?? c;
 };
-const venVel = (v: { vel: number; dir: string } | null) => (v ? `${fmt(v.vel)} km/h${v.dir ? ` ${v.dir}` : ""}` : "—");
-
-export function htmlRelatorio(r: Resumo, m: MapaOperacao, img: Imagem, camada: number): string {
-  const cam = m.camadas[camada];
-  const s = m.stats;
-  const meta = (m.meta ?? {}) as Record<string, unknown>;
-  const mt = (k: string) => (typeof meta[k] === "string" ? (meta[k] as string) : "");
-  const un = cam.unidade ? ` · ${cam.unidade}` : "";
-  const ativ = NOME_ATIV[r.atividade] ?? r.atividade;
-  const ehTaxa = m.camadas[0].chave === "AppliedRate";
-  const unid = fmtUnid(r.unid) || fmtUnid(cam.unidade);
-  const unTotal = r.unid.startsWith("kg") || /^kg/.test(cam.unidade ?? "") ? "kg" : "l";
-  // dados do shapefile (registro da própria máquina) têm prioridade; as linhas da API servem de reserva
-  const area = s.areaCoberturaHa > 0 ? s.areaCoberturaHa : r.ha;
-  const taxaAplic = s.taxaMediaPond ?? r.taxa, alvo = s.taxaAlvoPond ?? r.alvo;
-  const totalAplic = s.volumeL > 0 ? s.volumeL : r.totalAplicado;
-  const totalAlvo = alvo != null ? alvo * area : null;
-  const horas = r.horas;
-  const li = (itens: [string, string][]) => itens.map(([a, b]) => `<div class="li"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join("");
-  const maxPct = Math.max(1, ...img.classes.map((c) => c.pct));
-  const legenda = img.classes.slice().reverse().map((c) => `<div class="lg"><i style="background:${c.cor}"></i><span class="v">${fmt(c.de, c.de >= 100 ? 0 : 1)}</span><div class="bar"><div style="width:${(c.pct / maxPct) * 100}%"></div></div><span class="p">${fmt(c.pct, 0)} %</span></div>`).join("");
-  const cliente = mt("ClientName") || "GMS Agro";
-  const fazenda = mt("FarmName") || `Fazenda ${NOME_FAZENDA[r.fazenda] ?? r.fazenda}`;
-  const operadores = [...new Set(m.maquinas.map((q) => q.operador).filter(Boolean))].join(", ") || r.operadores.join(", ") || "—";
-  const inicio = dataHora(s.inicioIso ?? mt("FieldOperationStartDate"));
-  const fim = dataHora(s.fimIso);
-  const periodo = r.ini === r.fim ? dmy(r.ini) : `${dmy(r.ini)} a ${dmy(r.fim)}`;
-  const info: [string, string][] = [["Cliente", cliente], ["Fazenda", fazenda], ["Talhão", r.talhao], ["Operação", ativ], ["Início", inicio], ["Fim", fim], ["Operador", operadores], ["Período", periodo]];
-  const kpis: [string, string][] = ehTaxa
-    ? [["Área aplicada", `${fmt(area)} ha`], ["Total aplicado", `${fmt(totalAplic, 1)} ${unTotal}`], ["Taxa aplicada média", `${fmt(taxaAplic, 2)} ${unid}`.trim()], ["Precisão da taxa", s.precisaoPct != null ? `${fmt(s.precisaoPct, 2)} %` : "—"]]
-    : [["Área trabalhada", `${fmt(area)} ha`], ["Tempo", hhmm(horas)], ["Rendimento", `${fmt(horas > 0 ? r.ha / horas : null)} ha/h`], ["Combustível", `${fmt(r.combustivel || s.combustivelL, 0)} l`]];
-  const comb = r.combustivel || s.combustivelL || 0;
-  const totais: [string, string][] = ehTaxa
-    ? [["Área aplicada", `${fmt(area)} ha`], ["Total aplicado", `${fmt(totalAplic, 1)} ${unTotal}`], ["Total alvo", `${fmt(totalAlvo, 0)} ${unTotal}`], ["Taxa aplicada média", `${fmt(taxaAplic, 2)} ${unid}`.trim()], ["Taxa alvo", `${fmt(alvo, 2)} ${unid}`.trim()], ["Elevação média", `${fmt(s.elevMedia, 1)} m`]]
-    : [["Área trabalhada", `${fmt(area)} ha`], ["Elevação média", `${fmt(s.elevMedia, 1)} m`]];
-  const desemp: [string, string][] = [
-    ["Tempo de trabalho", hhmm(horas)], ["Produtividade", `${fmt(horas > 0 ? r.ha / horas : null)} ha/h`], ["Velocidade média", `${fmt(r.velocidade ?? s.velMedia)} km/h`],
-    ["Combustível total", `${fmt(comb, 1)} l`], ["Consumo por área", `${fmt(area > 0 ? comb / area : null, 2)} l/ha`], ["Consumo por hora", `${fmt(horas > 0 ? comb / horas : null, 1)} l/h`],
-    ...(ehTaxa ? ([["Precisão da taxa (±20 % do alvo)", s.precisaoPct != null ? `${fmt(s.precisaoPct, 2)} %` : "—"], ["Área dentro de ±10 % do alvo", `${fmt(s.dentro10Pct)} %`], ["Variação da taxa (CV)", `${fmt(s.cvPct)} %`]] as [string, string][]) : []),
-  ];
-  const cond: [string, string][] = [
-    ["Temperatura do ar (média)", s.temp != null ? `${fmt(s.temp)} °C` : "—"], ["Temperatura no início / fim", s.tempIni != null ? `${fmt(s.tempIni)} / ${fmt(s.tempFim)} °C` : "—"],
-    ["Umidade relativa (média)", s.umidade != null ? `${fmt(s.umidade, 0)} %` : "—"], ["Delta T (médio)", s.deltaT != null ? `${fmt(s.deltaT)} °C` : "—"],
-    ["Vento (média)", s.ventoMedia != null ? `${fmt(s.ventoMedia)} km/h${s.ventoDir ? ` ${s.ventoDir}` : ""}` : "—"], ["Vento no início / fim", `${venVel(s.ventoIni)} / ${venVel(s.ventoFim)}`],
-    ["Céu predominante", ptCeu(s.ceu)],
-  ];
-  const equip = m.maquinas.length
-    ? m.maquinas.map((q) => `<div class="li"><span>${esc(q.nome)}${q.serie ? ` · série ${esc(q.serie)}` : ""}</span><b>${esc(q.operador || "—")}</b></div>`).join("")
-    : r.maquinas.map((q) => `<div class="li"><span>${esc(q)}</span><b></b></div>`).join("");
-  const prod = r.produto || m.produto;
-  const tabela = r.linhas.length
-    ? `<div class="card" style="margin-top:10px"><div class="ct">Passadas por máquina e dia</div><table class="tb"><thead><tr><th>Dia</th><th>Máquina</th><th>Operador</th><th>Área (ha)</th><th>Horas</th><th>ha/h</th><th>km/h</th><th>Combust. (l)</th><th>Taxa aplic./alvo</th></tr></thead><tbody>${r.linhas.map((l) => `<tr><td>${esc(dmy(l.dia).slice(0, 5))}</td><td>${esc(l.maquina)}</td><td>${esc(l.operador || "—")}</td><td>${fmt(l.ha)}</td><td>${fmt(l.horas)}</td><td>${fmt(l.haPorHora)}</td><td>${fmt(l.velocidade)}</td><td>${fmt(l.litros, 1)}</td><td>${l.taxaAplicada != null ? `${fmt(l.taxaAplicada, 1)} / ${fmt(l.taxaAlvo, 1)} ${esc(fmtUnid(l.taxaUnid))}` : "—"}</td></tr>`).join("")}</tbody></table></div>`
-    : "";
-  const cab = (n: number) => cabecalhoGms({ titulo: "Relatório de operação", sub: `${ativ} · ${fazenda} · ${r.talhao} · ${periodo} · pág. ${n}/2`, meta: [["Início", inicio], ["Fim", fim]] });
-  const rodape = `<div class="foot">Mecanização Agrícola GMS</div>`;
-  return `<div class="op"><div class="pg p1">
-${cab(1)}
-<div class="hero">
-  <div class="lado">
-    <div class="info">${info.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
-    <div class="kpis">${kpis.map(([k, v]) => `<div class="kpi"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
-    <div class="card leg"><div class="ct">Legenda${esc(un)}</div>${legenda}<div class="nota">Quebras naturais · % da área mapeada</div></div>
-  </div>
-  <div class="card mapa"><div class="ct">${esc(cam.rotulo)}${esc(un)}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa de aplicação"></div><div class="nota">Resolução do mapa: ${fmt(m.cellM, m.cellM < 10 ? 1 : 0)} m · ${fmt(s.validos, 0)} pontos de máquina</div></div>
-</div>
-${rodape}
-</div>
-<div class="pg p2">
-${cab(2)}
-<div class="grid2">
-  <div class="card"><div class="ct">Totais do trabalho</div>${li(totais)}</div>
-  <div class="card"><div class="ct">Desempenho</div>${li(desemp)}</div>
-  <div class="card"><div class="ct">Condições climáticas</div>${li(cond)}</div>
-  <div class="card"><div class="ct">Equipamentos e operadores</div>${equip}${prod ? `<div class="ct" style="margin-top:8px">Produto</div><div class="li"><span>${esc(prod)}</span><b></b></div>` : ""}</div>
-</div>
-${tabela}
-${rodape}
-</div></div>`;
-}
+export const venVel = (v: { vel: number; dir: string } | null) => (v ? `${fmt(v.vel)} km/h${v.dir ? ` ${v.dir}` : ""}` : "—");
 
 export const CSS = `
 @page { size: A4 landscape; margin: 0; }

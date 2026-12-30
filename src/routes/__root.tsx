@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import "@/lib/pdf-modo"; // lê ?pdf=rapido|reserva|auto na abertura (como este aparelho desenha os PDFs)
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";

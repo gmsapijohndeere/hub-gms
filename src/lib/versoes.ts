@@ -10,6 +10,14 @@ export interface Mudanca { tipo: TipoMudanca; texto: string; /** tela onde a mud
 export interface Versao { numero: string; data: string; nome: string; resumo: string; itens: Mudanca[] }
 
 export const VERSOES: Versao[] = [
+  { numero: "1.6", data: "2026-12-29", nome: "Replay em alta definição", resumo: "O mapa da operação mostra o lance inteiro, pronto para mandar no grupo.", itens: [
+    { tipo: "melhoria", texto: "Mapa da operação pinta a faixa inteira que a máquina cobriu, com o contorno do talhão e a parte que ficou sem produto.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "melhoria", texto: "Legenda do mapa com a faixa de cada cor, os hectares e o percentual. O PDF traz também taxa alvo, velocidade e elevação.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "melhoria", texto: "O mapa abre em segundos e fica guardado: da segunda vez em diante abre na hora, para todos.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "novo", texto: "PDF da operação pronto assim que o mapa abre: um toque para compartilhar, em PDF ou em imagem.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "correcao", texto: "Área, total aplicado e consumo no PDF da operação iguais aos da tela Trabalho.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "melhoria", texto: "Os PDFs do VAR saem bem mais rápido no computador e no Android. No iPhone o jeito novo está em teste (Sistema › PDF neste aparelho).", equipe: true },
+  ] },
   { numero: "1.5", data: "2026-12-29", nome: "Cabine aberta", resumo: "O VAR agora explica as próprias jogadas.", itens: [
     { tipo: "novo", texto: "Novidades: o histórico de versões, com o que mudou e onde encontrar.", tela: "/novidades" },
     { tipo: "novo", texto: "Guia em cada tela no primeiro acesso, com o que ela mostra e como navegar. Para rever, toque em Como usar, ao lado do título." },

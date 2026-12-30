@@ -27,7 +27,7 @@ export function imprimirElemento(el: HTMLElement, titulo: string, escopo: string
   table { width:100%; font-size:10px; } thead { display: table-header-group; position: static !important; } td, th { padding: 3px 6px !important; } tr { break-inside: avoid; }
   svg { max-width:100%; height:auto; }`;
   entregarPdf(`${cabecalhoGms({ titulo, sub: escopo, meta: [["Gerado em", new Date().toLocaleString("pt-BR")]] })}<div class="pdf-body">${clone.outerHTML}</div>`, css, nomeArquivoPdf(titulo, escopo, dataHoje()),
-    { cabeca: estilos, preparar: (doc) => { paginarTela(doc); resolverCores(doc); } });
+    { cabeca: estilos, preparar: paginarTela, prepararReserva: resolverCores });
 }
 
 interface Props {
