@@ -12,7 +12,7 @@ export const dmy = (d: string) => d.split("-").reverse().join("/");
 export function fmtUnid(u: string | null | undefined): string {
   if (!u) return "";
   const m = /^([a-zA-Z]+)1([a-zA-Z]+)-1$/.exec(u);
-  return m ? `${m[1]}/${m[2]}` : u;
+  return m ? `${m[1] === "seeds" ? "sementes" : m[1]}/${m[2]}` : u;
 }
 export const NOME_FAZENDA: Record<string, string> = { AL: "Aliança", CR: "Cristalina", MJ: "Maria José", SM: "Santa Maria", UI: "Uirapuru", VS: "Vale do Sol" };
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
