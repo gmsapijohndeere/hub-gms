@@ -4,36 +4,39 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { listTrabalhoDia, type TrabalhoDia } from "@/lib/trabalho";
+import { agruparTrabalhos, deparaDe, temMapa, type TrabalhoTalhao } from "@/lib/trabalho-talhao";
+import { listProdutosJd } from "@/lib/adubacao";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioOperacao } from "@/components/relatorio-operacao";
 import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, KpiCard, Painel, Tabela, dm, fmt, fmtHa, type Coluna } from "@/components/gms/kit";
 import { fmtUnid } from "@/lib/relatorio-html";
+import { fmtTaxa } from "@/lib/relatorio-operacao";
 import { prefetchMapa, prepararMapas } from "@/lib/mapa-operacao";
 import { FAZENDAS, useFiltros } from "@/lib/filtros";
 import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 
-type Aba = "detalhe" | "talhao";
+type Aba = "talhao" | "detalhe";
 export const Route = createFileRoute("/_app/analisar-trabalho")({
-  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "talhao" ? { aba: "talhao" } : {}),
+  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "detalhe" ? { aba: "detalhe" } : {}),
   head: () => ({ meta: [{ title: "Analisar Trabalho — VAR GMS" }, { name: "description", content: "Operações por talhão, máquina e operador." }] }),
   component: AnalisarTrabalho,
 });
 
-/** Só operação que veio da John Deere tem mapa (lançamento feito à mão não tem). */
-const temMapa = (op: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(op);
 const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
 
-interface ResTalhao { fazenda: string; talhao: string; atividade: string; ha: number; horas: number; litros: number; dias: Set<string>; maq: Set<string> }
+/** O trabalho de um talhão que o mapa abre: a linha diz o talhão, a operação, o produto e o dia. */
+interface Aberto { dia: string; fazenda: string; talhao: string; atividade: string; produto: string }
+const periodo = (t: TrabalhoTalhao) => (t.ini === t.fim ? dm(t.ini) : `${dm(t.ini)} a ${dm(t.fim)}`);
 
 function AnalisarTrabalho() {
   const f = useFiltros();
-  const { aba = "detalhe" } = Route.useSearch();
+  const { aba = "talhao" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [atividade, setAtividade] = useState("");
   const [maquina, setMaquina] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
-  const [relat, setRelat] = useState<{ op: string; dia: string; titulo: string; fazenda: string; talhao: string } | null>(null);
+  const [relat, setRelat] = useState<Aberto | null>(null);
 
   const q = useQuery({ queryKey: ["trabalho-dia", f.ini, f.fim], queryFn: () => listTrabalhoDia(f.ini, f.fim) });
   const dados = q.data ?? [];
@@ -79,15 +82,11 @@ function AnalisarTrabalho() {
   }, [lista]);
   const usadas = atividades.filter((a) => porDia.some((r) => r[a] != null));
 
-  const porTalhao = useMemo(() => {
-    const m = new Map<string, ResTalhao>();
-    lista.forEach((d) => {
-      const k = [d.fazenda, d.talhao, d.atividade].join("|");
-      const x = m.get(k) ?? { fazenda: d.fazenda, talhao: d.talhao, atividade: d.atividade, ha: 0, horas: 0, litros: 0, dias: new Set<string>(), maq: new Set<string>() };
-      x.ha += d.ha; x.horas += d.horas; x.litros += d.litros ?? 0; x.dias.add(d.dia); x.maq.add(d.maquina); m.set(k, x);
-    });
-    return [...m.values()];
-  }, [lista]);
+  // um cartão por trabalho no talhão (mesma operação e produto, todas as máquinas e dias juntos); o de-para do cadastro une os nomes do adubo
+  const comAdubo = useMemo(() => lista.some((d) => d.atividade === "FERTILIZANTE"), [lista]);
+  const deparaQ = useQuery({ queryKey: ["produtos-jd"], queryFn: listProdutosJd, staleTime: 3600_000, retry: false, enabled: comAdubo });
+  const depara = useMemo(() => deparaDe(deparaQ.data), [deparaQ.data]);
+  const porTalhao = useMemo(() => agruparTrabalhos(lista, depara), [lista, depara]);
 
   const colDetalhe: Coluna<TrabalhoDia>[] = [
     { id: "dia", titulo: "Dia", valor: (d) => d.dia, celula: (d) => dm(d.dia) },
@@ -106,19 +105,26 @@ function AnalisarTrabalho() {
     { id: "desvio", titulo: "Desvio", alinhar: "right", valor: (d) => d.desvioPct, celula: (d) => <span className={d.alertaTaxa ? "font-semibold text-[#EA7F31]" : ""}>{d.desvioPct != null ? `${fmt(d.desvioPct)}%` : "—"}</span> },
     { id: "mapa", titulo: "", semExportar: true, celula: (d) => temMapa(d.operationId) ? (
       <button onMouseEnter={() => prefetchMapa(d.operationId)} onFocus={() => prefetchMapa(d.operationId)}
-        onClick={(e) => { e.stopPropagation(); setRelat({ op: d.operationId, dia: d.dia, titulo: `${d.fazenda} · ${d.talhao} · ${NOME[d.atividade] ?? d.atividade}`, fazenda: d.fazenda, talhao: d.talhao }); }}
-        className="no-print whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-foreground hover:brightness-95" title="Mapa e PDF da operação (dados da máquina)">Mapa/PDF</button>) : null },
+        onClick={(e) => { e.stopPropagation(); setRelat({ dia: d.dia, fazenda: d.fazenda, talhao: d.talhao, atividade: d.atividade, produto: d.produto }); }}
+        className="no-print whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-foreground hover:brightness-95" title="Mapa e PDF do trabalho neste talhão (todas as máquinas)">Mapa/PDF</button>) : null },
   ];
-  const colTalhao: Coluna<ResTalhao>[] = [
+  const colTalhao: Coluna<TrabalhoTalhao>[] = [
     { id: "fazenda", titulo: "Faz.", valor: (t) => t.fazenda },
     { id: "talhao", titulo: "Talhão", valor: (t) => t.talhao, celula: (t) => <b>{t.talhao}</b> },
     { id: "atividade", titulo: "Atividade", valor: (t) => NOME[t.atividade] ?? t.atividade },
+    { id: "produto", titulo: "Produto", valor: (t) => t.produto, celula: (t) => t.produto || "—" },
+    { id: "periodo", titulo: "Período", valor: (t) => t.fim, celula: (t) => periodo(t) },
     { id: "ha", titulo: "ha", alinhar: "right", valor: (t) => t.ha, celula: (t) => fmt(t.ha) },
     { id: "h", titulo: "Horas", alinhar: "right", valor: (t) => t.horas, celula: (t) => fmt(t.horas) },
     { id: "hah", titulo: "ha/h", alinhar: "right", valor: (t) => (t.horas > 0 ? t.ha / t.horas : null), celula: (t) => fmt(t.horas > 0 ? t.ha / t.horas : null) },
     { id: "lha", titulo: "L/ha", alinhar: "right", valor: (t) => (t.ha > 0 ? t.litros / t.ha : null), celula: (t) => fmt(t.ha > 0 ? t.litros / t.ha : null, 2) },
-    { id: "dias", titulo: "Dias", alinhar: "right", valor: (t) => t.dias.size },
-    { id: "maq", titulo: "Máquinas", alinhar: "right", valor: (t) => t.maq.size },
+    { id: "taxa", titulo: "Taxa (aplic./alvo)", valor: (t) => t.taxa, celula: (t) => (t.taxa != null ? `${fmtTaxa(t.taxa)} / ${fmtTaxa(t.alvo)} ${fmtUnid(t.unid)}` : "—") },
+    { id: "dias", titulo: "Dias", alinhar: "right", valor: (t) => t.dias },
+    { id: "maq", titulo: "Máquinas", alinhar: "right", valor: (t) => t.maquinas.length, celula: (t) => (t.maquinas.length === 1 ? t.maquinas[0] : `${t.maquinas.length} máquinas`) },
+    { id: "mapa", titulo: "", semExportar: true, celula: (t) => t.ops.length ? (
+      <button onMouseEnter={() => prepararMapas(t.ops)} onFocus={() => prepararMapas(t.ops)}
+        onClick={(e) => { e.stopPropagation(); setRelat({ dia: t.fim, fazenda: t.fazenda, talhao: t.talhao, atividade: t.atividade, produto: t.linhas.find((l) => l.produto)?.produto ?? "" }); }}
+        className="no-print whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-foreground hover:brightness-95" title="Mapa e PDF do trabalho neste talhão (todas as máquinas)">Mapa/PDF</button>) : null },
   ];
 
   return (
@@ -151,8 +157,8 @@ function AnalisarTrabalho() {
         </Painel>
       )}
 
-      <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "detalhe" ? {} : { aba: v }, replace: true })}
-        abas={[{ id: "detalhe", titulo: "Detalhe (dia × máquina)" }, { id: "talhao", titulo: "Resumo por talhão" }]} />
+      <AbasNav<Aba> valor={aba} onChange={(v) => void navigate({ search: v === "talhao" ? {} : { aba: v }, replace: true })}
+        abas={[{ id: "talhao", titulo: "Por talhão" }, { id: "detalhe", titulo: "Detalhe (dia × máquina)" }]} />
       <BarraFiltros>
         <FiltroSelect valor={atividade} onChange={setAtividade} todos="Todas as atividades" opcoes={atividades.map((a) => ({ value: a, label: NOME[a] ?? a }))} />
         <FiltroSelect valor={maquina} onChange={setMaquina} todos="Todas as máquinas" opcoes={maquinas.map((m) => ({ value: m, label: m }))} />
@@ -162,10 +168,10 @@ function AnalisarTrabalho() {
       {aba === "detalhe"
         ? <Tabela colunas={colDetalhe} linhas={lista} chave={(d, i) => `${d.operationId}|${d.dia}|${d.maquina}|${d.produto}|${i}`} exportar="trabalho-dia" altura={620} ordemInicial={{ id: "dia", dir: "desc" }}
           cartao={{ titulo: (d) => <>{dm(d.dia)} · {d.fazenda} {d.talhao}</>, destaque: (d) => <span className="text-sm font-medium">{fmt(d.ha)} ha</span>, campos: ["atividade", "maquina", "operador", "produto", "h", "hah", "desvio", "mapa"] }} />
-        : <Tabela colunas={colTalhao} linhas={porTalhao} chave={(t) => t.fazenda + t.talhao + t.atividade} exportar="trabalho-por-talhao" altura={620}
-          cartao={{ titulo: (t) => <>{t.fazenda} {t.talhao}</>, destaque: (t) => <span className="text-sm font-medium">{fmt(t.ha)} ha</span>, campos: ["atividade", "h", "hah", "lha", "dias", "maq"] }} />}
-      {relat && <RelatorioOperacao op={relat.op} dia={relat.dia} titulo={relat.titulo} fazenda={relat.fazenda} talhao={relat.talhao} ultimoPonto={ultimoDaOp.get(relat.op) ?? null} onFechar={() => setRelat(null)} />}
-      <p className="no-print mt-3 text-xs text-muted-foreground">Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; no resumo, a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
+        : <Tabela colunas={colTalhao} linhas={porTalhao} chave={(t) => t.chave} exportar="trabalho-por-talhao" altura={620} ordemInicial={{ id: "periodo", dir: "desc" }}
+          cartao={{ titulo: (t) => <>{t.talhao} · {NOME[t.atividade] ?? t.atividade}{t.produto ? ` · ${t.produto}` : ""}</>, destaque: (t) => <span className="text-sm font-medium">{fmt(t.ha)} ha</span>, campos: ["periodo", "h", "taxa", "maq", "mapa"] }} />}
+      {relat && <RelatorioOperacao key={[relat.fazenda, relat.talhao, relat.atividade, relat.produto, relat.dia].join("|")} {...relat} onFechar={() => setRelat(null)} />}
+      <p className="no-print mt-3 text-xs text-muted-foreground">Por talhão: cada linha junta todas as máquinas e dias da mesma operação no talhão; o que cada máquina fez está no Mapa/PDF. Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
     </div>
   );
 }

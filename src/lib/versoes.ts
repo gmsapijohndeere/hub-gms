@@ -10,6 +10,14 @@ export interface Mudanca { tipo: TipoMudanca; texto: string; /** tela onde a mud
 export interface Versao { numero: string; data: string; nome: string; resumo: string; itens: Mudanca[] }
 
 export const VERSOES: Versao[] = [
+  { numero: "1.7", data: "2026-12-29", nome: "Jogo coletivo", resumo: "O lance agora é do talhão inteiro: todas as máquinas no mesmo replay.", itens: [
+    { tipo: "novo", texto: "Trabalho por talhão: um cartão só para cada operação no talhão, com todas as máquinas e dias juntos.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "novo", texto: "Mapa do talhão completo: junta as máquinas e as operações do mesmo trabalho, e o talhão aparece inteiro, com o que falta em cinza.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "melhoria", texto: "O PDF da operação mostra o que cada máquina fez no talhão.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "melhoria", texto: "Onde duas operações de aplicação passaram no mesmo chão, o mapa mostra a soma das doses.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "novo", texto: "Limites do Supabase com os mapas guardados e quanto da saída de dados foi mapa de operação.", tela: "/sistema", equipe: true },
+    { tipo: "melhoria", texto: "Mapa guardado há mais de 90 dias é apagado sozinho. Se alguém abrir de novo, ele é montado outra vez.", equipe: true },
+  ] },
   { numero: "1.6", data: "2026-12-29", nome: "Replay em alta definição", resumo: "O mapa da operação mostra o lance inteiro, pronto para mandar no grupo.", itens: [
     { tipo: "melhoria", texto: "Mapa da operação pinta a faixa inteira que a máquina cobriu, com o contorno do talhão e a parte que ficou sem produto.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "melhoria", texto: "Legenda do mapa com a faixa de cada cor, os hectares e o percentual. O PDF traz também taxa alvo, velocidade e elevação.", tela: "/analisar-trabalho", equipe: true },

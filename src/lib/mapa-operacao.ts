@@ -1,8 +1,10 @@
 import { Inflate, Unzip, UnzipInflate } from "fflate";
+import { contarMapa } from "./medidor";
 import { getSupabase } from "./supabase";
 
 /**
- * Mapa de uma operação a partir do shapefile exportado pela John Deere (Field Operations API).
+ * Mapa do trabalho num talhão a partir do shapefile exportado pela John Deere (Field Operations API): uma operação
+ * ou várias somadas (as máquinas, os dias e as operações da John Deere que formam o mesmo trabalho no talhão).
  * O arquivo chega pela função `jd-mapa` (repassa o ZIP do S3 da John Deere, com autenticação do usuário do VAR),
  * sempre na resolução de um registro por segundo: dezenas de vezes menor que o registro por seção e igual nos totais.
  * Cada registro é a faixa que a máquina cobriu naquele segundo (largura × distância, no rumo dela): o mapa pinta
@@ -37,8 +39,12 @@ export interface MapaOperacao {
   camadas: Camada[];
   /** Contorno do talhão (anéis de [lon, lat]), quando conhecido. */
   contorno: number[][][] | null;
-  /** true quando a operação pegou só uma parte do talhão e o mapa enquadra essa parte. */
+  /** true quando o trabalho pegou só um canto pequeno do talhão e o mapa enquadra esse canto. */
   recorte: boolean;
+  /** Mapa de várias operações: a hora do último ponto de cada uma (diz se o mapa guardado ainda vale). */
+  fimPorOp?: Record<string, string>;
+  /** Aplicação em que duas operações passaram no mesmo chão: nessas áreas o mapa mostra a soma das doses. */
+  doseSomada?: boolean;
   /** Onde a máquina passou, em grade grossa (COB × COB bits, do sul para o norte, em base64): desenha a localização no talhão. */
   cobertura: string | null;
   stats: {
@@ -76,8 +82,11 @@ async function tokenUsuario(): Promise<string> {
   return t;
 }
 
-function pedir(op: string, tk: string, range?: string, signal?: AbortSignal) {
-  return fetch(`${FN_URL}?op=${op}&resolucao=OneHertz`, { headers: { Authorization: `Bearer ${tk}`, ...(range ? { Range: range } : {}) }, signal: signal ?? null });
+async function pedir(op: string, tk: string, range?: string, signal?: AbortSignal) {
+  const r = await fetch(`${FN_URL}?op=${op}&resolucao=OneHertz`, { headers: { Authorization: `Bearer ${tk}`, ...(range ? { Range: range } : {}) }, signal: signal ?? null });
+  // pedaço de arquivo: é sempre lido até o fim, então já entra na conta do que o VAR baixou (o arquivo inteiro é contado por quem o lê)
+  if (range && r.status === 206) contarMapa(Number(r.headers.get("content-length")) || 0, true);
+  return r;
 }
 
 const erroDaResposta = async (r: Response) => {
@@ -96,7 +105,7 @@ async function pedirPronto(op: string, tk: string, prog: Progresso, range: strin
     if (Date.now() - t0 > 420_000) throw new Error("A John Deere ainda está gerando o arquivo. Tente de novo em alguns minutos.");
     const seg = Math.round((Date.now() - t0) / 1000);
     prog(`A John Deere está preparando os dados desta operação (${seg < 90 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`})…`, Math.min(0.1, seg / 2400));
-    await sleep(seg < 30 ? 4000 : 7000);
+    await sleep(seg < 20 ? 4000 : seg < 120 ? 8000 : 15000); // espera longa: pergunta menos vezes (cada pergunta é uma chamada de função)
   }
 }
 
@@ -246,19 +255,48 @@ interface Processador {
   finalizar: (meta: Record<string, unknown> | null) => MapaOperacao;
 }
 
-/**
- * Monta a grade do mapa a partir das posições (.shp, inteiro) e dos atributos (.dbf, em fluxo).
- * `contorno` (talhão) entra na moldura do mapa, para o talhão aparecer inteiro mesmo onde a máquina não passou.
- */
-export function criarProcessador(shp: Uint8Array, contorno: number[][][] | null): Processador {
+/** Moldura em graus: oeste, sul, leste, norte. */
+export type Caixa = [number, number, number, number];
+
+const ehShpDePontos = (shp: Uint8Array) => shp.length >= 100 && (shp.length - 100) % 28 === 0 && new DataView(shp.buffer, shp.byteOffset, shp.byteLength).getInt32(32, true) === 1;
+
+/** Moldura dos pontos de um .shp (null quando o arquivo não traz ponto nenhum). */
+export function caixaDoShp(shp: Uint8Array): Caixa | null {
+  if (!ehShpDePontos(shp)) throw new Error("Formato do shapefile inesperado (esperado: pontos).");
+  if (shp.length === 100) return null;
   const sv = new DataView(shp.buffer, shp.byteOffset, shp.byteLength);
-  if (sv.getInt32(32, true) !== 1 || (shp.length - 100) % 28 !== 0) throw new Error("Formato do shapefile inesperado (esperado: pontos).");
-  const nPts = (shp.length - 100) / 28;
-  let [minLon, minLat, maxLon, maxLat] = [sv.getFloat64(36, true), sv.getFloat64(44, true), sv.getFloat64(52, true), sv.getFloat64(60, true)];
+  return [sv.getFloat64(36, true), sv.getFloat64(44, true), sv.getFloat64(52, true), sv.getFloat64(60, true)];
+}
+
+/** Um arquivo (uma operação) entrando na grade. */
+interface Arquivo {
+  /** Recebe os atributos (.dbf) deste arquivo em pedaços, na ordem em que estão gravados. */
+  processar: (blk: Uint8Array) => void;
+  /** Fecha o arquivo com a descrição dele (máquinas, produtos, unidades). Devolve a hora do último ponto dele. */
+  terminar: (meta: Record<string, unknown> | null) => string | null;
+}
+export interface Grade { arquivo: (shp: Uint8Array) => Arquivo; finalizar: () => MapaOperacao }
+
+/**
+ * O mapa é do talhão: ele aparece inteiro, com o que ainda não foi feito em cinza. Só um trabalho minúsculo
+ * (moldura menor que 1/25 da moldura do talhão) é enquadrado sozinho, para não sumir no desenho.
+ */
+const TALHAO_INTEIRO_ATE = 25;
+/** Ordem das camadas: a principal (taxa aplicada ou produtividade) primeiro. */
+const prioridade = (nome: string) => (nome === "AppliedRate" || nome === "WetMass" ? 0 : /yield|prod|rend/i.test(nome) ? 1 : /moist|umid/i.test(nome) ? 3 : nome === "TargetRate" ? 4 : nome === "VEHICLSPEED" ? 5 : nome === "Elevation" ? 6 : 2);
+
+/**
+ * Grade do mapa: uma só para todas as operações que entram nele (o mapa do talhão junta máquinas, dias e operações).
+ * `caixas` são as molduras dos arquivos; `contorno` (talhão) entra na moldura, para o talhão aparecer inteiro mesmo
+ * onde nenhuma máquina passou. Cada arquivo é somado com `arquivo(shp)`: posições inteiras, atributos em fluxo.
+ */
+export function criarGrade(caixas: Caixa[], contorno: number[][][] | null): Grade {
+  if (!caixas.length) throw new Error("Sem pontos para montar o mapa.");
+  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
+  for (const q of caixas) { if (q[0] < minLon) minLon = q[0]; if (q[1] < minLat) minLat = q[1]; if (q[2] > maxLon) maxLon = q[2]; if (q[3] > maxLat) maxLat = q[3]; }
   const latC = (minLat + maxLat) / 2;
   const kx = Math.cos(latC * RAD) * 111320, ky = 110574;
-  // moldura: a área trabalhada com uma folga para a largura da máquina; o talhão entra inteiro quando a operação
-  // pegou a maior parte dele. Se pegou só um canto, o mapa enquadra o canto (e a localização no talhão vai à parte).
+  // moldura: a área trabalhada com uma folga para a largura da máquina, aberta até o talhão inteiro
   const folga = 25;
   minLon -= folga / kx; maxLon += folga / kx; minLat -= folga / ky; maxLat += folga / ky;
   let anel: number[][][] | null = null, recorte = false;
@@ -270,7 +308,7 @@ export function criarProcessador(shp: Uint8Array, contorno: number[][][] | null)
     if (toca && !exagero) {
       anel = contorno;
       const areaCampo = (c - a) * kx * (d - b) * ky, areaOp = (maxLon - minLon) * kx * (maxLat - minLat) * ky;
-      if (areaCampo <= 1.7 * areaOp) { minLon = Math.min(minLon, a - folga / kx); minLat = Math.min(minLat, b - folga / ky); maxLon = Math.max(maxLon, c + folga / kx); maxLat = Math.max(maxLat, d + folga / ky); }
+      if (areaCampo <= TALHAO_INTEIRO_ATE * areaOp) { minLon = Math.min(minLon, a - folga / kx); minLat = Math.min(minLat, b - folga / ky); maxLon = Math.max(maxLon, c + folga / kx); maxLat = Math.max(maxLat, d + folga / ky); }
       else {
         recorte = true;
         const extra = Math.max(15, 0.05 * Math.max((maxLon - minLon) * kx, (maxLat - minLat) * ky));
@@ -285,15 +323,21 @@ export function criarProcessador(shp: Uint8Array, contorno: number[][][] | null)
   while ((largM / cell + 1) * (altM / cell + 1) > limite) cell *= 1.25;
   const nx = Math.floor(largM / cell) + 1, ny = Math.floor(altM / cell) + 1, N = nx * ny;
 
-  let hdr: ReturnType<typeof cabecalhoDbf> | null = null;
-  let resto = new Uint8Array(0);
-  let i = 0;
-  let L: { c: Campo; soma: Float32Array; n: Uint8Array }[] = [];
-  let vals = new Float64Array(0);
-  let cob = 0;
-  let cIso: Campo | undefined, cWs: Campo | undefined, cWd: Campo | undefined, cSky: Campo | undefined;
-  let cT: Campo | undefined, cW!: Campo, cD!: Campo, cV: Campo | undefined, cM: Campo | undefined, cEl: Campo | undefined, cFu: Campo | undefined, cAt: Campo | undefined, cHu: Campo | undefined, cDt: Campo | undefined;
-  let cH: Campo | undefined, cS: Campo | undefined;
+  /**
+   * Camadas da grade, da mais importante para a menos; a primeira é a principal. `soma`/`n` dão a média das passadas
+   * na célula. `acum` só existe na dose de uma aplicação feita por várias operações: guarda a soma das operações anteriores.
+   */
+  const L: { nome: string; soma: Float32Array; n: Uint8Array; attr?: Atributo | undefined; acum?: Float32Array }[] = [];
+  /**
+   * Aplicação somada de várias operações: onde duas operações passaram, o chão recebeu as duas doses, e o mapa mostra a soma
+   * (dentro de cada operação continua valendo a média das passadas). Decidido no primeiro arquivo; plantio e colheita não somam.
+   */
+  let somaDoses: boolean | null = null;
+  const DOSE = new Set(["AppliedRate", "TargetRate"]);
+  /** Células em que uma operação passou por cima de outra. */
+  let cruzadas = 0;
+  const vals = new Float64Array(6);
+  let cob = 0, pontos = 0, comCombustivel = false, ehPlantio = false, meta1: Record<string, unknown> | null = null;
   const st = { validos: 0, descartados: 0, areaM2: 0, vol: 0, somaTpond: 0, somaApond: 0, somaA2pond: 0, d5: 0, d10: 0, d20: 0, velS: 0, velN: 0, elS: 0, elN: 0, fuS: 0, atS: 0, atN: 0, huS: 0, huN: 0, dtS: 0, dtN: 0, cN: 0, wsS: 0, wsN: 0, alvoM2: 0 };
   const dec = new TextDecoder();
   const LEN_ISO = 24; // "2026-12-05T18:46:32.600Z"
@@ -309,11 +353,11 @@ export function criarProcessador(shp: Uint8Array, contorno: number[][][] | null)
   const lerTxt = (b: Uint8Array, c: Campo, o: number) => { let a = o + c.off, z = a + c.len; while (a < z && (b[a] === 32 || b[a] === 0)) a++; while (z > a && (b[z - 1] === 32 || b[z - 1] === 0)) z--; return z > a ? dec.decode(b.subarray(a, z)) : ""; };
   const moda = (m: Map<string, number>) => { let best: string | null = null, n = 0; for (const [k, v] of m) if (v > n) { best = k; n = v; } return best; };
   const dirCont = new Map<string, number>(), ceuCont = new Map<string, number>();
-  const maqN: Record<number, number> = {};
+  /** Máquinas de todos os arquivos (a mesma máquina em duas operações conta uma vez). */
+  const maquinas = new Map<string, MapaOperacao["maquinas"][number]>();
+  const produtos = new Set<string>();
 
   // ---- faixa de cada registro ----
-  // Último registro de cada trecho da máquina (máquina + seção): posição (em células), rumo e largura.
-  const trilhas = new Map<number, { x: number; y: number; ux: number; uy: number; w: number }>();
   const xs = new Float64Array(4);
   /** Pinta o quadrilátero (cantos em células) nas células cujo centro cai dentro dele. Devolve quantas pintou. */
   const pintar = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): number => {
@@ -343,139 +387,183 @@ export function criarProcessador(shp: Uint8Array, contorno: number[][][] | null)
       if (!(v > 0)) continue;
       const l = L[j]!;
       if (l.n[k]! >= 255) continue;
-      if (j === 0 && l.n[k] === 0) cob++;
+      if (j === 0 && l.n[k] === 0 && !(l.acum && l.acum[k]! > 0)) cob++;
       l.soma[k] = l.soma[k]! + v; l.n[k] = l.n[k]! + 1;
     }
   };
 
-  const processar = (blk: Uint8Array) => {
-    let buf = blk;
-    if (resto.length) { buf = new Uint8Array(resto.length + blk.length); buf.set(resto); buf.set(blk, resto.length); }
-    let p = 0;
-    if (!hdr) {
-      if (buf.length < 8192 && buf.length < 32 + 33) { resto = buf.slice(); return; }
-      const tamCab = new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint16(8, true);
-      if (buf.length < tamCab) { resto = buf.slice(); return; }
-      hdr = cabecalhoDbf(buf);
-      p = hdr.hdr;
-      const f = (n: string) => hdr!.campos.find((c) => c.nome === n);
-      cT = f("TargetRate"); cW = f("SWATHWIDTH")!; cD = f("DISTANCE")!; cV = f("VEHICLSPEED"); cM = f("Machine"); cEl = f("Elevation"); cFu = f("FUEL");
-      cAt = f("AIRTEMP"); cHu = f("HUMIDITY"); cDt = f("DELTAT");
-      cIso = f("IsoTime"); cWs = f("WINDSPEED"); cWd = f("WINDDRCTN"); cSky = f("SKYCNDTN");
-      cH = f("Heading"); cS = f("SECTIONID");
-      if (cIso && cIso.len < LEN_ISO) cIso = undefined;
-      if (!cW || !cD) throw new Error("Atributos de largura/distância ausentes no arquivo.");
-      const cands = hdr.campos.filter((c) => c.tipo === "N" && !NAO_CAMADA.has(c.nome));
-      const prio = (c: Campo) => (c.nome === "AppliedRate" || c.nome === "WetMass" ? 0 : /yield|prod|rend/i.test(c.nome) ? 1 : /moist|umid/i.test(c.nome) ? 3 : c.nome === "TargetRate" ? 4 : c.nome === "VEHICLSPEED" ? 5 : c.nome === "Elevation" ? 6 : 2);
-      L = cands.sort((a, b) => prio(a) - prio(b)).slice(0, 6).map((c) => ({ c, soma: new Float32Array(N), n: new Uint8Array(N) }));
-      if (!L.length) throw new Error("Nenhum atributo numérico para mapear.");
-      vals = new Float64Array(L.length);
-    }
-    const tam = hdr.tam;
-    const principal = L[0]!.c;
-    const ehTaxa = principal.nome === "AppliedRate" && !!cT;
-    while (p + tam <= buf.length && i < nPts) {
-      const w = num(buf, p + cW.off, cW.len), d = num(buf, p + cD.off, cD.len);
-      const vp = num(buf, p + principal.off, principal.len);
-      const t = cT ? num(buf, p + cT.off, cT.len) : 0;
-      const o = 100 + i * 28;
-      const x1 = ((sv.getFloat64(o + 12, true) - minLon) * kx) / cell, y1 = ((sv.getFloat64(o + 20, true) - minLat) * ky) / cell;
-      const chave = (cM ? num(buf, p + cM.off, cM.len) : 0) * 1_000_000 + (cS ? num(buf, p + cS.off, cS.len) : 0);
-      const ant = trilhas.get(chave);
-      // rumo: o do arquivo; sem ele, o do deslocamento desde o registro anterior do mesmo trecho
-      let ux = 0, uy = 0;
-      if (cH) { const h = num(buf, p + cH.off, cH.len) * RAD; ux = Math.sin(h); uy = Math.cos(h); }
-      else if (ant) { const ex = x1 - ant.x, ey = y1 - ant.y, m = Math.hypot(ex, ey); if (m > 1e-6) { ux = ex / m; uy = ey / m; } }
-      if (vp <= 0 || w <= 0 || (ehTaxa && (t > 0 ? vp > 5 * t : vp > 2000))) st.descartados++;
-      else {
-        st.validos++;
-        const ar = w * d;
-        st.areaM2 += ar;
-        if (ehTaxa) {
-          st.vol += (vp * ar) / 10000; st.somaApond += vp * ar; st.somaTpond += t * ar; st.somaA2pond += vp * vp * ar;
-          if (t > 0) { st.alvoM2 += ar; const e = Math.abs(vp - t) / t; if (e <= 0.05) st.d5 += ar; if (e <= 0.1) st.d10 += ar; if (e <= 0.2) st.d20 += ar; }
+  const arquivo = (shp: Uint8Array): Arquivo => {
+    if (!ehShpDePontos(shp)) throw new Error("Formato do shapefile inesperado (esperado: pontos).");
+    const sv = new DataView(shp.buffer, shp.byteOffset, shp.byteLength);
+    const nPts = (shp.length - 100) / 28;
+    pontos += nPts;
+    let hdr: ReturnType<typeof cabecalhoDbf> | null = null;
+    let resto = new Uint8Array(0);
+    let i = 0;
+    /** Campo deste arquivo para cada camada da grade (uma máquina pode não gravar todas). */
+    let campoDe: (Campo | undefined)[] = [];
+    let cIso: Campo | undefined, cWs: Campo | undefined, cWd: Campo | undefined, cSky: Campo | undefined;
+    let cT: Campo | undefined, cW!: Campo, cD!: Campo, cV: Campo | undefined, cM: Campo | undefined, cEl: Campo | undefined, cFu: Campo | undefined, cAt: Campo | undefined, cHu: Campo | undefined, cDt: Campo | undefined;
+    let cH: Campo | undefined, cS: Campo | undefined;
+    const fimArq = new Uint8Array(LEN_ISO);
+    let temFim = false;
+    const maqN: Record<number, number> = {};
+    // Último registro de cada trecho da máquina (máquina + seção): posição (em células), rumo e largura.
+    const trilhas = new Map<number, { x: number; y: number; ux: number; uy: number; w: number }>();
+
+    const processar = (blk: Uint8Array) => {
+      let buf = blk;
+      if (resto.length) { buf = new Uint8Array(resto.length + blk.length); buf.set(resto); buf.set(blk, resto.length); }
+      let p = 0;
+      if (!hdr) {
+        if (buf.length < 8192 && buf.length < 32 + 33) { resto = buf.slice(); return; }
+        const tamCab = new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint16(8, true);
+        if (buf.length < tamCab) { resto = buf.slice(); return; }
+        hdr = cabecalhoDbf(buf);
+        p = hdr.hdr;
+        const campos = hdr.campos;
+        const f = (n: string) => campos.find((c) => c.nome === n);
+        cT = f("TargetRate"); cW = f("SWATHWIDTH")!; cD = f("DISTANCE")!; cV = f("VEHICLSPEED"); cM = f("Machine"); cEl = f("Elevation"); cFu = f("FUEL");
+        cAt = f("AIRTEMP"); cHu = f("HUMIDITY"); cDt = f("DELTAT");
+        cIso = f("IsoTime"); cWs = f("WINDSPEED"); cWd = f("WINDDRCTN"); cSky = f("SKYCNDTN");
+        cH = f("Heading"); cS = f("SECTIONID");
+        if (cIso && cIso.len < LEN_ISO) cIso = undefined;
+        if (!cW || !cD) throw new Error("Atributos de largura/distância ausentes no arquivo.");
+        // as camadas são as do primeiro arquivo; os seguintes completam o que ele não tinha (até seis)
+        for (const c of campos.filter((c) => c.tipo === "N" && !NAO_CAMADA.has(c.nome)).sort((a, b) => prioridade(a.nome) - prioridade(b.nome))) {
+          if (L.length < 6 && !L.some((l) => l.nome === c.nome)) L.push({ nome: c.nome, soma: new Float32Array(N), n: new Uint8Array(N) });
         }
-        if (cV) { const v = num(buf, p + cV.off, cV.len); if (v > 0) { st.velS += v; st.velN++; } }
-        if (cEl) { const v = num(buf, p + cEl.off, cEl.len); if (v !== 0) { st.elS += v; st.elN++; } }
-        if (cFu) st.fuS += num(buf, p + cFu.off, cFu.len);
-        // sensores desligados gravam 0: só entram na média as leituras válidas
-        const oIso = cIso ? p + cIso.off : -1;
-        if (oIso >= 0) {
-          if (!temIso || cmpIso(buf, oIso, isoMin) < 0) isoMin.set(buf.subarray(oIso, oIso + LEN_ISO));
-          if (!temIso || cmpIso(buf, oIso, isoMax) > 0) isoMax.set(buf.subarray(oIso, oIso + LEN_ISO));
-          temIso = true;
-        }
-        if (cAt) { const v = num(buf, p + cAt.off, cAt.len); if (v !== 0) { st.atS += v; st.atN++; if (oIso >= 0) marcar(mTemp, buf, oIso, v, ""); } }
-        if (cWs) {
-          const v = num(buf, p + cWs.off, cWs.len);
-          if (v > 0) {
-            st.wsS += v; st.wsN++;
-            const dr = cWd ? lerTxt(buf, cWd, p) : "";
-            if (dr) dirCont.set(dr, (dirCont.get(dr) ?? 0) + 1);
-            if (oIso >= 0) marcar(mVento, buf, oIso, v, dr);
-          }
-        }
-        if (cSky) { const ce = lerTxt(buf, cSky, p); if (ce) ceuCont.set(ce, (ceuCont.get(ce) ?? 0) + 1); }
-        if (cHu) { const v = num(buf, p + cHu.off, cHu.len); if (v > 0) { st.huS += v; st.huN++; } }
-        if (cDt) { const v = num(buf, p + cDt.off, cDt.len); if (v > 0) { st.dtS += v; st.dtN++; } }
-        st.cN++;
-        if (cM) { const m = num(buf, p + cM.off, cM.len); maqN[m] = (maqN[m] ?? 0) + 1; }
-        for (let j = 0; j < L.length; j++) { const c = L[j]!.c; vals[j] = j === 0 ? vp : num(buf, p + c.off, c.len); }
-        // a faixa vai da posição anterior até esta; num trecho novo (ou depois de um salto), recua a distância percorrida no rumo
-        const hw = w / 2 / cell, dc = d / cell;
-        const n1x = uy, n1y = -ux; // à direita do rumo
-        let x0 = x1 - ux * dc, y0 = y1 - uy * dc, n0x = n1x, n0y = n1y;
-        if (ant && Math.abs(ant.w - w) < 0.05 && ant.ux * ux + ant.uy * uy > 0.3) {
-          const passo = Math.hypot(x1 - ant.x, y1 - ant.y);
-          if (passo >= dc * 0.4 && passo <= dc * 1.8 + 1 / cell) { x0 = ant.x; y0 = ant.y; n0x = ant.uy; n0y = -ant.ux; }
-        }
-        if (ux !== 0 || uy !== 0) {
-          const feitas = pintar(x0 - hw * n0x, y0 - hw * n0y, x0 + hw * n0x, y0 + hw * n0y, x1 + hw * n1x, y1 + hw * n1y, x1 - hw * n1x, y1 - hw * n1y);
-          // faixa mais estreita que a célula (seção de bico): garante a célula do meio
-          if (!feitas) { const ix = Math.floor((x0 + x1) / 2), iy = Math.floor((y0 + y1) / 2); if (ix >= 0 && ix < nx && iy >= 0 && iy < ny) celula(iy * nx + ix); }
-        } else { const ix = Math.floor(x1), iy = Math.floor(y1); if (ix >= 0 && ix < nx && iy >= 0 && iy < ny) celula(iy * nx + ix); }
+        if (!L.length) throw new Error("Nenhum atributo numérico para mapear.");
+        somaDoses ??= caixas.length > 1 && L[0]!.nome === "AppliedRate" && !campos.some((c) => c.nome === "Variety");
+        if (somaDoses) for (const l of L) if (DOSE.has(l.nome)) l.acum ??= new Float32Array(N);
+        campoDe = L.map((l) => campos.find((c) => c.nome === l.nome && c.tipo === "N"));
+        if (cFu) comCombustivel = true;
       }
-      if (ux !== 0 || uy !== 0) { if (ant) { ant.x = x1; ant.y = y1; ant.ux = ux; ant.uy = uy; ant.w = w; } else trilhas.set(chave, { x: x1, y: y1, ux, uy, w }); }
-      i++; p += tam;
-    }
-    resto = buf.slice(p);
+      const tam = hdr.tam;
+      const principal = campoDe[0];
+      const ehTaxa = L[0]!.nome === "AppliedRate" && !!cT;
+      while (p + tam <= buf.length && i < nPts) {
+        const w = num(buf, p + cW.off, cW.len), d = num(buf, p + cD.off, cD.len);
+        const vp = principal ? num(buf, p + principal.off, principal.len) : 0;
+        const t = cT ? num(buf, p + cT.off, cT.len) : 0;
+        const o = 100 + i * 28;
+        const x1 = ((sv.getFloat64(o + 12, true) - minLon) * kx) / cell, y1 = ((sv.getFloat64(o + 20, true) - minLat) * ky) / cell;
+        const chave = (cM ? num(buf, p + cM.off, cM.len) : 0) * 1_000_000 + (cS ? num(buf, p + cS.off, cS.len) : 0);
+        const ant = trilhas.get(chave);
+        // rumo: o do arquivo; sem ele, o do deslocamento desde o registro anterior do mesmo trecho
+        let ux = 0, uy = 0;
+        if (cH) { const h = num(buf, p + cH.off, cH.len) * RAD; ux = Math.sin(h); uy = Math.cos(h); }
+        else if (ant) { const ex = x1 - ant.x, ey = y1 - ant.y, m = Math.hypot(ex, ey); if (m > 1e-6) { ux = ex / m; uy = ey / m; } }
+        if (vp <= 0 || w <= 0 || (ehTaxa && (t > 0 ? vp > 5 * t : vp > 2000))) st.descartados++;
+        else {
+          st.validos++;
+          const ar = w * d;
+          st.areaM2 += ar;
+          if (ehTaxa) {
+            st.vol += (vp * ar) / 10000; st.somaApond += vp * ar; st.somaTpond += t * ar; st.somaA2pond += vp * vp * ar;
+            if (t > 0) { st.alvoM2 += ar; const e = Math.abs(vp - t) / t; if (e <= 0.05) st.d5 += ar; if (e <= 0.1) st.d10 += ar; if (e <= 0.2) st.d20 += ar; }
+          }
+          if (cV) { const v = num(buf, p + cV.off, cV.len); if (v > 0) { st.velS += v; st.velN++; } }
+          if (cEl) { const v = num(buf, p + cEl.off, cEl.len); if (v !== 0) { st.elS += v; st.elN++; } }
+          if (cFu) st.fuS += num(buf, p + cFu.off, cFu.len);
+          // sensores desligados gravam 0: só entram na média as leituras válidas
+          const oIso = cIso ? p + cIso.off : -1;
+          if (oIso >= 0) {
+            if (!temIso || cmpIso(buf, oIso, isoMin) < 0) isoMin.set(buf.subarray(oIso, oIso + LEN_ISO));
+            if (!temIso || cmpIso(buf, oIso, isoMax) > 0) isoMax.set(buf.subarray(oIso, oIso + LEN_ISO));
+            temIso = true;
+            if (!temFim || cmpIso(buf, oIso, fimArq) > 0) { fimArq.set(buf.subarray(oIso, oIso + LEN_ISO)); temFim = true; }
+          }
+          if (cAt) { const v = num(buf, p + cAt.off, cAt.len); if (v !== 0) { st.atS += v; st.atN++; if (oIso >= 0) marcar(mTemp, buf, oIso, v, ""); } }
+          if (cWs) {
+            const v = num(buf, p + cWs.off, cWs.len);
+            if (v > 0) {
+              st.wsS += v; st.wsN++;
+              const dr = cWd ? lerTxt(buf, cWd, p) : "";
+              if (dr) dirCont.set(dr, (dirCont.get(dr) ?? 0) + 1);
+              if (oIso >= 0) marcar(mVento, buf, oIso, v, dr);
+            }
+          }
+          if (cSky) { const ce = lerTxt(buf, cSky, p); if (ce) ceuCont.set(ce, (ceuCont.get(ce) ?? 0) + 1); }
+          if (cHu) { const v = num(buf, p + cHu.off, cHu.len); if (v > 0) { st.huS += v; st.huN++; } }
+          if (cDt) { const v = num(buf, p + cDt.off, cDt.len); if (v > 0) { st.dtS += v; st.dtN++; } }
+          st.cN++;
+          if (cM) { const m = num(buf, p + cM.off, cM.len); maqN[m] = (maqN[m] ?? 0) + 1; }
+          for (let j = 0; j < campoDe.length; j++) { const c = campoDe[j]; vals[j] = j === 0 ? vp : c ? num(buf, p + c.off, c.len) : 0; }
+          // a faixa vai da posição anterior até esta; num trecho novo (ou depois de um salto), recua a distância percorrida no rumo
+          const hw = w / 2 / cell, dc = d / cell;
+          const n1x = uy, n1y = -ux; // à direita do rumo
+          let x0 = x1 - ux * dc, y0 = y1 - uy * dc, n0x = n1x, n0y = n1y;
+          if (ant && Math.abs(ant.w - w) < 0.05 && ant.ux * ux + ant.uy * uy > 0.3) {
+            const passo = Math.hypot(x1 - ant.x, y1 - ant.y);
+            if (passo >= dc * 0.4 && passo <= dc * 1.8 + 1 / cell) { x0 = ant.x; y0 = ant.y; n0x = ant.uy; n0y = -ant.ux; }
+          }
+          if (ux !== 0 || uy !== 0) {
+            const feitas = pintar(x0 - hw * n0x, y0 - hw * n0y, x0 + hw * n0x, y0 + hw * n0y, x1 + hw * n1x, y1 + hw * n1y, x1 - hw * n1x, y1 - hw * n1y);
+            // faixa mais estreita que a célula (seção de bico): garante a célula do meio
+            if (!feitas) { const ix = Math.floor((x0 + x1) / 2), iy = Math.floor((y0 + y1) / 2); if (ix >= 0 && ix < nx && iy >= 0 && iy < ny) celula(iy * nx + ix); }
+          } else { const ix = Math.floor(x1), iy = Math.floor(y1); if (ix >= 0 && ix < nx && iy >= 0 && iy < ny) celula(iy * nx + ix); }
+        }
+        if (ux !== 0 || uy !== 0) { if (ant) { ant.x = x1; ant.y = y1; ant.ux = ux; ant.uy = uy; ant.w = w; } else trilhas.set(chave, { x: x1, y: y1, ux, uy, w }); }
+        i++; p += tam;
+      }
+      resto = buf.slice(p);
+    };
+
+    const terminar = (meta: Record<string, unknown> | null): string | null => {
+      // dose somada: a média desta operação entra no acumulado, e a célula fica livre para a operação seguinte
+      for (const l of L) {
+        const { acum, soma, n } = l, conta = l === L[0];
+        if (acum) for (let k = 0; k < N; k++) if (n[k]) { if (conta && acum[k]! > 0) cruzadas++; acum[k] = acum[k]! + soma[k]! / n[k]!; soma[k] = 0; n[k] = 0; }
+      }
+      meta1 ??= meta;
+      const attrs: Record<string, Atributo> = {};
+      for (const a of ((meta?.["DataAttributes"] as Atributo[] | undefined) ?? [])) attrs[a.Name] = a;
+      for (const l of L) l.attr ??= attrs[l.nome];
+      if (/seed/i.test(String(meta?.["Operation"] ?? ""))) ehPlantio = true;
+      const usoMaq = (meta?.["MachineUsage"] as Record<string, { MachineName?: string; MachineSerial?: string; OperatorName?: string }> | undefined) ?? {};
+      for (const [id, n] of Object.entries(maqN)) {
+        const nome = usoMaq[id]?.MachineName ?? `Máquina ${id}`, serie = usoMaq[id]?.MachineSerial ?? "";
+        const k = `${nome}|${serie}`, ja = maquinas.get(k);
+        if (ja) ja.pontos += n;
+        else maquinas.set(k, { id, nome, serie, operador: (usoMaq[id]?.OperatorName ?? "").trim(), pontos: n });
+      }
+      for (const p of ((meta?.["Products"] as { ProductName?: string }[] | undefined) ?? [])) if (p.ProductName) produtos.add(p.ProductName);
+      return temFim ? dec.decode(fimArq) : null;
+    };
+    return { processar, terminar };
   };
 
-  const finalizar = (meta: Record<string, unknown> | null): MapaOperacao => {
-    if (!hdr || !L.length) throw new Error("Arquivo de atributos vazio.");
-    const attrs: Record<string, Atributo> = {};
-    for (const a of ((meta?.["DataAttributes"] as Atributo[] | undefined) ?? [])) attrs[a.Name] = a;
-    const ehPlantio = /seed/i.test(String(meta?.["Operation"] ?? ""));
-    const camadas: Camada[] = L.map(({ c, soma, n }) => {
-      const a = attrs[c.nome], proprio = CAMADAS_VAR[c.nome], conv = proprio?.fator?.[a?.Unit ?? ""];
-      const v = soma, por = conv?.por ?? 1; // média por célula, no próprio vetor (economiza memória)
-      for (let k = 0; k < N; k++) v[k] = n[k] ? (soma[k]! / n[k]!) * por : 0;
-      const rotulo = c.nome === "AppliedRate" ? (ehPlantio ? "População plantada" : "Taxa aplicada") : c.nome === "TargetRate" ? (ehPlantio ? "População alvo" : "Taxa alvo") : proprio?.rotulo ?? a?.Description ?? c.nome;
-      return { chave: c.nome, rotulo, unidade: conv?.unidade ?? unidadeLegivel(a?.Unit), valores: v };
+  const finalizar = (): MapaOperacao => {
+    if (!L.length) throw new Error("Arquivo de atributos vazio.");
+    // só vale chamar de dose somada quando houve mesmo passada de uma operação sobre a outra (0,2 ha e 1 % da área coberta)
+    const doseSomada = !!somaDoses && cruzadas * cell * cell >= 2000 && cruzadas >= 0.01 * cob;
+    const camadas: Camada[] = L.map(({ nome, soma, n, acum, attr: a }) => {
+      const proprio = CAMADAS_VAR[nome], conv = proprio?.fator?.[a?.Unit ?? ""];
+      const v = acum ?? soma, por = conv?.por ?? 1; // valor por célula, no próprio vetor (economiza memória)
+      if (acum) { if (por !== 1) for (let k = 0; k < N; k++) acum[k] = acum[k]! * por; }
+      else for (let k = 0; k < N; k++) v[k] = n[k] ? (soma[k]! / n[k]!) * por : 0;
+      const rotulo = nome === "AppliedRate" ? (ehPlantio ? "População plantada" : doseSomada ? "Dose aplicada" : "Taxa aplicada") : nome === "TargetRate" ? (ehPlantio ? "População alvo" : doseSomada ? "Dose alvo" : "Taxa alvo") : proprio?.rotulo ?? a?.Description ?? nome;
+      return { chave: nome, rotulo, unidade: conv?.unidade ?? unidadeLegivel(a?.Unit), valores: v };
     });
-    const usoMaq = (meta?.["MachineUsage"] as Record<string, { MachineName?: string; MachineSerial?: string; OperatorName?: string }> | undefined) ?? {};
-    const maquinas = Object.entries(maqN).map(([id, n]) => ({
-      id, pontos: n, nome: usoMaq[id]?.MachineName ?? `Máquina ${id}`, serie: usoMaq[id]?.MachineSerial ?? "", operador: (usoMaq[id]?.OperatorName ?? "").trim(),
-    }));
-    const prods = (meta?.["Products"] as { ProductName?: string }[] | undefined) ?? [];
-    const temTaxa = st.areaM2 > 0 && L[0]!.c.nome === "AppliedRate";
+    const temTaxa = st.areaM2 > 0 && L[0]!.nome === "AppliedRate";
     const taxaMed = temTaxa ? st.somaApond / st.areaM2 : null;
     const dp = temTaxa && taxaMed != null ? Math.sqrt(Math.max(0, st.somaA2pond / st.areaM2 - taxaMed * taxaMed)) : null;
     const comAlvo = temTaxa && st.alvoM2 > 0;
     const cobHa = (cob * cell * cell) / 10000, brutaHa = st.areaM2 / 10000;
-    // onde a máquina passou, em grade grossa (para o desenho da localização no talhão)
-    const bits = new Uint8Array((COB * COB) / 8), n0 = L[0]!.n;
-    for (let y = 0; y < ny; y++) { const gy = Math.floor((y * COB) / ny); for (let x = 0; x < nx; x++) if (n0[y * nx + x]) { const b = gy * COB + Math.floor((x * COB) / nx); bits[b >> 3] = bits[b >> 3]! | (1 << (b & 7)); } }
+    // onde as máquinas passaram, em grade grossa (para o desenho da localização no talhão)
+    const bits = new Uint8Array((COB * COB) / 8), v0 = camadas[0]!.valores;
+    for (let y = 0; y < ny; y++) { const gy = Math.floor((y * COB) / ny); for (let x = 0; x < nx; x++) if (v0[y * nx + x]! > 0) { const b = gy * COB + Math.floor((x * COB) / nx); bits[b >> 3] = bits[b >> 3]! | (1 << (b & 7)); } }
     let bin = ""; for (const b of bits) bin += String.fromCharCode(b);
     return {
-      nx, ny, cellM: cell, bbox: [minLon, minLat, maxLon, maxLat], camadas, maquinas, meta, contorno: anel, recorte, cobertura: anel ? btoa(bin) : null,
-      produto: prods.map((p) => p.ProductName).filter(Boolean).join(", "),
+      nx, ny, cellM: cell, bbox: [minLon, minLat, maxLon, maxLat], camadas, maquinas: [...maquinas.values()], meta: meta1, contorno: anel, recorte, cobertura: anel ? btoa(bin) : null,
+      produto: [...produtos].join(", "), ...(doseSomada ? { doseSomada } : {}),
       stats: {
-        pontos: nPts, validos: st.validos, descartados: st.descartados,
+        pontos, validos: st.validos, descartados: st.descartados,
         areaBrutaHa: brutaHa, areaCoberturaHa: cobHa, sobreposicaoPct: brutaHa > 0 ? Math.max(0, (1 - cobHa / brutaHa) * 100) : null, volumeL: st.vol,
         taxaMediaPond: taxaMed, taxaAlvoPond: comAlvo ? st.somaTpond / st.alvoM2 : null, cvPct: taxaMed && dp != null ? (dp / taxaMed) * 100 : null,
         dentro5Pct: comAlvo ? (st.d5 / st.alvoM2) * 100 : null, dentro10Pct: comAlvo ? (st.d10 / st.alvoM2) * 100 : null, dentro20Pct: comAlvo ? (st.d20 / st.alvoM2) * 100 : null,
-        velMedia: st.velN ? st.velS / st.velN : null, elevMedia: st.elN ? st.elS / st.elN : null, combustivelL: cFu ? st.fuS : null,
+        velMedia: st.velN ? st.velS / st.velN : null, elevMedia: st.elN ? st.elS / st.elN : null, combustivelL: comCombustivel ? st.fuS : null,
         temp: st.atN ? st.atS / st.atN : null, umidade: st.huN ? st.huS / st.huN : null, deltaT: st.dtN ? st.dtS / st.dtN : null,
         condPct: st.cN ? (Math.max(st.atN, st.huN) / st.cN) * 100 : null,
         precisaoPct: comAlvo ? (st.d20 / st.alvoM2) * 100 : null,
@@ -487,7 +575,14 @@ export function criarProcessador(shp: Uint8Array, contorno: number[][][] | null)
       },
     };
   };
-  return { processar, finalizar };
+  return { arquivo, finalizar };
+}
+
+/** Uma operação só (um arquivo): posições (.shp, inteiro) e atributos (.dbf, em fluxo). */
+export function criarProcessador(shp: Uint8Array, contorno: number[][][] | null): Processador {
+  const g = criarGrade([caixaDoShp(shp) ?? [0, 0, 0, 0]], contorno);
+  const a = g.arquivo(shp);
+  return { processar: a.processar, finalizar: (meta) => { a.terminar(meta); return g.finalizar(); } };
 }
 
 const lerMeta = (b: Uint8Array | null): Record<string, unknown> | null => {
@@ -527,10 +622,11 @@ async function lerEmUmPedido(r: Response, contorno: number[][][] | null, prog: P
     unz.push(value, false);
     if (erro) { await rd.cancel().catch(() => undefined); throw erro; }
     lido += value.length;
-    if (foraDeOrdem || lido > INTEIRO_ATE) { await rd.cancel().catch(() => undefined); return null; }
+    if (foraDeOrdem || lido > INTEIRO_ATE) { await rd.cancel().catch(() => undefined); contarMapa(lido, true); return null; }
     if (lido >= prox) { prog("Montando o mapa…", total ? 0.12 + 0.85 * Math.min(1, lido / total) : undefined); prox = lido + 262144; await sleep(0); }
   }
   unz.push(new Uint8Array(0), true);
+  contarMapa(lido, true);
   if (erro) throw erro;
   if (!proc) throw new Error("O arquivo não traz as camadas de pontos (shp/dbf).");
   return (proc as Processador).finalizar(lerMeta(metaB));
@@ -586,6 +682,117 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
   if (!tam) throw new Error("Tamanho do arquivo desconhecido.");
   if (tam > limiteBytes) throw new ArquivoGrande(tam);
   return lerEmPedacos(op, tk, tam, contorno, prog, signal);
+}
+
+/** Lê um ZIP que já está inteiro na memória, em fatias (a tela não trava). Só as partes pedidas são descompactadas. */
+async function percorrerZip(zip: Uint8Array, h: { shp?: (b: Uint8Array) => void; dbf?: (c: Uint8Array) => void; meta?: (b: Uint8Array) => void }, passo?: (fracao: number) => void): Promise<void> {
+  let erro: unknown = null;
+  const juntar = (alvo: (b: Uint8Array) => void) => {
+    const partes: Uint8Array[] = []; let n = 0;
+    return (e: unknown, c: Uint8Array, fim: boolean) => {
+      if (e) { erro = e; return; }
+      partes.push(c); n += c.length;
+      if (fim) { const b = new Uint8Array(n); let o = 0; for (const x of partes) { b.set(x, o); o += x.length; } try { alvo(b); } catch (x) { erro = x; } }
+    };
+  };
+  const unz = new Unzip();
+  unz.register(UnzipInflate);
+  unz.onfile = (f) => {
+    const nome = f.name.toLowerCase();
+    if (nome.endsWith(".shp") && h.shp) { f.ondata = juntar(h.shp); f.start(); }
+    else if (nome.endsWith(".dbf") && h.dbf) {
+      const dbf = h.dbf;
+      f.ondata = (e, c) => { if (e) { erro = e; return; } if (!erro) { try { dbf(c); } catch (x) { erro = x; } } };
+      f.start();
+    } else if (nome.endsWith("metadata.json") && h.meta) { f.ondata = juntar(h.meta); f.start(); }
+  };
+  const FATIA = 262144;
+  for (let o = 0; o < zip.length; o += FATIA) {
+    unz.push(zip.subarray(o, Math.min(o + FATIA, zip.length)), false);
+    if (erro) throw erro;
+    passo?.(Math.min(1, (o + FATIA) / zip.length));
+    await sleep(0);
+  }
+  unz.push(new Uint8Array(0), true);
+  if (erro) throw erro;
+}
+
+/** Quantas operações cabem num mapa só (o pedido de preparo à John Deere aceita 12 por vez). */
+export const MAX_OPS = 12;
+
+/** Espera a John Deere terminar de preparar os arquivos de todas as operações: um pedido por rodada, para todas juntas. */
+async function esperarProntas(ops: string[], tk: string, prog: Progresso, signal?: AbortSignal): Promise<void> {
+  const t0 = Date.now();
+  for (;;) {
+    const r = await fetch(FN_URL, { method: "POST", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" }, body: JSON.stringify({ ops }), signal: signal ?? null });
+    if (!r.ok) throw await erroDaResposta(r);
+    const est = ((await r.json().catch(() => ({}))) as { estados?: Record<string, string> }).estados ?? {};
+    const faltam = ops.filter((o) => est[o] !== "pronto");
+    if (!faltam.length) return;
+    const ruim = faltam.find((o) => est[o] !== "gerando");
+    if (ruim) throw new Error(est[ruim] ? `A John Deere respondeu "${est[ruim]}" para uma das operações deste talhão.` : "Uma das operações deste talhão não está no seu acesso.");
+    if (Date.now() - t0 > 420_000) throw new Error("A John Deere ainda está preparando os dados. Tente de novo em alguns minutos.");
+    const seg = Math.round((Date.now() - t0) / 1000);
+    prog(`A John Deere está preparando os dados: ${ops.length - faltam.length} de ${ops.length} operações prontas (${seg < 90 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`})…`, Math.min(0.1, seg / 2400));
+    await sleep(seg < 30 ? 5000 : 10000);
+  }
+}
+
+/**
+ * Mapa do talhão: soma numa grade só os arquivos de todas as operações dadas (as máquinas, os dias e as operações
+ * da John Deere que formam o mesmo trabalho no talhão). Com uma operação só, segue o caminho de sempre.
+ * `limiteBytes` vale para a soma dos arquivos.
+ */
+export async function carregarMapaTalhao(ops: string[], prog: Progresso, signal?: AbortSignal, contorno: number[][][] | null = null, limiteBytes = Infinity): Promise<MapaOperacao> {
+  if (ops.length === 1) return carregarMapa(ops[0]!, prog, signal, contorno, limiteBytes);
+  if (!ops.length || ops.length > MAX_OPS) throw new Error("Quantidade de operações fora do que o mapa aceita.");
+  const tk = await tokenUsuario();
+  prog(`Pedindo à John Deere os dados das ${ops.length} operações deste talhão…`);
+  await esperarProntas(ops, tk, prog, signal);
+  const rs = await Promise.all(ops.map((op) => pedirPronto(op, tk, prog, undefined, signal)));
+  const soltar = () => Promise.all(rs.map((r) => r.body?.cancel().catch(() => undefined)));
+  const tams = rs.map((r) => Number(r.headers.get("content-length")) || 0), total = tams.reduce((a, b) => a + b, 0);
+  if (total > limiteBytes) { await soltar(); throw new ArquivoGrande(total); }
+  if (tams.some((t) => t > INTEIRO_ATE)) { await soltar(); throw new Error("Uma das operações deste talhão é grande demais para entrar no mapa único."); }
+  prog("Baixando os dados…", 0.12);
+  let lido = 0;
+  const zips = await Promise.all(rs.map(async (r) => {
+    if (!r.body) throw new Error("Resposta sem corpo.");
+    const rd = r.body.getReader(), partes: Uint8Array[] = [];
+    let n = 0;
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      partes.push(value); n += value.length; lido += value.length;
+      prog("Baixando os dados…", 0.12 + 0.38 * Math.min(1, lido / (total || lido)));
+    }
+    const z = new Uint8Array(n);
+    let o = 0;
+    for (const x of partes) { z.set(x, o); o += x.length; }
+    return z;
+  }));
+  contarMapa(lido, true);
+  // 1ª passada: as posições de cada arquivo, para a moldura comum; 2ª: os atributos, somados na mesma grade
+  const shps: (Uint8Array | null)[] = [];
+  for (const z of zips) {
+    let s: Uint8Array | null = null;
+    await percorrerZip(z, { shp: (b) => { s = b; } });
+    shps.push(s && caixaDoShp(s) ? s : null);
+  }
+  const com = shps.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
+  if (!com.length) throw new Error("As operações deste talhão não trazem pontos para o mapa.");
+  const g = criarGrade(com.map((i) => caixaDoShp(shps[i]!)!), contorno);
+  const fimPorOp: Record<string, string> = {};
+  for (let k = 0; k < com.length; k++) {
+    const i = com[k]!, a = g.arquivo(shps[i]!);
+    let metaB: Uint8Array | null = null;
+    await percorrerZip(zips[i]!, { dbf: a.processar, meta: (b) => { metaB = b; } }, (f) => prog(`Montando o mapa do talhão (${k + 1} de ${com.length})…`, 0.5 + (0.47 * (k + f)) / com.length));
+    const fim = a.terminar(lerMeta(metaB));
+    if (fim) fimPorOp[ops[i]!] = fim;
+  }
+  const m = g.finalizar();
+  m.fimPorOp = fimPorOp;
+  return m;
 }
 
 // ---------------------------------------------------------------- legenda e imagem
@@ -798,21 +1005,31 @@ export function renderizarLocalizacao(m: MapaOperacao): string | null {
 // ---------------------------------------------------------------------------------------------
 
 const BUCKET = "mapas-operacao";
-const CACHE_V = "v2"; // mude ao alterar fórmulas/visual do mapa: invalida os mapas guardados
+const CACHE_V = "v3"; // mude ao alterar fórmulas/visual do mapa: invalida os mapas guardados
 
 type SemImagem = Pick<Imagem, "classes" | "casas" | "media">;
 /** Mapa guardado: totais + legenda de cada camada; as imagens são buscadas uma a uma, quando a camada é aberta. */
 export interface MapaGuardado { mapa: MapaOperacao; imgs: SemImagem[]; pasta: string }
 
 const blobParaDataUrl = (b: Blob) => new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(b); });
+const resumoDe = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };
 
-/** Lê o mapa guardado desta operação (ou null se não existir / o bucket não estiver disponível). */
-export async function lerCache(op: string): Promise<MapaGuardado | null> {
+/** Operações de um mapa, sem repetir e sempre na mesma ordem: é a lista que identifica o mapa guardado. */
+export const ordenarOps = (ops: string[]) => [...new Set(ops)].sort();
+/**
+ * Pasta do mapa guardado. Começa sempre por uma operação: é por ela que o Storage confere se a pessoa pode ver o mapa.
+ * Uma operação só: a pasta dela. Várias (mapa do talhão): uma subpasta com o resumo da lista.
+ */
+const pastaDe = (ops: string[]) => (ops.length === 1 ? `${ops[0]}/${CACHE_V}` : `${ops[0]}/${CACHE_V}/t${resumoDe(ops.join(","))}`);
+
+/** Lê o mapa guardado destas operações (ou null se não existir / o bucket não estiver disponível). */
+export async function lerCache(ops: string[]): Promise<MapaGuardado | null> {
   try {
     const sb = getSupabase();
-    if (!sb) return null;
-    const { data, error } = await sb.storage.from(BUCKET).download(`${op}/${CACHE_V}/meta.json`);
+    if (!sb || !ops.length) return null;
+    const { data, error } = await sb.storage.from(BUCKET).download(`${pastaDe(ops)}/meta.json`);
     if (error || !data) return null;
+    contarMapa(data.size, false);
     const j = JSON.parse(await data.text()) as { mapa: Omit<MapaOperacao, "camadas"> & { camadas: Omit<Camada, "valores">[] }; imgs: SemImagem[]; pasta: string };
     if (!j.pasta || !j.imgs?.length) return null;
     return { mapa: { ...j.mapa, camadas: j.mapa.camadas.map((c) => ({ ...c, valores: new Float32Array(0) })) }, imgs: j.imgs, pasta: j.pasta };
@@ -822,12 +1039,13 @@ export async function lerCache(op: string): Promise<MapaGuardado | null> {
 }
 
 /** Imagem de uma camada do mapa guardado: busca as cores (arquivo pequeno) e redesenha o mapa com contorno, escala e norte. */
-export async function lerImagemGuardada(op: string, g: MapaGuardado, i: number): Promise<Imagem | null> {
+export async function lerImagemGuardada(ops: string[], g: MapaGuardado, i: number): Promise<Imagem | null> {
   try {
     const sb = getSupabase(), im = g.imgs[i];
     if (!sb || !im) return null;
-    const r = await sb.storage.from(BUCKET).download(`${op}/${CACHE_V}/${g.pasta}/${i}.png`);
+    const r = await sb.storage.from(BUCKET).download(`${pastaDe(ops)}/${g.pasta}/${i}.png`);
     if (r.error || !r.data) return null;
+    contarMapa(r.data.size, false);
     const mini = await blobParaDataUrl(r.data);
     const fig = await new Promise<HTMLImageElement>((ok, no) => { const x = new Image(); x.onload = () => ok(x); x.onerror = () => no(new Error("imagem")); x.src = mini; });
     return { ...im, ...comporMapa(g.mapa, fig), mini };
@@ -836,33 +1054,42 @@ export async function lerImagemGuardada(op: string, g: MapaGuardado, i: number):
   }
 }
 
-/** O mapa guardado ainda vale? Vale enquanto a máquina não mandou ponto mais novo que o último dele. */
-export function guardadoVale(g: MapaGuardado, ultimoPonto: string | null | undefined): boolean {
-  const fim = g.mapa.stats.fimIso ? Date.parse(g.mapa.stats.fimIso) : NaN, ult = ultimoPonto ? Date.parse(ultimoPonto) : NaN;
-  if (!Number.isFinite(fim)) return false;
-  return !Number.isFinite(ult) || fim >= ult - 180_000;
+/**
+ * O mapa guardado ainda vale? Vale enquanto nenhuma das operações dele recebeu ponto mais novo que o último que ele tem.
+ * `ultimos`: operação → hora do último ponto que o VAR conhece dela.
+ */
+export function guardadoVale(g: MapaGuardado, ultimos: Record<string, string | null | undefined>): boolean {
+  const geral = g.mapa.stats.fimIso ? Date.parse(g.mapa.stats.fimIso) : NaN;
+  if (!Number.isFinite(geral)) return false;
+  for (const [op, u] of Object.entries(ultimos)) {
+    const ult = u ? Date.parse(u) : NaN;
+    if (!Number.isFinite(ult)) continue;
+    const doArquivo = g.mapa.fimPorOp?.[op], fim = doArquivo ? Date.parse(doArquivo) : geral;
+    if (!(fim >= ult - 180_000)) return false;
+  }
+  return true;
 }
 
 /**
  * Guarda o mapa pronto para as próximas aberturas (de qualquer usuário, em qualquer aparelho).
- * As imagens ficam numa pasta com a hora do último ponto: se a operação continuar, o mapa novo vai para outra pasta. Falhas são ignoradas.
+ * As imagens ficam numa pasta com a hora do último ponto: se o trabalho continuar, o mapa novo vai para outra pasta. Falhas são ignoradas.
  */
-export async function gravarCache(op: string, m: MapaOperacao, imagem: (i: number) => Imagem): Promise<boolean> {
+export async function gravarCache(ops: string[], m: MapaOperacao, imagem: (i: number) => Imagem): Promise<boolean> {
   try {
     const sb = getSupabase();
-    if (!sb || !m.stats.fimIso) return false;
-    const pasta = m.stats.fimIso.replace(/\D/g, "").slice(0, 14);
+    if (!sb || !ops.length || !m.stats.fimIso) return false;
+    const base = pastaDe(ops), pasta = m.stats.fimIso.replace(/\D/g, "").slice(0, 14);
     const imgs: SemImagem[] = [];
     for (let i = 0; i < m.camadas.length; i++) {
       await sleep(0);
       const { mini, classes, casas, media } = imagem(i);
       const blob = await (await fetch(mini)).blob();
-      const up = await sb.storage.from(BUCKET).upload(`${op}/${CACHE_V}/${pasta}/${i}.png`, blob, { upsert: true, contentType: "image/png", cacheControl: "31536000" });
+      const up = await sb.storage.from(BUCKET).upload(`${base}/${pasta}/${i}.png`, blob, { upsert: true, contentType: "image/png", cacheControl: "31536000" });
       if (up.error) return false;
       imgs.push({ classes, casas, media });
     }
     const mapa = { ...m, camadas: m.camadas.map(({ chave, rotulo, unidade }) => ({ chave, rotulo, unidade })) };
-    const up = await sb.storage.from(BUCKET).upload(`${op}/${CACHE_V}/meta.json`, new Blob([JSON.stringify({ mapa, imgs, pasta })], { type: "application/json" }), { upsert: true, contentType: "application/json", cacheControl: "30" });
+    const up = await sb.storage.from(BUCKET).upload(`${base}/meta.json`, new Blob([JSON.stringify({ mapa, imgs, pasta })], { type: "application/json" }), { upsert: true, contentType: "application/json", cacheControl: "30" });
     return !up.error;
   } catch {
     return false;
@@ -875,7 +1102,7 @@ const pedidas = new Set<string>();
  * sem a espera de geração. Cada operação é pedida uma vez enquanto o VAR estiver aberto.
  */
 export function prepararMapas(ops: string[]) {
-  const novas = [...new Set(ops)].filter((o) => o && !pedidas.has(o)).slice(0, 12);
+  const novas = [...new Set(ops)].filter((o) => o && !pedidas.has(o)).slice(0, MAX_OPS);
   if (!novas.length) return;
   novas.forEach((o) => pedidas.add(o));
   void (async () => {

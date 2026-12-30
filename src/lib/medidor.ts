@@ -2,15 +2,17 @@
 const CHAVE = "hubgms:uso";
 let bytes = 0;
 let reqs = 0;
+/** Parte de `bytes` que foi mapa de operação (arquivo da John Deere e mapa guardado). */
+let mapas = 0;
 
 if (typeof window !== "undefined") {
   try {
-    const g = JSON.parse(window.localStorage.getItem(CHAVE) ?? "null") as { bytes?: number; reqs?: number } | null;
-    bytes = Number(g?.bytes ?? 0) || 0; reqs = Number(g?.reqs ?? 0) || 0;
+    const g = JSON.parse(window.localStorage.getItem(CHAVE) ?? "null") as { bytes?: number; reqs?: number; mapas?: number } | null;
+    bytes = Number(g?.bytes ?? 0) || 0; reqs = Number(g?.reqs ?? 0) || 0; mapas = Number(g?.mapas ?? 0) || 0;
     window.localStorage.removeItem(CHAVE);
   } catch { /* navegador sem armazenamento */ }
   window.addEventListener("pagehide", () => {
-    try { if (bytes || reqs) window.localStorage.setItem(CHAVE, JSON.stringify({ bytes, reqs })); } catch { /* idem */ }
+    try { if (bytes || reqs) window.localStorage.setItem(CHAVE, JSON.stringify({ bytes, reqs, mapas })); } catch { /* idem */ }
   });
 }
 
@@ -27,9 +29,18 @@ export function contarResposta(res: Response): void {
   reqs++;
   void res.clone().arrayBuffer().then(tamanhoGzip).then((t) => { bytes += t + 600; }).catch(() => undefined);
 }
-export function retirarUso(): { bytes: number; reqs: number } {
-  const u = { bytes: Math.round(bytes), reqs };
-  bytes = 0; reqs = 0;
+/**
+ * Mapa de operação baixado. `fora` = veio pela função jd-mapa, que não passa pelo medidor das chamadas ao banco:
+ * entra também no total. O mapa guardado (Storage) já está no total; aqui só é marcado como mapa.
+ */
+export function contarMapa(n: number, fora: boolean): void {
+  if (!(n > 0)) return;
+  mapas += n;
+  if (fora) { bytes += n + 600; reqs++; }
+}
+export function retirarUso(): { bytes: number; reqs: number; mapas: number } {
+  const u = { bytes: Math.round(bytes), reqs, mapas: Math.round(mapas) };
+  bytes = 0; reqs = 0; mapas = 0;
   return u;
 }
-export function devolverUso(u: { bytes: number; reqs: number }): void { bytes += u.bytes; reqs += u.reqs; }
+export function devolverUso(u: { bytes: number; reqs: number; mapas: number }): void { bytes += u.bytes; reqs += u.reqs; mapas += u.mapas; }

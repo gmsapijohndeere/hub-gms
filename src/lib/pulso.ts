@@ -23,7 +23,7 @@ export async function buscarPulso(): Promise<Pulso> {
   const c = getSupabase();
   if (!c) throw new Error("não conectado");
   const uso = retirarUso();
-  const { data, error } = await c.rpc("app_pulso", { p_bytes: uso.bytes, p_requisicoes: uso.reqs });
+  const { data, error } = await c.rpc("app_pulso2", { p_bytes: uso.bytes, p_requisicoes: uso.reqs, p_mapas: uso.mapas });
   if (error || !data) { devolverUso(uso); throw new Error(error?.message ?? "sem resposta do banco"); }
   const r = data as Record<string, unknown>;
   recente = {

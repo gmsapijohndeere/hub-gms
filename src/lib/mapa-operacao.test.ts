@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { criarProcessador, guardadoVale, limitesDasClasses, type MapaGuardado } from "./mapa-operacao";
+import { caixaDoShp, criarGrade, criarProcessador, guardadoVale, limitesDasClasses, type MapaGuardado } from "./mapa-operacao";
 
 /** Shapefile de pontos (só o que o leitor usa: tipo, moldura e um ponto por registro). */
 function shp(pts: [number, number][]): Uint8Array {
@@ -93,11 +93,75 @@ describe("mapa da operação", () => {
     expect(limitesDasClasses(Float32Array.from(Array.from({ length: 500 }, (_, i) => 18 + (i % 50) / 10)).sort(), 7).casas).toBe(1);
   });
 
-  it("mapa guardado vale até a máquina mandar ponto mais novo", () => {
-    const g = (fimIso: string | null) => ({ mapa: { stats: { fimIso } } }) as unknown as MapaGuardado;
-    expect(guardadoVale(g("2026-12-29T12:21:58.795Z"), "2026-12-29T12:21:58+00:00")).toBe(true);
-    expect(guardadoVale(g("2026-12-29T12:21:58.795Z"), "2026-12-29T15:40:00+00:00")).toBe(false);
-    expect(guardadoVale(g("2026-12-29T12:21:58.795Z"), null)).toBe(true);
-    expect(guardadoVale(g(null), null)).toBe(false);
+  it("mapa guardado vale até uma das operações dele mandar ponto mais novo", () => {
+    const g = (fimIso: string | null, fimPorOp?: Record<string, string>) => ({ mapa: { stats: { fimIso }, fimPorOp } }) as unknown as MapaGuardado;
+    expect(guardadoVale(g("2026-12-29T12:21:58.795Z"), { a: "2026-12-29T12:21:58+00:00" })).toBe(true);
+    expect(guardadoVale(g("2026-12-29T12:21:58.795Z"), { a: "2026-12-29T15:40:00+00:00" })).toBe(false);
+    expect(guardadoVale(g("2026-12-29T12:21:58.795Z"), { a: null })).toBe(true);
+    expect(guardadoVale(g(null), {})).toBe(false);
+    // mapa do talhão: a operação mais antiga continuou depois de o mapa ser guardado
+    const talhao = g("2026-12-29T22:11:05.000Z", { a: "2026-12-29T12:21:58.000Z", b: "2026-12-29T22:11:05.000Z" });
+    expect(guardadoVale(talhao, { a: "2026-12-29T12:21:58+00:00", b: "2026-12-29T22:11:05+00:00" })).toBe(true);
+    expect(guardadoVale(talhao, { a: "2026-12-29T14:00:00+00:00", b: "2026-12-29T22:11:05+00:00" })).toBe(false);
+  });
+
+  it("mapa do talhão: duas operações somadas na mesma grade, cada máquina uma vez", () => {
+    // duas faixas de 100 m × 30 m lado a lado (uma por arquivo), a segunda com o dobro da taxa
+    const a = Array.from({ length: 20 }, (_, i): [number, number] => [LON, LAT + ((i + 1) * 5) / KY]);
+    const b = a.map(([x, y]): [number, number] => [x + 30 / KX, y]);
+    const g = criarGrade([caixaDoShp(shp(a))!, caixaDoShp(shp(b))!], null);
+    const lin = (taxa: number, alvo: number, h: number) => (_: unknown, i: number) => [0, 5, 30, 1, taxa, alvo, 1, 18, `2026-12-29T${h}:00:${String(i).padStart(2, "0")}.000Z`];
+    const fa = g.arquivo(shp(a));
+    fa.processar(dbf(CAMPOS, a.map(lin(100, 100, 11))));
+    expect(fa.terminar({ MachineUsage: { 1: { MachineName: "TR 171" } }, Products: [{ ProductName: "KCL -R1" }] })).toBe("2026-12-29T11:00:19.000Z");
+    const fb = g.arquivo(shp(b));
+    fb.processar(dbf(CAMPOS, b.map(lin(200, 200, 15))));
+    expect(fb.terminar({ MachineUsage: { 1: { MachineName: "Caminhão Coletor" } }, Products: [{ ProductName: "KCL" }] })).toBe("2026-12-29T15:00:19.000Z");
+    const m = g.finalizar();
+    expect(m.stats.pontos).toBe(40);
+    expect(m.stats.areaBrutaHa).toBeCloseTo(0.6, 3);
+    expect(m.stats.areaCoberturaHa).toBeGreaterThan(0.58);
+    expect(m.stats.sobreposicaoPct ?? 0).toBeLessThan(3);
+    expect(m.stats.taxaMediaPond).toBeCloseTo(150, 6);
+    expect(m.stats.inicioIso).toBe("2026-12-29T11:00:00.000Z");
+    expect(m.stats.fimIso).toBe("2026-12-29T15:00:19.000Z");
+    expect(m.maquinas.map((q) => q.nome).sort()).toEqual(["Caminhão Coletor", "TR 171"]);
+    expect(m.produto).toBe("KCL -R1, KCL");
+    // as duas faixas estão no mapa: metade das células pintadas com ~100 e metade com ~200
+    const v = Array.from(m.camadas[0]!.valores).filter((x) => x > 0);
+    expect(v.filter((x) => x < 150).length / v.length).toBeGreaterThan(0.45);
+    expect(v.filter((x) => x > 150).length / v.length).toBeGreaterThan(0.45);
+  });
+
+  it("mapa do talhão: onde duas operações de aplicação passaram, a dose é a soma (e a área coberta conta uma vez)", () => {
+    const pts = Array.from({ length: 20 }, (_, i): [number, number] => [LON, LAT + ((i + 1) * 5) / KY]);
+    const ida = shp([...pts, ...pts]); // cada operação passa duas vezes na mesma faixa: dentro dela vale a média
+    const g = criarGrade([caixaDoShp(ida)!, caixaDoShp(ida)!], null);
+    for (const [taxa, alvo, h] of [[100, 100, 11], [200, 200, 15]] as const) {
+      const f = g.arquivo(ida);
+      f.processar(dbf(CAMPOS, [...pts, ...pts].map((_, i) => [0, 5, 30, i < 20 ? 1 : 2, taxa, alvo, 1, 18, `2026-12-29T${h}:0${i < 20 ? 0 : 1}:${String(i % 20).padStart(2, "0")}.000Z`])));
+      f.terminar(null);
+    }
+    const m = g.finalizar();
+    expect(m.stats.areaBrutaHa).toBeCloseTo(1.2, 3); // 2 operações × 2 passadas × 0,3 ha
+    expect(m.stats.areaCoberturaHa).toBeGreaterThan(0.29);
+    expect(m.stats.areaCoberturaHa).toBeLessThan(0.31);
+    const dose = Array.from(m.camadas[0]!.valores).filter((x) => x > 0), alvo = Array.from(m.camadas[1]!.valores).filter((x) => x > 0);
+    expect(Math.min(...dose)).toBeCloseTo(300, 3);
+    expect(Math.max(...dose)).toBeCloseTo(300, 3);
+    expect(Math.max(...alvo)).toBeCloseTo(300, 3);
+    // a velocidade não soma
+    expect(Math.max(...m.camadas[2]!.valores)).toBeCloseTo(18, 3);
+  });
+
+  it("o talhão aparece inteiro mesmo quando o trabalho pegou só uma parte dele", () => {
+    const pts = Array.from({ length: 40 }, (_, i): [number, number] => [LON, LAT + ((i + 1) * 5) / KY]);
+    const talhao = [[[LON - 300 / KX, LAT - 50 / KY], [LON + 100 / KX, LAT - 50 / KY], [LON + 100 / KX, LAT + 600 / KY], [LON - 300 / KX, LAT + 600 / KY]]];
+    const p = criarProcessador(shp(pts), talhao);
+    p.processar(dbf(CAMPOS, pts.map((_, i) => [0, 5, 30, 1, 100, 100, 1, 18, `2026-12-29T11:00:${String(i).padStart(2, "0")}.000Z`])));
+    const m = p.finalizar(null);
+    expect(m.recorte).toBe(false);
+    expect(m.nx * m.cellM).toBeGreaterThan(400);
+    expect(m.ny * m.cellM).toBeGreaterThan(650);
   });
 });

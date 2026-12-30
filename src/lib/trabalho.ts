@@ -29,15 +29,16 @@ export type TrabalhoDia = {
 
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
 
-export async function listTrabalhoDia(ini: string, fim: string): Promise<TrabalhoDia[]> {
+/** `so`: devolve só as linhas de um talhão (o filtro roda no banco: a resposta vem pequena). */
+export async function listTrabalhoDia(ini: string, fim: string, so?: { fazenda: string; talhao: string }): Promise<TrabalhoDia[]> {
   const sb = getSupabase();
   if (!sb) throw new Error("não conectado");
   const out: Record<string, unknown>[] = [];
   const page = 1000;
   for (let from = 0; from < 20000; from += page) {
-    const { data, error } = await sb
-      .rpc("app_trabalho_dia_rpc", { p_ini: ini, p_fim: fim })
-      .range(from, from + page - 1);
+    let q = sb.rpc("app_trabalho_dia_rpc", { p_ini: ini, p_fim: fim });
+    if (so) q = q.eq("fazenda", so.fazenda).eq("talhao", so.talhao);
+    const { data, error } = await q.range(from, from + page - 1);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Record<string, unknown>[];
     out.push(...rows);

@@ -7,8 +7,11 @@ import { ChipNivel, fmtUso, haTempo, marcasEixo } from "./pecas";
 
 const pct = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: v < 10 ? 1 : 0 })}%`;
 
-function Medidor({ u }: { u: Uso }) {
-  const banco = u.metrica === "banco_mb";
+/** Tamanho (banco, mapas guardados): vale o valor de agora, não a soma do ciclo. */
+const EH_TAMANHO = new Set(["banco_mb", "arquivos_mb"]);
+
+function Medidor({ u, extra }: { u: Uso; extra?: string | undefined }) {
+  const banco = EH_TAMANHO.has(u.metrica);
   const semMedida = !u.atualizadoEm;
   const valor = (v: number) => fmtUso(v, u.unidade === "MB" ? "MB" : ""); // "18,4 mil de 500 mil chamadas": a unidade aparece uma vez só
   return (
@@ -26,12 +29,13 @@ function Medidor({ u }: { u: Uso }) {
         {semMedida ? "A medição começa quando as telas do VAR voltarem a ser usadas."
           : <>No ritmo atual chega a <b className={u.projecaoPct >= 85 ? "text-destructive" : "text-foreground"}>{valor(u.projecao)} ({pct(u.projecaoPct)})</b> até a virada.</>}
       </p>
-      <p className="mt-1 text-xs text-muted-foreground">{u.descricao}.{!semMedida && ` Medido ${haTempo(u.atualizadoEm)}.`}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{u.descricao}.{extra ? ` ${extra}` : ""}{!semMedida && ` Medido ${haTempo(u.atualizadoEm)}.`}</p>
     </div>
   );
 }
 
-const ORDEM_GRAF = ["saida_mb", "funcoes", "banco_mb"];
+const ORDEM_GRAF = ["saida_mb", "funcoes", "banco_mb", "arquivos_mb"];
+const NOME_GRAF: Record<string, string> = { saida_mb: "Saída", funcoes: "Funções", banco_mb: "Banco", arquivos_mb: "Mapas" };
 
 export function Limites() {
   const uso = useUso();
@@ -40,7 +44,10 @@ export function Limites() {
   const lista = uso.data ?? [];
   const u = lista.find((x) => x.metrica === metrica);
   const serie = useMemo(() => (dias.data ?? []).filter((d) => d.metrica === metrica).map((d) => ({ dia: dm(d.dia), valor: d.valor })), [dias.data, metrica]);
-  const cabePorDia = u && metrica !== "banco_mb" ? u.limite / 30 : null;
+  const cabePorDia = u && !EH_TAMANHO.has(metrica) ? u.limite / 30 : null;
+  // quanto da saída de dados do ciclo foi mapa de operação (arquivo da John Deere e mapa guardado)
+  const saida = lista.find((x) => x.metrica === "saida_mb");
+  const mapasMb = useMemo(() => (saida ? (dias.data ?? []).filter((d) => d.metrica === "saida_mapas_mb" && d.dia >= saida.cicloIni && d.dia < saida.cicloFim).reduce((t, d) => t + d.valor, 0) : 0), [dias.data, saida]);
   const maior = Math.max(0, ...serie.map((x) => x.valor));
   const comLinha = cabePorDia != null && maior > cabePorDia * 0.4; // longe do limite a linha só achataria as barras
   const marcas = marcasEixo(comLinha ? Math.max(maior, cabePorDia) : maior);
@@ -49,14 +56,14 @@ export function Limites() {
     <Painel titulo="Limites do Supabase" acoes={lista[0] && <span className="text-xs text-muted-foreground">ciclo de {dm(lista[0].cicloIni)} · vira em <b className="text-foreground">{dm(lista[0].cicloFim)}</b></span>}>
       {uso.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : uso.error ? <p className="text-sm text-destructive">Não foi possível ler os limites: {(uso.error as Error).message}.</p> : (
         <div className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-3">{lista.map((x) => <Medidor key={x.metrica} u={x} />)}</div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{lista.map((x) => <Medidor key={x.metrica} u={x} extra={x.metrica === "saida_mb" && mapasMb >= 0.05 ? `Mapas de operação: ${fmtUso(mapasMb, "MB")} deste total.` : undefined} />)}</div>
           <p className="text-sm text-muted-foreground">O VAR avisa quando um limite chega a 70% e de novo em 85%. Com a saída de dados em 85%, as telas entram sozinhas em modo econômico e passam a atualizar a cada 10 minutos.</p>
           <div className="rounded-xl border p-3 sm:p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-secondary">Consumo por dia</h3>
               <div className="inline-flex rounded-lg border p-1">
                 {ORDEM_GRAF.map((m) => { const x = lista.find((y) => y.metrica === m); return x ? (
-                  <button key={m} aria-pressed={m === metrica} onClick={() => setMetrica(m)} className={cn("h-10 rounded-md px-3 text-xs font-medium md:h-7", m === metrica ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:text-foreground")}>{{ saida_mb: "Saída", funcoes: "Funções", banco_mb: "Banco" }[m]}</button>) : null; })}
+                  <button key={m} aria-pressed={m === metrica} onClick={() => setMetrica(m)} className={cn("h-10 rounded-md px-3 text-xs font-medium md:h-7", m === metrica ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:text-foreground")}>{NOME_GRAF[m]}</button>) : null; })}
               </div>
             </div>
             {serie.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{dias.isLoading ? "Carregando…" : "Ainda sem medição desta quantidade."}</p> : (
