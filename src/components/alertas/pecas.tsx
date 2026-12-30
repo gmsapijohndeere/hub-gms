@@ -1,4 +1,5 @@
-import { ExternalLink, Flame, Repeat, Siren, Hourglass } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Copy, Download, ExternalLink, Flame, Repeat, Share2, Siren, Hourglass } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { fmt } from "@/components/gms/kit";
@@ -7,6 +8,9 @@ import {
   CAT, dataHora, detalheOriginal, haQuanto, orientacaoPt, situacaoDe, tipoMaquina, tituloPt, urlMapa, useAlertasEventos,
   type Cat, type GrupoAlerta,
 } from "@/lib/alertas";
+import { gerarImagemAlerta } from "@/lib/alerta-imagem";
+import { baixarArquivo, compartilharArquivos } from "@/lib/pdf-arquivo";
+import { ehMovel } from "@/lib/relatorio-html";
 
 export { nomeFazenda };
 
@@ -65,9 +69,81 @@ export function CartaoGrave({ a, onClick }: { a: { maquina: string; fazenda: str
   );
 }
 
+/**
+ * O alerta em imagem, para mandar no grupo: a figura da máquina, o tipo do alerta, o que ele é e o que fazer.
+ * A imagem fica pronta assim que a gaveta abre: no celular, o toque já abre o compartilhar do aparelho.
+ */
+export function ExportarImagem({ g }: { g: GrupoAlerta }) {
+  const movel = useMemo(ehMovel, []);
+  const chave = `${g.principalId}|${g.chave}|${g.ultimo}|${g.eventos}`;
+  const [img, setImg] = useState<{ chave: string; arq: File; url: string } | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+  const [aviso, setAviso] = useState("");
+  useEffect(() => {
+    let vivo = true, url = "";
+    setFalhou(false);
+    gerarImagemAlerta(g).then((arq) => {
+      if (!vivo) return;
+      url = URL.createObjectURL(arq);
+      setImg({ chave, arq, url });
+    }).catch(() => { if (vivo) setFalhou(true); });
+    return () => { vivo = false; if (url) URL.revokeObjectURL(url); };
+    // a chave muda quando o alerta muda; `g` é o mesmo alerta enquanto ela não muda
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave, tentativa]);
+  useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(""), 4000); return () => clearTimeout(t); }, [aviso]);
+
+  const pronta = img?.chave === chave ? img : null;
+  const podeCopiar = !movel && typeof ClipboardItem !== "undefined" && !!navigator.clipboard?.write;
+  const botao = "inline-flex h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium disabled:opacity-60";
+  async function compartilhar() {
+    if (!pronta) return;
+    if ((await compartilharArquivos([pronta.arq], pronta.arq.name.replace(/\.png$/, ""))) === "baixado") setAviso("Imagem baixada.");
+  }
+  function baixar() {
+    if (!pronta) return;
+    baixarArquivo(pronta.arq); setAviso(`${pronta.arq.name} foi para a pasta de downloads.`);
+  }
+  async function copiar() {
+    if (!pronta) return;
+    try { await navigator.clipboard.write([new ClipboardItem({ "image/png": pronta.arq })]); setAviso("Imagem copiada: é só colar (Ctrl+V) na conversa."); }
+    catch { setAviso("Não deu para copiar aqui. Use Baixar imagem."); }
+  }
+  return (
+    <div className="rounded-lg border bg-muted/30 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {falhou ? (
+          <>
+            <span className="text-xs text-muted-foreground">Não foi possível montar a imagem agora.</span>
+            <button onClick={() => setTentativa((n) => n + 1)} className={cn(botao, "border bg-white")}>Tentar de novo</button>
+          </>
+        ) : !pronta ? (
+          <button disabled className={botao} style={{ background: "#3E5923", color: "#F1F0E7" }}>Preparando a imagem…</button>
+        ) : movel ? (
+          <button onClick={() => void compartilhar()} className={botao} style={{ background: "#3E5923", color: "#F1F0E7" }}><Share2 className="size-4" />Compartilhar imagem</button>
+        ) : (
+          <>
+            <button onClick={baixar} className={botao} style={{ background: "#3E5923", color: "#F1F0E7" }}><Download className="size-4" />Baixar imagem</button>
+            {podeCopiar && <button onClick={() => void copiar()} className={cn(botao, "border bg-white")}><Copy className="size-4" />Copiar imagem</button>}
+          </>
+        )}
+        {aviso && <span className="text-xs" style={{ color: "#3E5923" }} role="status">{aviso}</span>}
+      </div>
+      {pronta && (
+        <details className="mt-1 text-xs">
+          <summary className="cursor-pointer py-2.5 text-muted-foreground">Ver a imagem do alerta</summary>
+          <img src={pronta.url} alt={`Imagem do alerta: ${tituloPt(g.descricao).texto}, ${g.maquina}`} className="mt-1 w-full rounded-lg border" />
+          {movel && <p className="mt-1.5 text-muted-foreground">Segurando o dedo na imagem também dá para salvar ou copiar.</p>}
+        </details>
+      )}
+    </div>
+  );
+}
+
 /** Gaveta com tudo de um problema: texto, histórico, localização e orientação original da John Deere. */
 export function GavetaAlerta({ g, onClose }: { g: GrupoAlerta | null; onClose: () => void }) {
-  const ev = useAlertasEventos(g?.principalId ?? null, 60);
+  const ev = useAlertasEventos(g?.principalId ?? null);
   const t = g ? tituloPt(g.descricao) : null;
   const doGrupo = (ev.data ?? []).filter((e) => g && (e.descricao === g.descricao || e.codigo === g.codigo));
   const det = g ? detalheOriginal(g.descricao) : "";
@@ -84,6 +160,7 @@ export function GavetaAlerta({ g, onClose }: { g: GrupoAlerta | null; onClose: (
             </SheetHeader>
             <div className="space-y-4 px-4 pb-6">
               <div className="flex flex-wrap gap-1.5 pt-1"><Selos g={g} /></div>
+              <ExportarImagem g={g} />
               <div className="grid grid-cols-3 gap-2 text-center">
                 {[{ t: "Registros", v: String(g.eventos) }, { t: "Dias com alerta", v: String(g.diasTotal) }, { t: "Último", v: haQuanto(g.ultimo).replace("há ", "") }].map((x) => (
                   <div key={x.t} className="rounded-lg bg-muted/60 px-2 py-2"><div className="text-[11px] text-muted-foreground">{x.t}</div><div className="text-base font-bold text-secondary">{x.v}</div></div>

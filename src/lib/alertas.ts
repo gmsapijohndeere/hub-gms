@@ -73,8 +73,10 @@ export async function listAlertasGraves(limite: number, dias: number): Promise<A
   }));
 }
 
+/** Quantos dias de alertas a tela Alertas carrega: as contagens de registros e de dias valem para essa janela. */
+export const JANELA_ALERTAS = 60;
 /** Lista completa, só para a página de Alertas. */
-export function useAlertasGrupos(dias = 60) {
+export function useAlertasGrupos(dias = JANELA_ALERTAS) {
   return useQuery({ queryKey: ["alertas-grupos", dias], queryFn: () => listAlertasGrupos(dias), retry: false });
 }
 export function useAlertasPainel() {
@@ -85,7 +87,7 @@ export const LIMITE_GRAVES = 500;
 export function useAlertasGraves(limite = 10, dias = 30) {
   return useQuery({ queryKey: ["alertas-graves", limite, dias], queryFn: () => listAlertasGraves(limite, dias), retry: false });
 }
-export function useAlertasEventos(principalId: string | null, dias = 60) {
+export function useAlertasEventos(principalId: string | null, dias = JANELA_ALERTAS) {
   return useQuery({ queryKey: ["alertas-eventos", principalId, dias], queryFn: () => listAlertasEventos(principalId!, dias), enabled: !!principalId, retry: false });
 }
 

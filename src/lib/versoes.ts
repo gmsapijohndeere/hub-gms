@@ -10,6 +10,9 @@ export interface Mudanca { tipo: TipoMudanca; texto: string; /** tela onde a mud
 export interface Versao { numero: string; data: string; nome: string; resumo: string; itens: Mudanca[] }
 
 export const VERSOES: Versao[] = [
+  { numero: "1.9", data: "2026-12-30", nome: "Cartão na mão", resumo: "O juiz mostra o cartão; agora você mostra para o time inteiro.", itens: [
+    { tipo: "novo", texto: "Alerta em imagem: abra o alerta e toque em Compartilhar imagem para mandar no grupo. Vai a figura da máquina, o tipo do alerta, o que a John Deere orienta e os números dele. No computador, dá para baixar ou copiar.", tela: "/alertas" },
+  ] },
   { numero: "1.8", data: "2026-12-30", nome: "O VAR chama", resumo: "Pediu o mapa? Pode sair de campo: o VAR chama quando o lance estiver pronto.", itens: [
     { tipo: "novo", texto: "Avise-me quando ficar pronto: se a John Deere demorar para preparar o mapa, peça o aviso, feche a tela e receba a notificação. O toque abre o mapa do talhão.", tela: "/analisar-trabalho", equipe: true },
   ] },

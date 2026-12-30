@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, Painel, fmt } from "@/components/gms/kit";
 import { CatBadge, FazendaChip, GavetaAlerta, Selos, Serie, nomeFazenda } from "@/components/alertas/pecas";
 import { useFiltros } from "@/lib/filtros";
-import { CAT, haQuanto, situacaoDe, tipoMaquina, tituloPt, useAlertasGrupos, type Cat, type GrupoAlerta } from "@/lib/alertas";
+import { CAT, JANELA_ALERTAS, haQuanto, situacaoDe, tipoMaquina, tituloPt, useAlertasGrupos, type Cat, type GrupoAlerta } from "@/lib/alertas";
 import { cn } from "@/lib/utils";
 import { imprimirHtml } from "@/lib/relatorio-html";
 import { CSS_ALERTAS, htmlRelatorioAlertas, nomeRelatorioAlertas } from "@/lib/relatorio-alertas";
@@ -46,7 +46,7 @@ function GerarRelatorio({ todos, fazendaAtual }: { todos: GrupoAlerta[]; fazenda
 
 function Alertas() {
   const f = useFiltros();
-  const q = useAlertasGrupos(60);
+  const q = useAlertasGrupos(JANELA_ALERTAS);
   const [aba, setAba] = useState<Aba>("problemas");
   const [cat, setCat] = useState<Cat | "">("");
   const [sit, setSit] = useState<Sit>("");
