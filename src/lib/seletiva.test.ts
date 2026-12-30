@@ -3,28 +3,26 @@ import { participacaoPct, porSemana, resumir, talhoesCurto, type LinhaSeletiva }
 
 const L = (p: Partial<LinhaSeletiva>): LinhaSeletiva => ({
   dia: "2026-10-05", fazenda: "SM", talhoes: [{ talhao: "SM 01", ha: 100 }], maquina: "PV 039", sistema: "SEA_SPRAY", operacoes: 1, ha: 0, haAplicada: 0, horas: 0,
-  litros: 0, litrosPrevMedidos: 0, litrosUsadosMedidos: 0, haMedida: 0, haSemAlvo: 0, litrosSemAlvo: 0, ...p,
+  litros: 0, litrosPrevistos: 0, litrosEconomizados: 0, haMedida: 0, haSemAlvo: 0, ...p,
 });
 
 describe("economia da pulverização seletiva", () => {
-  it("segue a fórmula da calculadora: previsto = área × taxa alvo; economia = 1 − usado/previsto", () => {
+  it("SaveFarm: previsto = área × taxa alvo; economia = 1 − usado/previsto", () => {
     // exemplo informado: 80,7 ha, alvo 80 L/ha, 1.822,2 L usados → 71,78%
-    const r = resumir([L({ sistema: "SAVEFARM", ha: 80.7, haAplicada: 80.7, litros: 1822.2, litrosPrevMedidos: 80.7 * 80, litrosUsadosMedidos: 1822.2, haMedida: 80.7 })]);
+    const r = resumir([L({ sistema: "SAVEFARM", ha: 80.7, haAplicada: 80.7, litros: 1822.2, litrosPrevistos: 80.7 * 80, litrosEconomizados: 80.7 * 80 - 1822.2, haMedida: 80.7 })]);
     expect(r.litrosPrevistos).toBeCloseTo(6456, 1);
     expect(r.litrosEconomizados).toBeCloseTo(4633.8, 1);
     expect(r.economiaPct).toBeCloseTo(71.78, 2);
     expect(r.coberturaPct).toBe(100);
   });
 
-  it("onde falta a taxa alvo usa 80 (SaveFarm) ou 100 L/ha (See & Spray) e marca a área como estimada", () => {
-    const sf = resumir([L({ sistema: "SAVEFARM", ha: 100, haAplicada: 100, litros: 3000, haSemAlvo: 100, litrosSemAlvo: 3000 })]);
-    expect(sf.litrosPrevistos).toBe(8000);
-    expect(sf.economiaPct).toBeCloseTo(62.5, 1);
-    expect(sf.haEstimada).toBe(100);
-    expect(sf.economiaMedidaPct).toBeNull();
-    const ss = resumir([L({ ha: 100, haAplicada: 40, litros: 4000, haSemAlvo: 100, litrosSemAlvo: 4000 })]);
-    expect(ss.litrosPrevistos).toBe(10000);
-    expect(ss.naoAplicadaPct).toBeCloseTo(60, 5);
+  it("See & Spray: economia segue a área que não recebeu calda, não os litros", () => {
+    // 100 ha, 40 ha aplicados a 110 L/ha (4.400 L), alvo 100 L/ha: economia = 60 ha × 100
+    const r = resumir([L({ ha: 100, haAplicada: 40, litros: 4400, litrosPrevistos: 10000, litrosEconomizados: 6000, haMedida: 100 })]);
+    expect(r.litrosEconomizados).toBe(6000);
+    expect(r.economiaPct).toBeCloseTo(60, 5);
+    expect(r.litrosUsados).toBe(4400);
+    expect(r.naoAplicadaPct).toBeCloseTo(60, 5);
   });
 
   it("agrupa hectares por semana (segunda a domingo) e calcula participação", () => {
@@ -32,7 +30,7 @@ describe("economia da pulverização seletiva", () => {
     expect(s.map((x) => x.ini)).toEqual(["2026-10-05", "2026-10-12"]);
     expect(s[0]!.SEA_SPRAY).toBe(80);
     expect(s[1]!.SAVEFARM).toBe(20);
-    expect(participacaoPct(25, 75)).toBe(25);
+    expect(participacaoPct(25, 100)).toBe(25);
     expect(participacaoPct(0, 0)).toBeNull();
   });
 });

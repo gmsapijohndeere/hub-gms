@@ -3,22 +3,22 @@ import { getSupabase } from "./supabase";
 import { addDias, segunda } from "./colheita-prevista";
 
 /**
- * Pulverização seletiva: SaveFarm e See & Spray.
- * Economia de calda = volume previsto (área trabalhada × taxa alvo) − volume utilizado.
- * Onde a taxa alvo não foi registrada na máquina, usa-se a taxa mais comum de cada sistema e a área entra como "estimada".
+ * Pulverização seletiva: SaveFarm e See & Spray (regras na função app_economia_seletiva_v3_rpc).
+ * See & Spray: igual ao Operations Center — economia = (área trabalhada − área aplicada) × taxa alvo.
+ * SaveFarm: só nas máquinas equipadas — economia = área × taxa alvo (80 L/ha quando não registrada) − litros usados.
  */
 export type Sistema = "SAVEFARM" | "SEA_SPRAY";
-export const SISTEMAS: Record<Sistema, { nome: string; alvoPadrao: number; cor: string }> = {
-  SAVEFARM: { nome: "SaveFarm", alvoPadrao: 80, cor: "#A0C64B" },
-  SEA_SPRAY: { nome: "See & Spray", alvoPadrao: 100, cor: "#E1B75A" },
+export const SISTEMAS: Record<Sistema, { nome: string; cor: string }> = {
+  SAVEFARM: { nome: "SaveFarm", cor: "#A0C64B" },
+  SEA_SPRAY: { nome: "See & Spray", cor: "#E1B75A" },
 };
 export const LISTA_SISTEMAS: Sistema[] = ["SAVEFARM", "SEA_SPRAY"];
 
-/** Uma linha por dia × fazenda × máquina × sistema, com os talhões do maior para o menor (função app_economia_seletiva_v2_rpc). */
+/** Uma linha por dia × fazenda × máquina × sistema, com os talhões do maior para o menor (função app_economia_seletiva_v3_rpc). */
 export interface LinhaSeletiva {
   dia: string; fazenda: string; talhoes: { talhao: string; ha: number }[]; maquina: string; sistema: Sistema; operacoes: number;
   ha: number; haAplicada: number; horas: number;
-  litros: number; litrosPrevMedidos: number; litrosUsadosMedidos: number; haMedida: number; haSemAlvo: number; litrosSemAlvo: number;
+  litros: number; litrosPrevistos: number; litrosEconomizados: number; haMedida: number; haSemAlvo: number;
 }
 
 const num = (v: unknown) => (v == null ? 0 : Number(v) || 0);
@@ -29,7 +29,7 @@ export async function listEconomiaSeletiva(ini: string, fim: string): Promise<Li
   const out: Record<string, unknown>[] = [];
   const page = 1000;
   for (let from = 0; from < 20000; from += page) {
-    const { data, error } = await c.rpc("app_economia_seletiva_v2_rpc", { p_ini: ini, p_fim: fim }).range(from, from + page - 1);
+    const { data, error } = await c.rpc("app_economia_seletiva_v3_rpc", { p_ini: ini, p_fim: fim }).range(from, from + page - 1);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Record<string, unknown>[];
     out.push(...rows);
@@ -40,18 +40,16 @@ export async function listEconomiaSeletiva(ini: string, fim: string): Promise<Li
     .map((r) => ({
       dia: String(r["dia"]), fazenda: String(r["fazenda"] ?? ""), talhoes: ((r["talhoes"] ?? []) as { t: string; ha: number }[]).map((t) => ({ talhao: t.t, ha: num(t.ha) })), maquina: String(r["maquina"] ?? ""), sistema: r["tecnologia"] as Sistema,
       operacoes: num(r["operacoes"]), ha: num(r["ha_trabalhada"]), haAplicada: num(r["ha_aplicada"]), horas: num(r["horas"]),
-      litros: num(r["litros_usados"]), litrosPrevMedidos: num(r["litros_previstos_medidos"]), litrosUsadosMedidos: num(r["litros_usados_medidos"]),
-      haMedida: num(r["ha_medida"]), haSemAlvo: num(r["ha_sem_alvo"]), litrosSemAlvo: num(r["litros_sem_alvo"]),
+      litros: num(r["litros_usados"]), litrosPrevistos: num(r["litros_previstos"]), litrosEconomizados: num(r["litros_economizados"]),
+      haMedida: num(r["ha_com_alvo"]), haSemAlvo: num(r["ha_sem_alvo"]),
     }));
 }
 
 export interface ResumoSeletiva {
   ha: number; haAplicada: number; horas: number; diasMaquina: number; maquinas: number; dias: number;
   litrosUsados: number; litrosPrevistos: number; litrosEconomizados: number;
-  /** economia sobre o volume previsto (medido + estimado); null sem dados */
+  /** economia sobre o volume previsto; null sem dados */
   economiaPct: number | null;
-  /** economia só nas operações com taxa alvo registrada */
-  economiaMedidaPct: number | null;
   haMedida: number; haEstimada: number;
   /** % da área com taxa alvo registrada */
   coberturaPct: number | null;
@@ -61,20 +59,18 @@ export interface ResumoSeletiva {
 }
 
 export function resumir(rows: LinhaSeletiva[]): ResumoSeletiva {
-  let ha = 0, haAplicada = 0, horas = 0, usados = 0, previstos = 0, haMedida = 0, haEstimada = 0, prevMed = 0, usadosMed = 0;
+  let ha = 0, haAplicada = 0, horas = 0, usados = 0, previstos = 0, economizados = 0, haMedida = 0, haEstimada = 0;
   const maq = new Set<string>(), dias = new Set<string>(), dm = new Set<string>();
   for (const r of rows) {
     ha += r.ha; haAplicada += r.haAplicada; horas += r.horas; usados += r.litros;
-    prevMed += r.litrosPrevMedidos; usadosMed += r.litrosUsadosMedidos;
-    previstos += r.litrosPrevMedidos + r.haSemAlvo * SISTEMAS[r.sistema].alvoPadrao;
+    previstos += r.litrosPrevistos; economizados += r.litrosEconomizados;
     haMedida += r.haMedida; haEstimada += r.haSemAlvo;
     maq.add(`${r.fazenda}|${r.maquina}`); dias.add(r.dia); dm.add(`${r.dia}|${r.fazenda}|${r.maquina}`);
   }
   return {
     ha, haAplicada, horas, diasMaquina: dm.size, maquinas: maq.size, dias: dias.size,
-    litrosUsados: usados, litrosPrevistos: previstos, litrosEconomizados: previstos - usados,
-    economiaPct: previstos > 0 ? (100 * (previstos - usados)) / previstos : null,
-    economiaMedidaPct: prevMed > 0 ? (100 * (prevMed - usadosMed)) / prevMed : null,
+    litrosUsados: usados, litrosPrevistos: previstos, litrosEconomizados: economizados,
+    economiaPct: previstos > 0 ? (100 * economizados) / previstos : null,
     haMedida, haEstimada,
     coberturaPct: ha > 0 ? (100 * haMedida) / ha : null,
     naoAplicadaPct: ha > 0 ? Math.max(0, (100 * (ha - haAplicada)) / ha) : null,
@@ -113,8 +109,8 @@ export function porSemana(rows: LinhaSeletiva[]): SemanaSeletiva[] {
   return out;
 }
 
-/** % da área pulverizada que já é feita com sistema seletivo (hectares convencionais vêm de app_trabalho_dia_rpc). */
-export const participacaoPct = (haSeletiva: number, haConvencional: number) => (haSeletiva + haConvencional > 0 ? (100 * haSeletiva) / (haSeletiva + haConvencional) : null);
+/** % da área pulverizada que já é feita com sistema seletivo (o total pulverizado, que inclui a seletiva, vem de app_trabalho_dia_rpc). */
+export const participacaoPct = (haSeletiva: number, haPulverizada: number) => (haPulverizada > 0 ? Math.min(100, (100 * haSeletiva) / haPulverizada) : null);
 
 export function useEconomiaSeletiva(ini: string, fim: string) {
   return useQuery({

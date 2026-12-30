@@ -45,15 +45,15 @@ function Seletiva() {
   const ini = janela ? format(subDays(new Date(), Number(janela) - 1), "yyyy-MM-dd") : j.ini;
   const fim = janela ? hoje : j.fim;
   const q = useEconomiaSeletiva(ini, fim);
-  // hectares pulverizados de forma convencional no mesmo período, para a participação da seletiva
+  // todos os hectares pulverizados no mesmo período, para a participação da seletiva
   const conv = useQuery({ queryKey: ["trabalho-dia", ini, fim], queryFn: () => listTrabalhoDia(ini, fim), staleTime: 10 * 60_000, retry: false });
 
   const rows = useMemo(() => (q.data ?? []).filter((r) => !f.fazenda || r.fazenda === f.fazenda), [q.data, f.fazenda]);
   const porSist = useMemo(() => Object.fromEntries(LISTA_SISTEMAS.map((s) => [s, resumir(rows.filter((r) => r.sistema === s))])) as Record<Sistema, ResumoSeletiva>, [rows]);
   const total = useMemo(() => resumir(rows), [rows]);
   const semanas = useMemo(() => porSemana(rows), [rows]);
-  const haConv = (conv.data ?? []).filter((d) => d.atividade === "PULVERIZACAO" && (!f.fazenda || d.fazenda === f.fazenda)).reduce((s, d) => s + d.ha, 0);
-  const particip = conv.data ? participacaoPct(total.ha, haConv) : null;
+  const haPulv = (conv.data ?? []).filter((d) => d.atividade === "PULVERIZACAO" && (!f.fazenda || d.fazenda === f.fazenda)).reduce((s, d) => s + d.ha, 0);
+  const particip = conv.data ? participacaoPct(total.ha, haPulv) : null;
 
   const maquinas = useMemo<LinhaMaq[]>(() => [...agrupar(rows, (r) => `${r.fazenda}|${r.maquina}|${r.sistema}`).entries()].map(([chave, rs]) => ({ chave, maquina: rs[0]!.maquina, fazenda: rs[0]!.fazenda, sistema: rs[0]!.sistema, r: resumir(rs) })), [rows]);
   const fazendas = useMemo(() => [...agrupar(rows, (r) => r.fazenda).entries()].map(([fz, rs]) => ({ fazenda: fz, r: resumir(rs), sf: resumir(rs.filter((x) => x.sistema === "SAVEFARM")), ss: resumir(rs.filter((x) => x.sistema === "SEA_SPRAY")) })).sort((a, b) => b.r.ha - a.r.ha), [rows]);
@@ -83,7 +83,7 @@ function Seletiva() {
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard titulo="Área com seletiva" valor={`${fmtHa(total.ha)} ha`} sub={`${total.maquinas} máquinas · ${total.dias} dias com operação`} />
         <KpiCard titulo="Economia de calda" valor={pct(total.economiaPct)} sub={`${fmt(total.litrosEconomizados, 0)} L economizados`} tom="ok" />
-        <KpiCard titulo="Participação na pulverização" valor={pct(particip, 0)} sub={conv.error ? "pulverização convencional indisponível" : "da área pulverizada já é seletiva"} />
+        <KpiCard titulo="Participação na pulverização" valor={pct(particip, 0)} sub={conv.error ? "área pulverizada indisponível" : "da área pulverizada já é seletiva"} />
         <KpiCard titulo="Calda utilizada" valor={`${fmt(total.litrosUsados / 1000, 1)} mil L`} sub={`previstos ${fmt(total.litrosPrevistos / 1000, 1)} mil L`} />
       </div>
 
