@@ -16,6 +16,11 @@ const INTEIRO_ATE = 24 * 1048576;
 
 export type Progresso = (msg: string, pct?: number) => void;
 
+/** O arquivo da operação passa do tamanho combinado: quem chama pergunta antes de baixar (cada mapa baixado gasta a cota de saída do Supabase). */
+export class ArquivoGrande extends Error {
+  constructor(public readonly bytes: number) { super("arquivo grande"); this.name = "ArquivoGrande"; }
+}
+
 export interface Camada {
   chave: string;
   rotulo: string;
@@ -560,12 +565,16 @@ async function lerEmPedacos(op: string, tk: string, total: number, contorno: num
   return proc.finalizar(meta);
 }
 
-/** Baixa e processa o arquivo da operação. Costuma levar poucos segundos; a espera maior é a John Deere gerar o arquivo na primeira vez. */
-export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSignal, contorno: number[][][] | null = null): Promise<MapaOperacao> {
+/**
+ * Baixa e processa o arquivo da operação. Costuma levar poucos segundos; a espera maior é a John Deere gerar o arquivo na primeira vez.
+ * Acima de `limiteBytes` não baixa: lança ArquivoGrande com o tamanho, para a tela perguntar antes.
+ */
+export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSignal, contorno: number[][][] | null = null, limiteBytes = Infinity): Promise<MapaOperacao> {
   const tk = await tokenUsuario();
   prog("Pedindo os dados da operação à John Deere…");
   const r = await pedirPronto(op, tk, prog, undefined, signal);
   const total = Number(r.headers.get("content-length")) || 0;
+  if (total > limiteBytes) { await r.body?.cancel().catch(() => undefined); throw new ArquivoGrande(total); }
   if (r.status === 200 && total <= INTEIRO_ATE) {
     prog("Baixando os dados…", 0.12);
     const m = await lerEmUmPedido(r, contorno, prog);
@@ -575,6 +584,7 @@ export async function carregarMapa(op: string, prog: Progresso, signal?: AbortSi
   const tam = Number((r0.headers.get("content-range") ?? "").split("/")[1]);
   await r0.body?.cancel().catch(() => undefined);
   if (!tam) throw new Error("Tamanho do arquivo desconhecido.");
+  if (tam > limiteBytes) throw new ArquivoGrande(tam);
   return lerEmPedacos(op, tk, tam, contorno, prog, signal);
 }
 

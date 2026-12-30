@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, parseISO, subDays } from "date-fns";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listGeoTalhoes } from "@/lib/adubacao";
-import { carregarMapa, gravarCache, guardadoVale, lerCache, lerImagemGuardada, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
+import { ArquivoGrande, carregarMapa, gravarCache, guardadoVale, lerCache, lerImagemGuardada, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
 import { CSS, dataHora, ehMovel, entregarPdf, fmt, fmtUnid, resumir } from "@/lib/relatorio-html";
 import { CSS_OPERACAO, faixaTexto, fmtTaxa, haTexto, htmlRelatorioOperacao, semRegistro, tituloCamada } from "@/lib/relatorio-operacao";
 import { baixarArquivo, compartilharArquivos, gerarPdf, type PdfPronto } from "@/lib/pdf-arquivo";
@@ -16,6 +16,10 @@ interface Props {
   ultimoPonto?: string | null;
   onFechar: () => void;
 }
+
+/** Até aqui o mapa baixa sem perguntar; acima, a tela mostra o tamanho e pede a confirmação (poupa a cota do Supabase). */
+const LIMITE_MB = 30;
+const limiteMb = () => { try { const v = Number(localStorage.getItem("var-gms:mapa-limite-mb")); return v > 0 ? v : LIMITE_MB; } catch { return LIMITE_MB; } };
 
 const espera = <T,>(p: Promise<T>, ms: number): Promise<T | null> => Promise.race([p, new Promise<null>((ok) => setTimeout(() => ok(null), ms))]);
 
@@ -32,6 +36,8 @@ export function RelatorioOperacao({ op, dia, titulo, fazenda, talhao, ultimoPont
   const [pdf, setPdf] = useState<{ chave: string; pronto: PdfPronto } | null>(null);
   const [pdfFalhou, setPdfFalhou] = useState(false);
   const [aviso, setAviso] = useState("");
+  const [grande, setGrande] = useState<number | null>(null);
+  const [liberado, setLiberado] = useState(false);
   const guardado = useRef<MapaGuardado | null>(null);
   // o que só interessa na abertura: se a tela de trás atualizar, o mapa aberto não recomeça
   const naAbertura = useRef({ ultimoPonto, fazenda, talhao });
@@ -48,7 +54,7 @@ export function RelatorioOperacao({ op, dia, titulo, fazenda, talhao, ultimoPont
   useEffect(() => {
     const ac = new AbortController();
     guardado.current = null; pedidas.current = new Map();
-    setMapa(null); setImgs([]); setErro(null); setPdf(null); setCamada(0); setPct(0); setFase("Abrindo o mapa…");
+    setMapa(null); setImgs([]); setErro(null); setPdf(null); setCamada(0); setPct(0); setFase("Abrindo o mapa…"); setGrande(null);
     void (async () => {
       const g = await lerCache(op);
       if (ac.signal.aborted) return;
@@ -57,15 +63,17 @@ export function RelatorioOperacao({ op, dia, titulo, fazenda, talhao, ultimoPont
       try {
         const geo = await espera(qc.fetchQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 }).catch(() => null), 8000);
         const contorno = geo?.find((t) => t.fazenda === a.fazenda && t.talhao === a.talhao)?.aneis ?? null;
-        const m = await carregarMapa(op, (msg, p) => { setFase(msg); if (p != null) setPct(p); }, ac.signal, contorno);
+        const m = await carregarMapa(op, (msg, p) => { setFase(msg); if (p != null) setPct(p); }, ac.signal, contorno, liberado ? Infinity : limiteMb() * 1048576);
         if (ac.signal.aborted) return;
         setMapa(m);
       } catch (e) {
-        if (!ac.signal.aborted) setErro((e as Error).message);
+        if (ac.signal.aborted) return;
+        if (e instanceof ArquivoGrande) setGrande(e.bytes);
+        else setErro((e as Error).message);
       }
     })();
     return () => ac.abort();
-  }, [op, qc]);
+  }, [op, qc, liberado]);
 
   /** Imagem de uma camada: desenhada aqui (mapa recém-montado) ou buscada do mapa guardado. Uma vez só por camada. */
   const obter = useCallback((i: number): Promise<Imagem | null> => {
@@ -169,7 +177,14 @@ export function RelatorioOperacao({ op, dia, titulo, fazenda, talhao, ultimoPont
         </div>
         <div className="space-y-3 overflow-auto p-3 text-sm sm:p-4">
           {erro && <div className="rounded border border-red-300 bg-red-50 p-3 text-red-700">Não foi possível montar o mapa: {erro}</div>}
-          {!erro && !mapa && (
+          {grande != null && !mapa && !erro && (
+            <div className="space-y-2 rounded border p-3" style={{ background: "#FFF8E6", borderColor: "#E1B75A" }}>
+              <div><b>Operação grande:</b> os dados deste mapa têm {fmt(grande / 1048576, 0)} MB.</div>
+              <div className="text-xs text-muted-foreground">Baixar um mapa desse tamanho gasta mais da cota mensal do VAR. Depois de montado ele fica guardado e não é baixado de novo.</div>
+              <button onClick={() => { setGrande(null); setLiberado(true); }} className={botao} style={{ background: "#3E5923", color: "#F1F0E7" }}>Baixar mesmo assim</button>
+            </div>
+          )}
+          {!erro && !mapa && grande == null && (
             <div className="space-y-2">
               <div>{fase}</div>
               <div className="h-2 w-full overflow-hidden rounded" style={{ background: "#E3E2D6" }}><div className="h-2 transition-all" style={{ width: `${Math.round(pct * 100)}%`, background: "#A0C64B" }} /></div>
