@@ -6,6 +6,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { listTrabalhoDia, type TrabalhoDia } from "@/lib/trabalho";
 import { agruparTrabalhos, deparaDe, temMapa, type TrabalhoTalhao } from "@/lib/trabalho-talhao";
 import { listProdutosJd } from "@/lib/adubacao";
+import { lerMapaDoEndereco, type MapaAberto } from "@/lib/mapa-pedido";
 import { ExportarPdf } from "@/components/export-pdf";
 import { RelatorioOperacao } from "@/components/relatorio-operacao";
 import { PageHeader } from "@/components/layout/page-header";
@@ -18,25 +19,28 @@ import { opcoesDe, useLimparSeInvalido } from "@/lib/cascata";
 
 type Aba = "talhao" | "detalhe";
 export const Route = createFileRoute("/_app/analisar-trabalho")({
-  validateSearch: (s: Record<string, unknown>): { aba?: Aba } => (s["aba"] === "detalhe" ? { aba: "detalhe" } : {}),
+  // `mapa`: trabalho de um talhão para abrir direto (é o endereço da notificação "Mapa pronto")
+  validateSearch: (s: Record<string, unknown>): { aba?: Aba; mapa?: string } => ({ ...(s["aba"] === "detalhe" ? { aba: "detalhe" as const } : {}), ...(typeof s["mapa"] === "string" && s["mapa"] ? { mapa: s["mapa"] } : {}) }),
   head: () => ({ meta: [{ title: "Analisar Trabalho — VAR GMS" }, { name: "description", content: "Operações por talhão, máquina e operador." }] }),
   component: AnalisarTrabalho,
 });
 
 const NOME: Record<string, string> = { PULVERIZACAO: "Pulverização", FERTILIZANTE: "Fertilizante", PREPARO_SOLO: "Preparo de solo", PLANTIO: "Plantio", COLHEITA: "Colheita" };
 
-/** O trabalho de um talhão que o mapa abre: a linha diz o talhão, a operação, o produto e o dia. */
-interface Aberto { dia: string; fazenda: string; talhao: string; atividade: string; produto: string }
+type Aberto = MapaAberto;
 const periodo = (t: TrabalhoTalhao) => (t.ini === t.fim ? dm(t.ini) : `${dm(t.ini)} a ${dm(t.fim)}`);
 
 function AnalisarTrabalho() {
   const f = useFiltros();
-  const { aba = "talhao" } = Route.useSearch();
+  const { aba = "talhao", mapa: mapaPedido } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [atividade, setAtividade] = useState("");
   const [maquina, setMaquina] = useState("");
   const areaRef = useRef<HTMLDivElement>(null);
   const [relat, setRelat] = useState<Aberto | null>(null);
+  // chegou pela notificação "Mapa pronto": abre o mapa do talhão pedido
+  useEffect(() => { const m = lerMapaDoEndereco(mapaPedido); if (m) setRelat(m); }, [mapaPedido]);
+  const fecharMapa = () => { setRelat(null); if (mapaPedido) void navigate({ search: aba === "talhao" ? {} : { aba }, replace: true }); };
 
   const q = useQuery({ queryKey: ["trabalho-dia", f.ini, f.fim], queryFn: () => listTrabalhoDia(f.ini, f.fim) });
   const dados = q.data ?? [];
@@ -170,7 +174,7 @@ function AnalisarTrabalho() {
           cartao={{ titulo: (d) => <>{dm(d.dia)} · {d.fazenda} {d.talhao}</>, destaque: (d) => <span className="text-sm font-medium">{fmt(d.ha)} ha</span>, campos: ["atividade", "maquina", "operador", "produto", "h", "hah", "desvio", "mapa"] }} />
         : <Tabela colunas={colTalhao} linhas={porTalhao} chave={(t) => t.chave} exportar="trabalho-por-talhao" altura={620} ordemInicial={{ id: "periodo", dir: "desc" }}
           cartao={{ titulo: (t) => <>{t.talhao} · {NOME[t.atividade] ?? t.atividade}{t.produto ? ` · ${t.produto}` : ""}</>, destaque: (t) => <span className="text-sm font-medium">{fmt(t.ha)} ha</span>, campos: ["periodo", "h", "taxa", "maq", "mapa"] }} />}
-      {relat && <RelatorioOperacao key={[relat.fazenda, relat.talhao, relat.atividade, relat.produto, relat.dia].join("|")} {...relat} onFechar={() => setRelat(null)} />}
+      {relat && <RelatorioOperacao key={[relat.fazenda, relat.talhao, relat.atividade, relat.produto, relat.dia].join("|")} {...relat} onFechar={fecharMapa} />}
       <p className="no-print mt-3 text-xs text-muted-foreground">Por talhão: cada linha junta todas as máquinas e dias da mesma operação no talhão; o que cada máquina fez está no Mapa/PDF. Desvio em laranja = taxa aplicada fora da tolerância em relação ao alvo. “ha” = área trabalhada; a soma de passadas repetidas pode superar a área do talhão (sobreposição).</p>
     </div>
   );

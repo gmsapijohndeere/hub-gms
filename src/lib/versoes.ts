@@ -10,6 +10,9 @@ export interface Mudanca { tipo: TipoMudanca; texto: string; /** tela onde a mud
 export interface Versao { numero: string; data: string; nome: string; resumo: string; itens: Mudanca[] }
 
 export const VERSOES: Versao[] = [
+  { numero: "1.8", data: "2026-12-30", nome: "O VAR chama", resumo: "Pediu o mapa? Pode sair de campo: o VAR chama quando o lance estiver pronto.", itens: [
+    { tipo: "novo", texto: "Avise-me quando ficar pronto: se a John Deere demorar para preparar o mapa, peça o aviso, feche a tela e receba a notificação. O toque abre o mapa do talhão.", tela: "/analisar-trabalho", equipe: true },
+  ] },
   { numero: "1.7", data: "2026-12-29", nome: "Jogo coletivo", resumo: "O lance agora é do talhão inteiro: todas as máquinas no mesmo replay.", itens: [
     { tipo: "novo", texto: "Trabalho por talhão: um cartão só para cada operação no talhão, com todas as máquinas e dias juntos.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "novo", texto: "Mapa do talhão completo: junta as máquinas e as operações do mesmo trabalho, e o talhão aparece inteiro, com o que falta em cinza.", tela: "/analisar-trabalho", equipe: true },

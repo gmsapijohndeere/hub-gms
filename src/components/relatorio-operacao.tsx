@@ -4,11 +4,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, parseISO, subDays } from "date-fns";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listGeoTalhoes, listProdutosJd } from "@/lib/adubacao";
-import { ArquivoGrande, COR_SEM_DADO, MAX_OPS, carregarMapaTalhao, gravarCache, guardadoVale, lerCache, lerImagemGuardada, ordenarOps, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
+import { ArquivoGrande, COR_SEM_DADO, ESPERA_JD, EsperaLonga, MAX_OPS, carregarMapaTalhao, gravarCache, guardadoVale, lerCache, lerImagemGuardada, ordenarOps, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
 import { CSS, NOME_ATIV, dataHora, ehMovel, entregarPdf, fmt, fmtUnid, resumir } from "@/lib/relatorio-html";
 import { CSS_OPERACAO, DOSE_SOMADA, SEM_DADO, faixaTexto, fmtTaxa, haTexto, htmlRelatorioOperacao, semRegistro, tituloCamada } from "@/lib/relatorio-operacao";
 import { acharTrabalho, agruparTrabalhos, deparaDe, porMaquina } from "@/lib/trabalho-talhao";
 import { baixarArquivo, compartilharArquivos, gerarPdf, type PdfPronto } from "@/lib/pdf-arquivo";
+import { cancelarAvisoMapa, pedirAvisoMapa, type PedidoDeMapa } from "@/lib/mapa-pedido";
 
 interface Props {
   /** A linha de onde o mapa foi aberto diz qual é o trabalho: talhão, operação, produto e o dia. */
@@ -43,6 +44,10 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
   const [aviso, setAviso] = useState("");
   const [grande, setGrande] = useState<number | null>(null);
   const [liberado, setLiberado] = useState(false);
+  // a John Deere passou de 7 min preparando (a tela parou de perguntar) e o pedido de aviso "mapa pronto"
+  const [demorou, setDemorou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+  const [pedido, setPedido] = useState<PedidoDeMapa | "pedindo" | { erro: string } | null>(null);
   const guardado = useRef<MapaGuardado | null>(null);
   const pedidas = useRef(new Map<number, Promise<Imagem | null>>());
 
@@ -72,7 +77,7 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
     if (!pronta) return;
     const lista = opsChave ? opsChave.split(",") : [];
     guardado.current = null; pedidas.current = new Map();
-    setMapa(null); setImgs([]); setPdf(null); setCamada(0); setPct(0); setFase("Abrindo o mapa…"); setGrande(null);
+    setMapa(null); setImgs([]); setPdf(null); setCamada(0); setPct(0); setFase("Abrindo o mapa…"); setGrande(null); setDemorou(false);
     setErro(lista.length ? null : "este trabalho não tem dados de máquina (foi lançado à mão).");
     if (!lista.length) return;
     const ac = new AbortController();
@@ -90,11 +95,23 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
       } catch (e) {
         if (ac.signal.aborted) return;
         if (e instanceof ArquivoGrande) setGrande(e.bytes);
+        else if (e instanceof EsperaLonga) setDemorou(true);
         else setErro((e as Error).message);
       }
     })();
     return () => ac.abort();
-  }, [opsChave, pronta, qc, liberado]);
+  }, [opsChave, pronta, qc, liberado, tentativa]);
+
+  // "Avise-me": o banco confere na John Deere a cada 2 minutos e manda a notificação para quem pediu
+  async function avisarQuandoPronto() {
+    setPedido("pedindo");
+    try { setPedido(await pedirAvisoMapa(ops, { dia, fazenda, talhao, atividade, produto }, [talhao, ativ, trabalho?.produto].filter(Boolean).join(" · "))); }
+    catch (e) { setPedido({ erro: (e as Error).message }); }
+  }
+  // o mapa abriu aqui mesmo: o aviso não precisa mais chegar
+  useEffect(() => {
+    if (mapa && pedido && typeof pedido === "object" && "id" in pedido) { void cancelarAvisoMapa(pedido.id); setPedido(null); }
+  }, [mapa, pedido]);
 
   /** Imagem de uma camada: desenhada aqui (mapa recém-montado) ou buscada do mapa guardado. Uma vez só por camada. */
   const obter = useCallback((i: number): Promise<Imagem | null> => {
@@ -188,6 +205,20 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
   const podeCopiar = !movel && typeof ClipboardItem !== "undefined" && !!navigator.clipboard?.write;
   const cam = mapa?.camadas[camada];
   const botao = "rounded-md px-3 py-2 text-sm font-medium disabled:opacity-60";
+  const pedirAviso = ops.length > 0 && (
+    <div className="space-y-1.5 rounded border p-3" style={{ background: "#FFFFFF", borderColor: "#D9D7C8" }}>
+      {pedido && typeof pedido === "object" && "id" in pedido ? (
+        <div className="text-sm" style={{ color: "#3E5923" }}>
+          <b>Pedido anotado.</b> {pedido.celular ? "Você recebe a notificação quando o mapa ficar pronto, e ele abre em segundos. Pode fechar esta tela." : "Quando o mapa ficar pronto, o aviso aparece no sino do VAR. Para receber no celular, ligue as notificações deste aparelho no menu Notificações. Pode fechar esta tela."}
+        </div>
+      ) : (
+        <>
+          <button onClick={() => void avisarQuandoPronto()} disabled={pedido === "pedindo"} className={botao} style={{ background: "#3E5923", color: "#F1F0E7" }}>{pedido === "pedindo" ? "Anotando o pedido…" : "Avise-me quando ficar pronto"}</button>
+          <div className="text-xs text-muted-foreground">{pedido && typeof pedido === "object" ? `Não deu para anotar o pedido: ${pedido.erro}` : "Você fecha esta tela e recebe a notificação quando a John Deere terminar."}</div>
+        </>
+      )}
+    </div>
+  );
   const falha = erro ?? (linhasQ.isError ? (linhasQ.error as Error).message : pronta && !trabalho ? "não encontrei as linhas deste trabalho." : null);
 
   return (
@@ -206,11 +237,19 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
               <button onClick={() => { setGrande(null); setLiberado(true); }} className={botao} style={{ background: "#3E5923", color: "#F1F0E7" }}>Baixar mesmo assim</button>
             </div>
           )}
-          {!falha && !mapa && grande == null && (
+          {demorou && !mapa && !falha && (
+            <div className="space-y-2">
+              <div>A John Deere ainda está preparando os dados deste mapa. O preparo continua do lado dela.</div>
+              {pedirAviso}
+              <button onClick={() => setTentativa((n) => n + 1)} className="text-xs font-medium underline" style={{ color: "#3E5923" }}>Tentar abrir de novo</button>
+            </div>
+          )}
+          {!falha && !mapa && grande == null && !demorou && (
             <div className="space-y-2">
               <div>{fase}</div>
               <div className="h-2 w-full overflow-hidden rounded" style={{ background: "#E3E2D6" }}><div className="h-2 transition-all" style={{ width: `${Math.round(pct * 100)}%`, background: "#A0C64B" }} /></div>
               <div className="text-xs text-muted-foreground">Na primeira vez a John Deere prepara os dados: segundos num trabalho pequeno, alguns minutos num grande. Não precisa esperar com esta tela aberta: pode fechar e voltar depois, que o preparo continua. Montado, o mapa fica guardado e abre na hora, para todos.</div>
+              {fase.startsWith(ESPERA_JD) && pedirAviso}
             </div>
           )}
           {mapa && cam && (

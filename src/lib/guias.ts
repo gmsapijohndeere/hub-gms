@@ -69,6 +69,7 @@ export const GUIAS: Guia[] = [
       { nome: "Por talhão", texto: "Um cartão para cada operação no talhão, com todas as máquinas e dias juntos." },
       { nome: "Detalhe", texto: "Uma linha por dia e máquina, com área, horas, consumo e taxa aplicada." },
       { nome: "Mapa/PDF", texto: "Abre o mapa do talhão inteiro, com tudo o que as máquinas fizeram naquela operação (taxa aplicada, taxa alvo, velocidade), e deixa o PDF pronto para compartilhar. O que cada máquina fez vai dentro dele." },
+      { nome: "Avise-me", texto: "Se a John Deere demorar para preparar os dados, peça o aviso e feche a tela: a notificação chega quando o mapa estiver pronto, e o toque abre ele." },
     ], dica: "Toque no título de uma coluna para ordenar e achar o melhor rendimento.", para: "equipe" },
   { tela: "/terceiros", nome: "GMS × Terceiros", lance: "Amistoso: GMS × convidados",
     fala: "Aqui todo mundo joga do mesmo lado, mas o placar é separado: o que a nossa frota colheu e o que veio dos parceiros.",

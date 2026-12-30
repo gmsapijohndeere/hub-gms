@@ -19,6 +19,12 @@ const INTEIRO_ATE = 24 * 1048576;
 export type Progresso = (msg: string, pct?: number) => void;
 
 /** O arquivo da operação passa do tamanho combinado: quem chama pergunta antes de baixar (cada mapa baixado gasta a cota de saída do Supabase). */
+/** Começo do aviso de progresso enquanto a John Deere prepara os dados (a tela oferece o "Avise-me" nessa fase). */
+export const ESPERA_JD = "A John Deere está preparando";
+/** A John Deere passou de 7 minutos preparando os dados: a tela para de perguntar (o preparo continua do lado dela). */
+export class EsperaLonga extends Error {
+  constructor() { super("A John Deere ainda está preparando os dados."); this.name = "EsperaLonga"; }
+}
 export class ArquivoGrande extends Error {
   constructor(public readonly bytes: number) { super("arquivo grande"); this.name = "ArquivoGrande"; }
 }
@@ -106,9 +112,9 @@ async function pedirPronto(op: string, tk: string, prog: Progresso, range: strin
     if (r.status === 200 || r.status === 206) return r;
     if (r.status !== 202) throw await erroDaResposta(r);
     await r.body?.cancel();
-    if (Date.now() - t0 > 420_000) throw new Error("A John Deere ainda está gerando o arquivo. Tente de novo em alguns minutos.");
+    if (Date.now() - t0 > 420_000) throw new EsperaLonga();
     const seg = Math.round((Date.now() - t0) / 1000);
-    prog(`A John Deere está preparando os dados desta operação (${seg < 90 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`})…`, Math.min(0.1, seg / 2400));
+    prog(`${ESPERA_JD} os dados desta operação (${seg < 90 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`})…`, Math.min(0.1, seg / 2400));
     await sleep(seg < 20 ? 4000 : seg < 120 ? 8000 : 15000); // espera longa: pergunta menos vezes (cada pergunta é uma chamada de função)
   }
 }
@@ -744,9 +750,9 @@ async function esperarProntas(ops: string[], tk: string, prog: Progresso, signal
     if (!faltam.length) return;
     const ruim = faltam.find((o) => est[o] !== "gerando");
     if (ruim) throw new Error(est[ruim] ? `A John Deere respondeu "${est[ruim]}" para uma das operações deste talhão.` : "Uma das operações deste talhão não está no seu acesso.");
-    if (Date.now() - t0 > 420_000) throw new Error("A John Deere ainda está preparando os dados. Tente de novo em alguns minutos.");
+    if (Date.now() - t0 > 420_000) throw new EsperaLonga();
     const seg = Math.round((Date.now() - t0) / 1000);
-    prog(`A John Deere está preparando os dados: ${ops.length - faltam.length} de ${ops.length} operações prontas (${seg < 90 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`})…`, Math.min(0.1, seg / 2400));
+    prog(`${ESPERA_JD} os dados: ${ops.length - faltam.length} de ${ops.length} operações prontas (${seg < 90 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`})…`, Math.min(0.1, seg / 2400));
     await sleep(seg < 30 ? 5000 : 10000);
   }
 }
