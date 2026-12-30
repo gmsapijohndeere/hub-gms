@@ -113,7 +113,7 @@ function Alertas() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Alertas de máquinas" description={`${f.rotuloFazenda.charAt(0).toUpperCase()}${f.rotuloFazenda.slice(1)} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 15 minutos`}><GerarRelatorio todos={todos} fazendaAtual={f.fazenda} /></PageHeader>
+      <PageHeader title="Alertas de máquinas" description={`${f.rotuloFazenda.charAt(0).toUpperCase()}${f.rotuloFazenda.slice(1)} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 5 minutos`}><GerarRelatorio todos={todos} fazendaAtual={f.fazenda} /></PageHeader>
 
       {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora. O VAR tenta de novo sozinho.</div>}
 
@@ -169,7 +169,7 @@ function Alertas() {
 
       {aba === "problemas" && !q.isLoading && !(q.error && !q.data) && (
         lista.length === 0 ? (
-          <Painel><div className="flex flex-col items-center gap-2 py-8 text-center"><CheckCircle2 className="size-9 text-[#5DB534]" /><p className="font-semibold text-secondary">Nenhum alerta com esses filtros</p><p className="max-w-md text-sm text-muted-foreground">Quando uma máquina gerar um alerta, ele aparece aqui sozinho, em até 15 minutos.</p></div></Painel>
+          <Painel><div className="flex flex-col items-center gap-2 py-8 text-center"><CheckCircle2 className="size-9 text-[#5DB534]" /><p className="font-semibold text-secondary">Nenhum alerta com esses filtros</p><p className="max-w-md text-sm text-muted-foreground">Quando uma máquina gerar um alerta, ele aparece aqui sozinho, em poucos minutos.</p></div></Painel>
         ) : (
           <div className="space-y-2">
             {lista.slice(0, mostrar).map(({ g }) => {

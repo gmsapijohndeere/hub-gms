@@ -55,7 +55,7 @@ export const CONSULTAS: Record<Fonte, string[]> = {
 };
 /** Minutos mínimos entre duas buscas da mesma consulta (as pesadas esperam mais). */
 const MINIMO: Record<string, number> = {
-  andamento: 10, "inicio-colheita": 10, "fora-plano": 10, "trabalho-dia": 8, utilizacao: 8, "utilizacao-colheita": 8, "maquina-dia": 10, "alertas-painel": 6, "alertas-grupos": 10, "economia-seletiva": 15, "resumo-dia": 15, notificacoes: 0,
+  andamento: 10, "inicio-colheita": 10, "fora-plano": 10, "trabalho-dia": 8, utilizacao: 8, "utilizacao-colheita": 8, "maquina-dia": 10, "alertas-painel": 3, "alertas-grupos": 5, "alertas-graves": 2, "alertas-eventos": 2, "economia-seletiva": 15, "resumo-dia": 15, notificacoes: 0,
   "plantio-talhoes": 15, "plantio-dias": 30, "prazos-plantio-dias": 30, "plantio-poligonos": 60, "geo-talhoes": 60, "colheita-op": 6, "op-maq": 6, terceiras: 10, conectividade: 10, "maquinas-status": 8, pendencias: 15,
 };
 const PADRAO = 4;

@@ -3,7 +3,7 @@ import { formatDistanceToNowStrict } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { getSupabase, todasAsLinhas } from "./supabase";
 
-/** Alertas de máquina da John Deere (Machine Alerts), coletados a cada 15 min pelo VAR. */
+/** Alertas de máquina da John Deere (Machine Alerts), coletados pelo VAR a cada 5 min nas máquinas que estão trabalhando e de hora em hora nas demais. */
 export type Cat = "GRAVE" | "MEDIO" | "INFO";
 
 export const CAT: Record<Cat, { nome: string; plural: string; cor: string; fundo: string; ordem: number }> = {

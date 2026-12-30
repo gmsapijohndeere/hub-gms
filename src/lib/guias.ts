@@ -88,7 +88,7 @@ export const GUIAS: Guia[] = [
       { nome: "Compartilhar imagem", texto: "Dentro do alerta: manda o cartão no grupo, com a figura da máquina, o tipo do alerta e o que fazer. No computador, baixe ou copie a imagem." },
       { nome: "Persistente", texto: "Volta há mais de 2 semanas. É o reincidente: não deixe para o próximo jogo." },
       { nome: "Gerar relatório (PDF)", texto: "Leva a lista para a oficina." },
-    ], dica: "Os alertas novos aparecem sozinhos, em até 15 minutos." },
+    ], dica: "Os alertas novos aparecem sozinhos, em poucos minutos." },
   { tela: "/seletiva", nome: "Seletiva", lance: "Chute certeiro, só no alvo",
     fala: "Pulverizar só onde tem mato é bater falta no ângulo: não desperdiça nada. Veja quanto a gente economizou de calda.",
     itens: [
