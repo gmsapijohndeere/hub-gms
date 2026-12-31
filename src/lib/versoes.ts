@@ -15,6 +15,7 @@ export const VERSOES: Versao[] = [
     { tipo: "melhoria", texto: "Alertas mais rápidos: o VAR busca a cada 5 minutos nas máquinas que estão trabalhando, dia e noite, e de hora em hora nas demais.", tela: "/alertas" },
     { tipo: "melhoria", texto: "Alertas todos em português: o título e a orientação da John Deere saem traduzidos na tela, na imagem e no aviso do celular.", tela: "/alertas" },
     { tipo: "correcao", texto: "Pulverização seletiva: no See & Spray, área, calda e economia agora seguem o Operations Center. No SaveFarm entram só as máquinas equipadas.", tela: "/seletiva", equipe: true },
+    { tipo: "correcao", texto: "Pulverização seletiva: trabalho do SaveFarm aplicado na taxa alvo, ou acima dela, é área total e saiu da conta, mesmo com SF no nome do produto.", tela: "/seletiva", equipe: true },
   ] },
   { numero: "1.8", data: "2026-12-30", nome: "O VAR chama", resumo: "Pediu o mapa? Pode sair de campo: o VAR chama quando o lance estiver pronto.", itens: [
     { tipo: "novo", texto: "Avise-me quando ficar pronto: se a John Deere demorar para preparar o mapa, peça o aviso, feche a tela e receba a notificação. O toque abre o mapa do talhão.", tela: "/analisar-trabalho", equipe: true },

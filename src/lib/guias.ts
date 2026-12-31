@@ -93,7 +93,7 @@ export const GUIAS: Guia[] = [
     fala: "Pulverizar só onde tem mato é bater falta no ângulo: não desperdiça nada. Veja quanto a gente economizou de calda.",
     itens: [
       { nome: "Economia de calda", texto: "Em litros e em porcentagem." },
-      { nome: "SaveFarm e See & Spray", texto: "Os dois sistemas lado a lado. No See & Spray, os números são os mesmos do Operations Center; no SaveFarm entram só as máquinas equipadas." },
+      { nome: "SaveFarm e See & Spray", texto: "Os dois sistemas lado a lado. No See & Spray, os números são os mesmos do Operations Center; no SaveFarm entram só as máquinas equipadas, e trabalho aplicado na taxa alvo (área total) fica de fora da conta." },
       { nome: "Por fazenda e por máquina", texto: "Onde a seletiva está rendendo mais." },
       { nome: "Período", texto: "A safra inteira ou os últimos dias, no filtro da tela." },
     ], dica: "Economia muito baixa pode ser talhão com muito mato, não defeito do sistema.", para: "equipe" },
