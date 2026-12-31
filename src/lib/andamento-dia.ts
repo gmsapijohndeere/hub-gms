@@ -88,6 +88,7 @@ export function faltaNoDia<T extends { fazenda: string; talhoes: { talhao: strin
 /* textos iguais na tela e no PDF */
 const n = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const nHa = (v: number) => n(v, casasHa(v));
+export const haTexto = nHa;
 export const pctTexto = (v: number) => `${n(v, v > 0 && v < 10 ? 1 : 0)}%`;
 type Total = Pick<AndamentoFazenda, "atividade" | "cultura" | "feito" | "meta" | "falta" | "talhoes" | "concluidos">;
 export const nomeOperacao = (a: Pick<Total, "atividade" | "cultura">) => `${a.atividade === "COLHEITA" ? "Colheita" : "Plantio"} de ${nomeCultura(a.cultura).toLowerCase()}`;
