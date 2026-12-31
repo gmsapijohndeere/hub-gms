@@ -19,6 +19,7 @@ import { COR_OP, CSS_DIARIO, NOME_OP, ORDEM_OP, diaPorExtenso, horaCuiaba as hor
 import { ehMovel, imprimirHtml } from "@/lib/relatorio-html";
 import { META_USO, contraMedia, getResumoDia, hojeCuiaba, somaHa, somarDias, somarMotor, temDado, type MaquinaDia, type ResumoFazenda } from "@/lib/resumo-dia";
 import { listTrabalhoDia } from "@/lib/trabalho";
+import { SISTEMAS, detalheDia, listEconomiaSeletiva, resumir, useEconomiaSeletiva, type LinhaSeletiva } from "@/lib/seletiva";
 import { hhmm } from "@/lib/utilizacao";
 import { cn } from "@/lib/utils";
 
@@ -72,6 +73,7 @@ function RelatorioDiario() {
   const curso = useQuery({ queryKey: ["andamento", "curso", dia, and.dataUpdatedAt], queryFn: () => cursoDe(false), enabled: !!and.data, placeholderData: (a: Curso | undefined, q0) => (q0?.queryKey[2] === dia ? a : undefined) });
   const linhas = faltaNoDia(escolher(q.data ?? []), curso.data?.curso ?? []);
   const geo = useQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000, retry: 1 });
+  const sel = useEconomiaSeletiva(dia, dia);
   const ir = (d: string) => { setErro(false); void nav({ search: { dia: d } }); };
 
   async function gerar() {
@@ -84,9 +86,10 @@ function RelatorioDiario() {
       const contornos = geo.data ?? await qc.fetchQuery({ queryKey: ["geo-talhoes"], queryFn: listGeoTalhoes, staleTime: 3600_000 }).catch(() => [] as GeoTalhao[]);
       // sem o andamento o relatório também sai, só sem o total da fazenda
       const { curso: andamento, geral } = await cursoDe(dia === hoje).catch((): Curso => ({ curso: [], geral: [] }));
+      const seletiva = await qc.fetchQuery({ queryKey: ["economia-seletiva", dia, dia], queryFn: () => listEconomiaSeletiva(dia, dia), staleTime: dia === hoje ? 0 : 300_000 }).catch((): LinhaSeletiva[] => []);
       const escopo = rs.length === 1 ? `Fazenda ${rs[0]!.nome}` : f.limitado ? "Suas fazendas" : "Todas as fazendas";
       const geradoEm = new Date().toLocaleString("pt-BR", { timeZone: "America/Cuiaba", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-      imprimirHtml(htmlRelatorioDiario(faltaNoDia(rs, andamento), { dia, ate, comparar, geradoEm, escopo, andamento, geral, geo: contornos }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
+      imprimirHtml(htmlRelatorioDiario(faltaNoDia(rs, andamento), { dia, ate, comparar, geradoEm, escopo, andamento, geral, geo: contornos, seletiva }), nomeRelatorioDiario(escopo, dia), CSS_DIARIO);
     } catch { setErro(true); } finally { setGerando(false); }
   }
 
@@ -145,7 +148,7 @@ function RelatorioDiario() {
             {linhas.length > 1 && !!curso.data?.geral.length && <StatusOperacoes ops={curso.data.geral} nomeDe={(z) => f.fazendas.find((x) => x.codigo === z)?.nome ?? z} rotuloDia={dia === hoje ? "hoje" : "no dia"} abrir={(z) => f.set({ fazenda: z })}
               noDia={(a) => linhas.find((r) => r.fazenda === a.fazenda)?.atividades.reduce((t, x) => t + (x.atividade === a.atividade && x.cultura.split("_")[0] === a.cultura ? x.ha : 0), 0) ?? 0} />}
             {linhas.length > 1 && <Comparativo linhas={linhas} abrir={(z) => f.set({ fazenda: z })} />}
-            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} comparar={comparar} geo={geo.data ?? VAZIO} curso={(curso.data?.curso ?? []).filter((a) => a.fazenda === r.fazenda)} />)}
+            {linhas.map((r) => <Fazenda key={r.fazenda} r={r} seletiva={(sel.data ?? []).filter((x) => x.fazenda === r.fazenda)} comparar={comparar} geo={geo.data ?? VAZIO} curso={(curso.data?.curso ?? []).filter((a) => a.fazenda === r.fazenda)} />)}
           </div>
         )}
     </div>
@@ -198,7 +201,27 @@ function EmCurso({ a }: { a: AndamentoFazenda }) {
   );
 }
 
-function Fazenda({ r, comparar, geo, curso }: { r: ResumoFazenda; comparar: boolean; geo: GeoTalhao[]; curso: AndamentoFazenda[] }) {
+/** Operações de pulverização seletiva do dia na fazenda, com a economia de cada máquina. */
+function Seletiva({ linhas }: { linhas: LinhaSeletiva[] }) {
+  const t = resumir(linhas), pct = (v: number | null) => (v == null ? "—" : `${fmt(v, 1)}%`);
+  return (
+    <Painel titulo={`Pulverização seletiva · ${fmt(t.litrosEconomizados, 0)} L economizados (${pct(t.economiaPct)})`}>
+      <div className={cn("grid gap-3", linhas.length > 1 && "lg:grid-cols-2")}>
+        {linhas.map((l) => { const d = detalheDia(l), s = SISTEMAS[d.sistema]; return (
+          <div key={`${d.maquina}${d.sistema}`} className="rounded-lg border border-l-4 p-3" style={{ borderLeftColor: s.cor, background: s.fundo }}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3"><b>{d.maquina}</b><span className="text-sm font-semibold" style={{ color: s.cor }}>{s.nome}</span></div>
+            <div className="text-xs text-muted-foreground">{d.talhoes}</div>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2"><span className="text-2xl font-bold" style={{ color: s.cor }}>{pct(d.economiaPct)}</span><span className="text-sm">{fmt(d.litrosEconomizados, 0)} L de economia</span></div>
+            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm sm:grid-cols-3">
+              {([["Área", `${fmtHa(d.ha)} ha`], ["Aplicada", `${fmtHa(d.haAplicada)} ha`], ["Horas", fmt(d.horas, 1)], ["Taxa alvo", d.taxaAlvo == null ? "—" : `${fmt(d.taxaAlvo, 0)} L/ha`], ["Taxa média", d.taxaMedia == null ? "—" : `${fmt(d.taxaMedia, 1)} L/ha`], ["Calda usada", `${fmt(d.litros, 0)} L`]] as const).map(([k, v]) => <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-medium tabular-nums">{v}</dd></div>)}
+            </dl>
+          </div>); })}
+      </div>
+    </Painel>
+  );
+}
+
+function Fazenda({ r, comparar, geo, curso, seletiva }: { r: ResumoFazenda; comparar: boolean; geo: GeoTalhao[]; curso: AndamentoFazenda[]; seletiva: LinhaSeletiva[] }) {
   const m = somarMotor(r.maquinas);
   const ociosas = r.maquinas.filter((x) => x.ociosoS >= 1800).sort((a, b) => b.ociosoS - a.ociosoS).slice(0, 5);
   const colheu = new Set(r.colheita.map((c) => c.maquina)), plataforma = plataformaDe(r.atividades);
@@ -232,6 +255,8 @@ function Fazenda({ r, comparar, geo, curso }: { r: ResumoFazenda; comparar: bool
           <ul className="space-y-1.5 text-sm">{r.alertas.map((a, i) => <li key={i} className="flex flex-wrap gap-x-2"><b>{curto(a.maquina)}</b><span className="min-w-0">{tituloPt(a.descricao).texto}</span><span className="text-muted-foreground">{hora(a.inicio)}{a.vezes > 1 ? ` · ${a.vezes} vezes` : ""}</span></li>)}</ul>
         </div>
       )}
+
+      {seletiva.length > 0 && <Seletiva linhas={seletiva} />}
 
       <div className="grid gap-3 lg:grid-cols-2">
         {r.talhoes.length > 0 && (

@@ -25,6 +25,7 @@ export const GUIAS: Guia[] = [
     itens: [
       { nome: "Escolha o dia", texto: "Hoje, Ontem ou as setas para voltar no calendário." },
       { nome: "Talhões trabalhados", texto: "O que foi feito em cada um e por qual máquina." },
+      { nome: "Pulverização seletiva", texto: "Quando há aplicação no dia, mostra cada máquina, os talhões, a calda usada e a economia." },
       { nome: "Utilização das máquinas", texto: "Quem jogou o tempo todo e quem ficou parado com o motor ligado." },
       { nome: "Gerar relatório", texto: "Botão verde: monta o PDF para salvar ou mandar no WhatsApp." },
     ], dica: "Com as notificações ativadas, o relatório chega sozinho 1 hora depois que as máquinas param." },
@@ -96,7 +97,7 @@ export const GUIAS: Guia[] = [
       { nome: "SaveFarm e See & Spray", texto: "Os dois sistemas lado a lado. No See & Spray, os números são os mesmos do Operations Center; no SaveFarm entram só as máquinas equipadas, e trabalho aplicado na taxa alvo (área total) fica de fora da conta." },
       { nome: "Por fazenda e por máquina", texto: "Onde a seletiva está rendendo mais." },
       { nome: "Período", texto: "A safra inteira ou os últimos dias, no filtro da tela." },
-    ], dica: "Economia muito baixa pode ser talhão com muito mato, não defeito do sistema.", para: "equipe" },
+    ], dica: "Economia muito baixa pode ser talhão com muito mato, não defeito do sistema." },
   { tela: "/planejamento", nome: "Planejamento", lance: "Prancheta do treinador",
     fala: "Time sem esquema tático só corre atrás da bola. Diga o que será feito, onde e quando, e eu acompanho pelos dados das máquinas.",
     itens: [

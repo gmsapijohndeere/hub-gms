@@ -110,6 +110,17 @@ export function porSemana(rows: LinhaSeletiva[]): SemanaSeletiva[] {
   return out;
 }
 
+/** Uma operação seletiva do dia no relatório: os mesmos números da página Seletiva, com a taxa alvo e a taxa média por hectare. */
+export function detalheDia(l: LinhaSeletiva) {
+  return {
+    maquina: l.maquina, sistema: l.sistema, talhoes: talhoesCurto(l, 4), ha: l.ha, haAplicada: l.haAplicada, horas: l.horas,
+    taxaAlvo: l.ha > 0 && l.litrosPrevistos > 0 ? l.litrosPrevistos / l.ha : null,
+    taxaMedia: l.ha > 0 ? l.litros / l.ha : null,
+    litros: l.litros, litrosPrevistos: l.litrosPrevistos, litrosEconomizados: l.litrosEconomizados,
+    economiaPct: l.litrosPrevistos > 0 ? (100 * l.litrosEconomizados) / l.litrosPrevistos : null,
+  };
+}
+
 /** % da área pulverizada que já é feita com sistema seletivo (o total pulverizado, que inclui a seletiva, vem de app_trabalho_dia_rpc). */
 export const participacaoPct = (haSeletiva: number, haPulverizada: number) => (haPulverizada > 0 ? Math.min(100, (100 * haSeletiva) / haPulverizada) : null);
 

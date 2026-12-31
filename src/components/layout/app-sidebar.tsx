@@ -38,8 +38,8 @@ const grupos = [
   ] },
 ] as const;
 
-/** Menu de quem acessa só a própria fazenda: curto, na ordem do uso diário e sem telas da equipe (terceiros, seletiva, planejamento, cadastros). */
-const MENU_FAZENDA = ["/visao-geral", "/resumo-diario", "/andamento", "/mapa", "/analisar-maquina", "/conectividade", "/alertas", "/notificacoes", "/novidades"];
+/** Menu de quem acessa só a própria fazenda: curto, na ordem do uso diário e sem telas da equipe (terceiros, planejamento, cadastros). */
+const MENU_FAZENDA = ["/visao-geral", "/resumo-diario", "/andamento", "/mapa", "/seletiva", "/analisar-maquina", "/conectividade", "/alertas", "/notificacoes", "/novidades"];
 const todosItens = grupos.flatMap((g) => [...g.itens]);
 const menuFazenda = [{ titulo: "", itens: MENU_FAZENDA.map((u) => todosItens.find((i) => i.url === u)!) }];
 

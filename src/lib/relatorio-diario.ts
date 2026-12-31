@@ -9,6 +9,7 @@ import { abertosTexto, faltaTexto, feitoTexto, pctTexto, rotuloAbertos, talhoesT
 import { COR_OP } from "./cores-operacao";
 import { imgMaquina, plataformaDe, svgTalhao } from "./icones-relatorio";
 import { META_USO, contraMedia, somaHa, somarMotor, type ResumoFazenda } from "./resumo-dia";
+import { SISTEMAS, detalheDia, resumir, type LinhaSeletiva } from "./seletiva";
 
 /** Relatório diário da fazenda em PDF: o que foi feito no dia, talhão por talhão e máquina por máquina. A4 paisagem, uma folha por fazenda quando cabe. */
 export const NOME_OP: Record<string, string> = { COLHEITA: "Colheita", PLANTIO: "Plantio", PULVERIZACAO: "Pulverização", FERTILIZANTE: "Adubação", PREPARO_SOLO: "Preparo de solo" };
@@ -37,7 +38,14 @@ export function maquinasDoDia(r: ResumoFazenda): LinhaMaquina[] {
 const LINHA = 6.6, UTIL = 210 - 9 - 13 - 19; // mm: altura da linha e o que sobra da folha sem margens, cabeçalho e rodapé
 const CARTOES = 25, ANDAMENTO = 24, TITULOS = 16, ALERTA = 5.2;
 
-export interface OpcoesDiario { dia: string; /** hora do último dado, quando o relatório é do próprio dia */ ate: string | null; comparar: boolean; geradoEm: string; /** "Todas as fazendas" ou "Suas fazendas", na folha que compara */ escopo: string; /** plantio e colheita em curso, com o total de cada fazenda */ andamento?: AndamentoFazenda[]; /** as mesmas operações somando todas as fazendas, para a primeira folha */ geral?: OperacaoGeral[]; /** contornos dos talhões; sem eles o relatório sai com a bolinha da cor */ geo?: GeoTalhao[] }
+export interface OpcoesDiario { dia: string; /** hora do último dado, quando o relatório é do próprio dia */ ate: string | null; comparar: boolean; geradoEm: string; /** "Todas as fazendas" ou "Suas fazendas", na folha que compara */ escopo: string; /** plantio e colheita em curso, com o total de cada fazenda */ andamento?: AndamentoFazenda[]; /** as mesmas operações somando todas as fazendas, para a primeira folha */ geral?: OperacaoGeral[]; /** contornos dos talhões; sem eles o relatório sai com a bolinha da cor */ geo?: GeoTalhao[]; /** pulverização seletiva do dia; sem aplicação, o quadro não sai */ seletiva?: LinhaSeletiva[] }
+
+function quadroSeletiva(rows: LinhaSeletiva[]): string {
+  const t = resumir(rows), pct = (v: number | null) => (v == null ? "—" : `${n(v, 1)}%`);
+  const linhas = rows.map((x) => { const d = detalheDia(x), s = SISTEMAS[d.sistema]; return `<tr><td class="l"><b>${esc(d.maquina)}</b></td><td class="l" style="color:${s.cor}"><b>${esc(s.nome)}</b></td><td class="l">${esc(d.talhoes)}</td><td>${nHa(d.ha)}</td><td>${nHa(d.haAplicada)}</td><td>${n(d.horas, 1)}</td><td>${d.taxaAlvo == null ? "—" : n(d.taxaAlvo)}</td><td>${d.taxaMedia == null ? "—" : n(d.taxaMedia, 1)}</td><td>${n(d.litros)}</td><td>${n(d.litrosPrevistos)}</td><td><b>${n(d.litrosEconomizados)}</b></td><td><b>${pct(d.economiaPct)}</b></td></tr>`; }).join("");
+  return `<div class="card sel"><div class="ct">Pulverização seletiva · ${n(t.litrosEconomizados)} L de calda economizados (${pct(t.economiaPct)})</div><table class="tb"><thead><tr><th class="l">Máquina</th><th class="l">Sistema</th><th class="l">Talhões</th><th>Área (ha)</th><th>Aplicada (ha)</th><th>Horas</th><th>Taxa alvo (L/ha)</th><th>Taxa média (L/ha)</th><th>Calda usada (L)</th><th>Sem seletiva (L)</th><th>Economia (L)</th><th>Economia</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+}
+
 export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): string {
   const folhas: string[] = [];
   const geo = o.geo ?? [];
@@ -74,13 +82,17 @@ export function htmlRelatorioDiario(rs: ResumoFazenda[], o: OpcoesDiario): strin
     });
     const quadro = (t: string[], q: string[]) => `<div class="cols">${t.length ? `<div class="card"><div class="ct">Talhões trabalhados</div><table class="tb"><thead><tr><th class="l">Talhão</th><th class="l">Operação</th><th>Área (ha)</th><th>Situação</th></tr></thead><tbody>${t.join("")}</tbody></table></div>` : ""}${q.length ? `<div class="card mq"><div class="ct">Máquinas</div><table class="tb"><thead><tr><th class="l">Máquina</th>${comInicio ? "<th>Começou</th>" : ""}<th>ha</th><th>Motor ligado</th><th>Parada ligada</th><th>Utilização</th><th>Diesel (L)</th></tr></thead><tbody>${q.join("")}</tbody></table></div>` : ""}</div>`;
 
+    const sel = (o.seletiva ?? []).filter((x) => x.fazenda === r.fazenda), hSel = sel.length ? 14 + sel.length * LINHA + 3 : 0;
+
     // primeira folha com os cartões; o que não couber continua nas seguintes, com o mesmo cabeçalho
-    const cabem1 = Math.max(4, Math.floor((UTIL - hCurso - fileiras * CARTOES - hAlertas - TITULOS) / LINHA)), cabem = Math.floor((UTIL - TITULOS) / LINHA);
+    const livre = Math.floor((UTIL - hCurso - fileiras * CARTOES - hAlertas - hSel - TITULOS) / LINHA);
+    // com o quadro da seletiva pode não sobrar espaço na primeira folha: aí talhões e máquinas começam na seguinte
+    const cabem1 = sel.length ? (livre >= 4 ? livre : 0) : Math.max(4, livre), cabem = Math.floor((UTIL - TITULOS) / LINHA);
     const escopo = `Fazenda ${r.nome}`, pags = [0]; let de = cabem1; const maior = Math.max(talhoes.length, maquinas.length);
     while (de < maior) { pags.push(de); de += cabem; }
     pags.forEach((ini, i) => {
       const fim = i === 0 ? cabem1 : ini + cabem;
-      folha(cab(escopo, pags.length > 1 ? ` · pág. ${i + 1}/${pags.length}` : ""), `${i === 0 ? `${andamento}<div class="ks">${cartoes.join("")}</div>${alertas}` : ""}${quadro(talhoes.slice(ini, fim), maquinas.slice(ini, fim))}`);
+      folha(cab(escopo, pags.length > 1 ? ` · pág. ${i + 1}/${pags.length}` : ""), `${i === 0 ? `${andamento}<div class="ks">${cartoes.join("")}</div>${alertas}${sel.length ? quadroSeletiva(sel) : ""}` : ""}${quadro(talhoes.slice(ini, fim), maquinas.slice(ini, fim))}`);
     });
   }
   return `<div class="op rd">${folhas.join("")}</div>`;
@@ -103,6 +115,7 @@ ${CSS_BARRA_FAZENDA}
 .rd .kc small { display:block; font-size:9.5px; color:#6b6b60; } .rd .kc b { display:block; font-size:21px; line-height:1.15; color:#3E5923; margin:1px 0 2px; } .rd .kc span { display:block; font-size:8.5px; color:#6b6b60; } .rd .kc i { display:block; font-style:normal; font-weight:700; }
 .rd .al { background:#FBE9E5; border:1px solid #E5B3A8; border-radius:10px; padding:2.6mm 3.5mm; margin-bottom:3mm; } .rd .al .ct { color:#8F2A16; margin-bottom:1mm; }
 .rd .ali { display:flex; gap:3mm; font-size:9.5px; height:5.2mm; align-items:center; } .rd .ali em { font-style:normal; color:#6b6b60; }
+.rd .sel { margin-bottom:3mm; }
 .rd .cols { display:flex; gap:3mm; align-items:flex-start; } .rd .cols .card { flex:1 1 0; min-width:0; } .rd .cols .mq { flex:1.5 1 0; }
 .rd .tb { font-size:9.5px; } .rd .tb th { height:6mm; padding:0 6px; text-align:right; box-sizing:border-box; } .rd .tb td { height:6.6mm; padding:0 6px; text-align:right; box-sizing:border-box; white-space:nowrap; } .rd .tb .l { text-align:left; }
 .rd .gr { font-size:12px; } .rd .gr th { height:9mm; padding:0 10px; } .rd .gr td { height:9mm; padding:0 10px; } .rd .tt td { font-weight:700; background:#EDEBDD; }

@@ -31,5 +31,12 @@ describe("relatório diário", () => {
     expect(h).toContain("até 16:22"); expect(h).not.toContain("média de 7 dias");
     expect(htmlRelatorioDiario([base()], o)).toContain("15% acima da média de 7 dias");
   });
+  it("pulverização seletiva do dia sai só na fazenda dela, com a economia", () => {
+    const l = { dia: o.dia, fazenda: "SM", talhoes: [{ talhao: "SM 18", ha: 100 }], maquina: "PV 043 - 440R", sistema: "SEA_SPRAY" as const, operacoes: 1, ha: 100, haAplicada: 10, horas: 4, litros: 1100, litrosPrevistos: 11000, litrosEconomizados: 9900, haMedida: 100, haSemAlvo: 0 };
+    const h = htmlRelatorioDiario([base(), base({ fazenda: "VS", nome: "Vale do Sol" })], { ...o, seletiva: [l] });
+    expect(h.split("Pulverização seletiva ·")).toHaveLength(2);
+    expect(h).toContain("9.900 L de calda economizados (90,0%)"); expect(h).toContain("<td>110</td>");
+    expect(htmlRelatorioDiario([base()], o)).not.toContain("Pulverização seletiva");
+  });
   it("nome do arquivo", () => { expect(nomeRelatorioDiario("Fazenda Santa Maria", "2026-12-29")).toBe("Relatorio diario - Fazenda Santa Maria - 29-12-2026"); });
 });

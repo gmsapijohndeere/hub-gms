@@ -3,7 +3,7 @@ import { GUIAS, guiaDaTela, guiasPara } from "./guias";
 import { interpretar } from "./lido";
 import { VERSAO_ATUAL, VERSOES, versoesPara } from "./versoes";
 
-const SO_EQUIPE = ["/terceiros", "/seletiva", "/planejamento", "/cadastros", "/usuarios", "/sistema", "/analisar-trabalho"];
+const SO_EQUIPE = ["/terceiros", "/planejamento", "/cadastros", "/usuarios", "/sistema", "/analisar-trabalho"];
 const n = (v: string) => v.split(".").reduce((t, x) => t * 1000 + Number(x), 0);
 it("versões da mais nova para a mais antiga, sem número repetido", () => {
   for (let i = 1; i < VERSOES.length; i++) { expect(n(VERSOES[i - 1]!.numero)).toBeGreaterThan(n(VERSOES[i]!.numero)); expect(VERSOES[i - 1]!.data >= VERSOES[i]!.data).toBe(true); }

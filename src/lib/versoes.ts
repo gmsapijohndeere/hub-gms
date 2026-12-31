@@ -11,6 +11,8 @@ export interface Versao { numero: string; data: string; nome: string; resumo: st
 
 export const VERSOES: Versao[] = [
   { numero: "1.9", data: "2026-12-30", nome: "Cartão na mão", resumo: "O juiz mostra o cartão; agora você mostra para o time inteiro.", itens: [
+    { tipo: "novo", texto: "Relatório diário com a pulverização seletiva: quando houver aplicação no dia, saem as máquinas, os talhões, a calda usada e a economia, na tela e no PDF.", tela: "/resumo-diario" },
+    { tipo: "novo", texto: "A tela Pulverização seletiva agora aparece para quem acessa a fazenda, com os dados das suas fazendas.", tela: "/seletiva" },
     { tipo: "novo", texto: "Alerta em imagem: abra o alerta e toque em Compartilhar imagem para mandar no grupo. Vai a figura da máquina, o tipo do alerta, o que a John Deere orienta e os números dele. No computador, dá para baixar ou copiar.", tela: "/alertas" },
     { tipo: "melhoria", texto: "Alertas mais rápidos: o VAR busca a cada 5 minutos nas máquinas que estão trabalhando, dia e noite, e de hora em hora nas demais.", tela: "/alertas" },
     { tipo: "melhoria", texto: "Alertas todos em português: o título e a orientação da John Deere saem traduzidos na tela, na imagem e no aviso do celular.", tela: "/alertas" },
