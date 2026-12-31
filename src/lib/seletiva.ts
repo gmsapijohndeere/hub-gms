@@ -8,9 +8,10 @@ import { addDias, segunda } from "./colheita-prevista";
  * SaveFarm: só nas máquinas equipadas — economia = área × taxa alvo (80 L/ha quando não registrada) − litros usados.
  */
 export type Sistema = "SAVEFARM" | "SEA_SPRAY";
-export const SISTEMAS: Record<Sistema, { nome: string; cor: string }> = {
-  SAVEFARM: { nome: "SaveFarm", cor: "#A0C64B" },
-  SEA_SPRAY: { nome: "See & Spray", cor: "#E1B75A" },
+/** Azul para o SaveFarm e verde para o See & Spray, nos cartões e gráficos. `fundo` é o tom claro dos cartões. */
+export const SISTEMAS: Record<Sistema, { nome: string; cor: string; fundo: string }> = {
+  SAVEFARM: { nome: "SaveFarm", cor: "#1F6FD1", fundo: "#EAF2FC" },
+  SEA_SPRAY: { nome: "See & Spray", cor: "#367C2B", fundo: "#EBF4E9" },
 };
 export const LISTA_SISTEMAS: Sistema[] = ["SAVEFARM", "SEA_SPRAY"];
 

@@ -21,19 +21,30 @@ const PERIODOS = [{ value: "30", label: "Últimos 30 dias" }, { value: "7", labe
 
 interface LinhaMaq { chave: string; maquina: string; fazenda: string; sistema: Sistema; r: ResumoSeletiva }
 
+/** Logos de cada sistema: a da SaveFarm é a do site oficial (letras brancas, por isso o fundo azul escuro). */
+function Marca({ s }: { s: Sistema }) {
+  if (s === "SAVEFARM") return <img src="https://www.savefarm.com.br/front/images/logos/logo_savefarm.svg" alt="SaveFarm" className="h-8 w-auto" />;
+  return <span className="flex items-center gap-2"><img src="/logos/johndeere.svg" alt="John Deere" className="size-8" /><span className="text-base font-bold" style={{ color: SISTEMAS[s].cor }}>See &amp; Spray</span></span>;
+}
+
 function KpisSistema({ s, r }: { s: Sistema; r: ResumoSeletiva }) {
   const ss = s === "SEA_SPRAY";
+  const { cor, fundo } = SISTEMAS[s];
+  const estilo = { background: fundo, borderColor: `${cor}66` };
   return (
-    <Painel titulo={<span className="flex items-center gap-2"><i className="inline-block size-3 rounded-sm" style={{ background: SISTEMAS[s].cor }} />{SISTEMAS[s].nome}</span>}>
-      {r.ha === 0 ? <p className="text-sm text-muted-foreground">Sem operações no período.</p> : (
-        <div className="grid grid-cols-2 gap-3">
-          <KpiCard titulo="Economia de calda" valor={pct(r.economiaPct)} sub={`${fmt(r.litrosEconomizados, 0)} L de ${fmt(r.litrosPrevistos, 0)} L previstos`} tom="ok" />
-          <KpiCard titulo="Área trabalhada" valor={`${fmtHa(r.ha)} ha`} sub={ss ? `${pct(r.naoAplicadaPct, 0)} sem calda · ${fmtHa(r.haAplicada)} ha aplicados` : `${fmtHa(r.haAplicada)} ha aplicados`} />
-          <KpiCard titulo="Uso das máquinas" valor={`${r.maquinas} máq.`} sub={`${r.diasMaquina} dias-máquina · ${fmt(r.horas, 0)} h`} />
-          <KpiCard titulo="Rendimento" valor={r.haPorHora == null ? "—" : `${fmt(r.haPorHora, 1)} ha/h`} sub={r.coberturaPct == null ? undefined : `taxa alvo registrada em ${fmt(r.coberturaPct, 0)}% da área`} />
-        </div>
-      )}
-    </Painel>
+    <section className="overflow-hidden rounded-xl border-2 bg-card shadow-sm" style={{ borderColor: cor }} aria-label={SISTEMAS[s].nome}>
+      <header className="flex min-h-14 items-center px-4 py-2" style={{ background: ss ? fundo : "#0B2F5E", borderBottom: `3px solid ${cor}` }}><Marca s={s} /></header>
+      <div className="p-4">
+        {r.ha === 0 ? <p className="text-sm text-muted-foreground">Sem operações no período.</p> : (
+          <div className="grid grid-cols-2 gap-3">
+            <KpiCard estilo={estilo} titulo="Economia de calda" valor={<span style={{ color: cor }}>{pct(r.economiaPct)}</span>} sub={`${fmt(r.litrosEconomizados, 0)} L de ${fmt(r.litrosPrevistos, 0)} L previstos`} />
+            <KpiCard estilo={estilo} titulo="Área trabalhada" valor={`${fmtHa(r.ha)} ha`} sub={ss ? `${pct(r.naoAplicadaPct, 0)} sem calda · ${fmtHa(r.haAplicada)} ha aplicados` : `${fmtHa(r.haAplicada)} ha aplicados`} />
+            <KpiCard estilo={estilo} titulo="Uso das máquinas" valor={`${r.maquinas} máq.`} sub={`${r.diasMaquina} dias-máquina · ${fmt(r.horas, 0)} h`} />
+            <KpiCard estilo={estilo} titulo="Rendimento" valor={r.haPorHora == null ? "—" : `${fmt(r.haPorHora, 1)} ha/h`} sub={r.coberturaPct == null ? undefined : `taxa alvo registrada em ${fmt(r.coberturaPct, 0)}% da área`} />
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -82,7 +93,7 @@ function Seletiva() {
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard titulo="Área com seletiva" valor={`${fmtHa(total.ha)} ha`} sub={`${total.maquinas} máquinas · ${total.dias} dias com operação`} />
-        <KpiCard titulo="Economia de calda" valor={pct(total.economiaPct)} sub={`${fmt(total.litrosEconomizados, 0)} L economizados`} tom="ok" />
+        <KpiCard titulo="Economia de calda" valor={pct(total.economiaPct)} sub={`${fmt(total.litrosEconomizados, 0)} L economizados`} />
         <KpiCard titulo="Participação na pulverização" valor={pct(particip, 0)} sub={conv.error ? "área pulverizada indisponível" : "da área pulverizada já é seletiva"} />
         <KpiCard titulo="Calda utilizada" valor={`${fmt(total.litrosUsados / 1000, 1)} mil L`} sub={`previstos ${fmt(total.litrosPrevistos / 1000, 1)} mil L`} />
       </div>

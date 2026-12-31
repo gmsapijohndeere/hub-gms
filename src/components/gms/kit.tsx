@@ -1,5 +1,5 @@
 import { casasHa } from "@/lib/area";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Download } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -7,10 +7,10 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useModoPdf } from "@/lib/modo-pdf";
 
 /** Indicador (KPI) no padrão do VAR. `tom` colore o card para alertas. */
-export function KpiCard({ titulo, valor, sub, tom = "neutro", icone }: { titulo: string; valor: ReactNode; sub?: ReactNode; tom?: "neutro" | "alerta" | "ok"; icone?: ReactNode }) {
+export function KpiCard({ titulo, valor, sub, tom = "neutro", icone, estilo }: { titulo: string; valor: ReactNode; sub?: ReactNode; tom?: "neutro" | "alerta" | "ok"; icone?: ReactNode; estilo?: CSSProperties }) {
   const cores = { neutro: "bg-card", alerta: "bg-accent/25 border-accent/60", ok: "bg-primary/15 border-primary/50" }[tom];
   return (
-    <div className={cn("rounded-xl border p-4 shadow-sm", cores)}>
+    <div className={cn("rounded-xl border p-4 shadow-sm", cores)} style={estilo}>
       <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">{titulo}{icone}</div>
       <div className="mt-1 text-2xl font-bold tracking-tight text-secondary">{valor}</div>
       {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
