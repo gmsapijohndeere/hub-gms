@@ -19,6 +19,7 @@ import { Route as AppAnalisarTrabalhoRouteImport } from './routes/_app/analisar-
 import { Route as AppAndamentoRouteImport } from './routes/_app/andamento'
 import { Route as AppCadastrosRouteImport } from './routes/_app/cadastros'
 import { Route as AppConectividadeRouteImport } from './routes/_app/conectividade'
+import { Route as AppLancarRouteImport } from './routes/_app/lancar'
 import { Route as AppMapaRouteImport } from './routes/_app/mapa'
 import { Route as AppNotificacoesRouteImport } from './routes/_app/notificacoes'
 import { Route as AppNovidadesRouteImport } from './routes/_app/novidades'
@@ -78,6 +79,11 @@ const AppCadastrosRoute = AppCadastrosRouteImport.update({
 const AppConectividadeRoute = AppConectividadeRouteImport.update({
   id: '/conectividade',
   path: '/conectividade',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLancarRoute = AppLancarRouteImport.update({
+  id: '/lancar',
+  path: '/lancar',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMapaRoute = AppMapaRouteImport.update({
@@ -146,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/andamento': typeof AppAndamentoRoute
   '/cadastros': typeof AppCadastrosRoute
   '/conectividade': typeof AppConectividadeRoute
+  '/lancar': typeof AppLancarRoute
   '/mapa': typeof AppMapaRoute
   '/notificacoes': typeof AppNotificacoesRoute
   '/novidades': typeof AppNovidadesRoute
@@ -168,6 +175,7 @@ export interface FileRoutesByTo {
   '/andamento': typeof AppAndamentoRoute
   '/cadastros': typeof AppCadastrosRoute
   '/conectividade': typeof AppConectividadeRoute
+  '/lancar': typeof AppLancarRoute
   '/mapa': typeof AppMapaRoute
   '/notificacoes': typeof AppNotificacoesRoute
   '/novidades': typeof AppNovidadesRoute
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/_app/andamento': typeof AppAndamentoRoute
   '/_app/cadastros': typeof AppCadastrosRoute
   '/_app/conectividade': typeof AppConectividadeRoute
+  '/_app/lancar': typeof AppLancarRoute
   '/_app/mapa': typeof AppMapaRoute
   '/_app/notificacoes': typeof AppNotificacoesRoute
   '/_app/novidades': typeof AppNovidadesRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/andamento'
     | '/cadastros'
     | '/conectividade'
+    | '/lancar'
     | '/mapa'
     | '/notificacoes'
     | '/novidades'
@@ -238,6 +248,7 @@ export interface FileRouteTypes {
     | '/andamento'
     | '/cadastros'
     | '/conectividade'
+    | '/lancar'
     | '/mapa'
     | '/notificacoes'
     | '/novidades'
@@ -261,6 +272,7 @@ export interface FileRouteTypes {
     | '/_app/andamento'
     | '/_app/cadastros'
     | '/_app/conectividade'
+    | '/_app/lancar'
     | '/_app/mapa'
     | '/_app/notificacoes'
     | '/_app/novidades'
@@ -354,6 +366,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppConectividadeRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/lancar': {
+      id: '/_app/lancar'
+      path: '/lancar'
+      fullPath: '/lancar'
+      preLoaderRoute: typeof AppLancarRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/mapa': {
       id: '/_app/mapa'
       path: '/mapa'
@@ -441,6 +460,7 @@ interface AppRouteChildren {
   AppAndamentoRoute: typeof AppAndamentoRoute
   AppCadastrosRoute: typeof AppCadastrosRoute
   AppConectividadeRoute: typeof AppConectividadeRoute
+  AppLancarRoute: typeof AppLancarRoute
   AppMapaRoute: typeof AppMapaRoute
   AppNotificacoesRoute: typeof AppNotificacoesRoute
   AppNovidadesRoute: typeof AppNovidadesRoute
@@ -460,6 +480,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAndamentoRoute: AppAndamentoRoute,
   AppCadastrosRoute: AppCadastrosRoute,
   AppConectividadeRoute: AppConectividadeRoute,
+  AppLancarRoute: AppLancarRoute,
   AppMapaRoute: AppMapaRoute,
   AppNotificacoesRoute: AppNotificacoesRoute,
   AppNovidadesRoute: AppNovidadesRoute,

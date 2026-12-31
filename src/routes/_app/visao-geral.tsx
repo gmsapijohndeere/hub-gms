@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { FileDown, Tv } from "lucide-react";
+import { FileDown, PlusCircle, Tv } from "lucide-react";
 import { format, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,6 +13,8 @@ import { useFiltros } from "@/lib/filtros";
 import { PainelTv } from "@/components/painel/painel-tv";
 import { deitarCelular } from "@/lib/palco-tv";
 import { REABRIR_TV } from "@/lib/atualizacao";
+import { useAuth } from "@/hooks/use-auth";
+import { podeLancar } from "@/lib/lancar";
 import { useFrota } from "@/lib/frota-uso";
 import { FazendasOnline } from "@/components/fazendas-online";
 import { StatusOperacoes } from "@/components/status-operacoes";
@@ -38,6 +40,7 @@ function VisaoGeral() {
   const f = useFiltros();
   const [tv, setTv] = useState(() => typeof window !== "undefined" && (new URLSearchParams(window.location.search).get("painel") === "1" || sessionStorage.getItem(REABRIR_TV) === "1"));
   useEffect(() => sessionStorage.removeItem(REABRIR_TV), []);
+  const { user } = useAuth();
   const st = useMaquinasStatus();
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setAgoraMs(Date.now()), 60_000); return () => clearInterval(t); }, []);
@@ -83,6 +86,7 @@ function VisaoGeral() {
     <div className="space-y-5">
       {tv && <PainelTv aoFechar={() => setTv(false)} />}
       <PageHeader title="Visão geral" description={`Safra ${f.safra} · ${f.rotuloFazenda}`}>
+        {podeLancar(user) && <Link to="/lancar" className="inline-flex h-11 items-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-foreground md:h-9"><PlusCircle className="size-4" />Lançar hectares</Link>}
         <Link to="/resumo-diario" search={{ dia: hojeCuiaba() }} className="inline-flex h-11 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-secondary md:h-9"><FileDown className="size-4" />Relatório do dia</Link>
         {!f.limitado && <button onClick={() => { setTv(true); void deitarCelular(); }} className="inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium md:h-9" style={{ background: "#3E5923", color: "#F1F0E7" }}><Tv className="size-4" /><span className="md:hidden">Painel TV</span><span className="hidden md:inline">Abrir painel (TV)</span></button>}
       </PageHeader>

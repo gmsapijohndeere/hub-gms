@@ -2,7 +2,7 @@
  * Guia de cada tela: a fala do agrônomo do VAR, o que a pessoa encontra e como navegar. Aparece no primeiro acesso à tela.
  * Bom humor de futebol na fala; a explicação é direta. Mudou a tela, muda o guia.
  */
-export type Tela = "/visao-geral" | "/resumo-diario" | "/mapa" | "/notificacoes" | "/analisar-maquina" | "/conectividade" | "/analisar-trabalho" | "/terceiros" | "/alertas" | "/seletiva" | "/planejamento" | "/andamento" | "/cadastros" | "/usuarios" | "/sistema" | "/novidades";
+export type Tela = "/visao-geral" | "/lancar" | "/resumo-diario" | "/mapa" | "/notificacoes" | "/analisar-maquina" | "/conectividade" | "/analisar-trabalho" | "/terceiros" | "/alertas" | "/seletiva" | "/planejamento" | "/andamento" | "/cadastros" | "/usuarios" | "/sistema" | "/novidades";
 /** Para quem o item serve: "equipe" some para quem entra pela fazenda; "fazenda" só aparece para ela; "editor" some para quem só consulta. */
 type Publico = "equipe" | "fazenda" | "editor";
 export interface ItemGuia { nome: string; texto: string; para?: Publico }
@@ -20,6 +20,15 @@ export const GUIAS: Guia[] = [
       { nome: "Menu", texto: "Abre no canto superior esquerdo. Você vê só o que é da sua fazenda.", para: "fazenda" },
       { nome: "Painel TV", texto: "Abre o telão, bom para deixar ligado no escritório.", para: "equipe" },
     ], dica: "“Dados até”, no topo, é a hora do último lance recebido da John Deere. Hora em amarelo quer dizer que o dado atrasou." },
+  { tela: "/lancar", nome: "Lançar hectares", lance: "Gol que a câmera não pegou",
+    fala: "Terceiro sem sinal ou máquina que não mandou o dado? Anota aqui que eu valido o lance e coloco no placar.",
+    itens: [
+      { nome: "1. O que foi feito", texto: "Plantio, colheita, pulverização, fertilizante ou preparo de solo." },
+      { nome: "2. Onde", texto: "Escolha o talhão. Dá para buscar pelo número." },
+      { nome: "3. Quantos hectares", texto: "Digite a área do dia ou toque em Talhão todo." },
+      { nome: "4. Quem fez", texto: "Frota GMS ou o parceiro. Se a máquina enviar o dado depois, ele entra no lugar do lançamento." },
+      { nome: "Lançamentos feitos", texto: "Confira, altere ou apague o que foi lançado." },
+    ], dica: "Antes de salvar, olhe o aviso do que já consta no talhão, para não contar duas vezes." },
   { tela: "/resumo-diario", nome: "Relatório diário", lance: "Fim de jogo? Hora da súmula",
     fala: "Tudo o que aconteceu no dia, sem precisar de prorrogação: áreas, máquinas e cartões recebidos.",
     itens: [

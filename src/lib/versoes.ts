@@ -10,6 +10,9 @@ export interface Mudanca { tipo: TipoMudanca; texto: string; /** tela onde a mud
 export interface Versao { numero: string; data: string; nome: string; resumo: string; itens: Mudanca[] }
 
 export const VERSOES: Versao[] = [
+  { numero: "2.0", data: "2026-12-30", nome: "Súmula na mão", resumo: "Terceiro sem sinal? A fazenda lança os hectares e o placar não fica para trás.", itens: [
+    { tipo: "novo", texto: "Lançar hectares: registre o que foi feito quando o terceiro está sem sinal ou a máquina não enviou. Entra nos relatórios na hora e, se o dado da máquina chegar, ele vale no lugar.", tela: "/lancar" },
+  ] },
   { numero: "1.9", data: "2026-12-30", nome: "Cartão na mão", resumo: "O juiz mostra o cartão; agora você mostra para o time inteiro.", itens: [
     { tipo: "novo", texto: "O VAR se atualiza sozinho quando sai versão nova: ao voltar para o app, na troca de tela ou, no painel TV, na hora." },
     { tipo: "melhoria", texto: "Visão geral, painel de colheita e andamento abrem mais rápido quando os dados não mudaram." },

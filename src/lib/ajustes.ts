@@ -131,7 +131,7 @@ export const excluirLancamento = (id: number) => gravar("app_lancamento_excluir"
 /** Tudo que usa dados de operação precisa ser lido de novo depois de um ajuste. */
 export const CONSULTAS_AFETADAS = [
   "ajustes-linhas", "ajustes-regras", "ajuste-previa", "andamento", "fora-plano", "trabalho-dia", "plantio-talhoes", "plantio-dias", "plantio-turnos", "plantio-poligonos", "prazos-plantio-dias", "colheita-op", "op-maq", "operacao-linhas",
-  "adubacao", "maquina-dia", "rel-maquinas", "utilizacao", "utilizacao-colheita", "util-op", "util-colh", "util-semanal", "economia-seletiva", "colheita-painel", "terceiras", "pendencias",
+  "adubacao", "lancamentos", "lancar-existente", "maquina-dia", "rel-maquinas", "utilizacao", "utilizacao-colheita", "util-op", "util-colh", "util-semanal", "economia-seletiva", "colheita-painel", "terceiras", "pendencias",
 ] as const;
 export const invalidarAjustes = (qc: QueryClient) => { for (const k of CONSULTAS_AFETADAS) void qc.invalidateQueries({ queryKey: [k] }); };
 
@@ -270,7 +270,7 @@ export function validarLancamento(f: LancamentoForm, hoje: string): ErrosLancame
 export function payloadLancamento(f: LancamentoForm): Record<string, unknown> {
   const t = (v: string) => v.trim() || null;
   return {
-    dia: f.dia, fazenda: f.fazenda, talhao: f.talhao, atividade: f.atividade, cultura: t(f.cultura), serial: t(f.serial), maquina_nome: f.serial ? null : t(f.maquinaNome), parceiro: f.serial || f.atividade !== "COLHEITA" ? null : t(f.parceiro), operador: t(f.operador),
+    dia: f.dia, fazenda: f.fazenda, talhao: f.talhao, atividade: f.atividade, cultura: t(f.cultura), serial: t(f.serial), maquina_nome: f.serial ? null : t(f.maquinaNome), parceiro: f.serial ? null : t(f.parceiro), operador: t(f.operador),
     variedade_id: pedeCultura(f.atividade) ? t(f.variedadeId) : null, produto_id: pedeProduto(f.atividade) ? t(f.produtoId) : null,
     item: f.atividade === "PREPARO_SOLO" || pedeProduto(f.atividade) || (pedeCultura(f.atividade) && f.variedadeId) ? null : t(f.item),
     ha: numeroPt(f.ha), horas: numeroPt(f.horas), combustivel_l: numeroPt(f.combustivel), dose: temDose(f.atividade) ? numeroPt(f.dose) : null,
