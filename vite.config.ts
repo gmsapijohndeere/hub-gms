@@ -10,6 +10,8 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  // identifica a publicação: a página aberta compara com a do servidor para se atualizar sozinha
+  vite: { define: { __PUBLICACAO__: JSON.stringify(String(Date.now())) } },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

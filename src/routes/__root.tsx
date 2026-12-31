@@ -15,6 +15,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AuthProvider } from "../hooks/use-auth";
 import { Toaster } from "../components/ui/sonner";
+import { vigiarVersao } from "../lib/atualizacao";
 
 function NotFoundComponent() {
   return (
@@ -133,6 +134,8 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+  useEffect(() => vigiarVersao((ao) => router.subscribe("onResolved", ao)), [router]);
 
   return (
     <QueryClientProvider client={queryClient}>

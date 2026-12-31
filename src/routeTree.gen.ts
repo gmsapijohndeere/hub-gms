@@ -29,6 +29,7 @@ import { Route as AppSistemaRouteImport } from './routes/_app/sistema'
 import { Route as AppTerceirosRouteImport } from './routes/_app/terceiros'
 import { Route as AppUsuariosRouteImport } from './routes/_app/usuarios'
 import { Route as AppVisaoGeralRouteImport } from './routes/_app/visao-geral'
+import { Route as ApiVersaoRouteImport } from './routes/api/versao'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -129,6 +130,11 @@ const AppVisaoGeralRoute = AppVisaoGeralRouteImport.update({
   path: '/visao-geral',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiVersaoRoute = ApiVersaoRouteImport.update({
+  id: '/api/versao',
+  path: '/api/versao',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -150,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/terceiros': typeof AppTerceirosRoute
   '/usuarios': typeof AppUsuariosRoute
   '/visao-geral': typeof AppVisaoGeralRoute
+  '/api/versao': typeof ApiVersaoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -171,6 +178,7 @@ export interface FileRoutesByTo {
   '/terceiros': typeof AppTerceirosRoute
   '/usuarios': typeof AppUsuariosRoute
   '/visao-geral': typeof AppVisaoGeralRoute
+  '/api/versao': typeof ApiVersaoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/_app/terceiros': typeof AppTerceirosRoute
   '/_app/usuarios': typeof AppUsuariosRoute
   '/_app/visao-geral': typeof AppVisaoGeralRoute
+  '/api/versao': typeof ApiVersaoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -217,6 +226,7 @@ export interface FileRouteTypes {
     | '/terceiros'
     | '/usuarios'
     | '/visao-geral'
+    | '/api/versao'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -238,6 +248,7 @@ export interface FileRouteTypes {
     | '/terceiros'
     | '/usuarios'
     | '/visao-geral'
+    | '/api/versao'
   id:
     | '__root__'
     | '/'
@@ -260,6 +271,7 @@ export interface FileRouteTypes {
     | '/_app/terceiros'
     | '/_app/usuarios'
     | '/_app/visao-geral'
+    | '/api/versao'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -267,6 +279,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   DefinirSenhaRoute: typeof DefinirSenhaRoute
   LoginRoute: typeof LoginRoute
+  ApiVersaoRoute: typeof ApiVersaoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -411,6 +424,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVisaoGeralRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/versao': {
+      id: '/api/versao'
+      path: '/api/versao'
+      fullPath: '/api/versao'
+      preLoaderRoute: typeof ApiVersaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -459,6 +479,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   DefinirSenhaRoute: DefinirSenhaRoute,
   LoginRoute: LoginRoute,
+  ApiVersaoRoute: ApiVersaoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

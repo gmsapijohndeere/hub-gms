@@ -168,7 +168,7 @@ export function PainelTv({ aoFechar }: { aoFechar: () => void }) {
   const data = new Date(agora).toLocaleDateString("pt-BR", { timeZone: "America/Cuiaba", weekday: "long", day: "2-digit", month: "long" });
 
   const painel = (
-    <div ref={raiz} className="fixed inset-0 z-[100] overflow-hidden text-[#F1F0E7]" style={{ background: "radial-gradient(ellipse at 20% 0%, #2A3E17 0%, #16210C 70%)" }} onDoubleClick={palco.celular ? undefined : tela} onTouchStart={palco.celular ? aoTocar : undefined} onTouchEnd={palco.celular ? aoSoltar : undefined}>
+    <div ref={raiz} data-painel-tv className="fixed inset-0 z-[100] overflow-hidden text-[#F1F0E7]" style={{ background: "radial-gradient(ellipse at 20% 0%, #2A3E17 0%, #16210C 70%)" }} onDoubleClick={palco.celular ? undefined : tela} onTouchStart={palco.celular ? aoTocar : undefined} onTouchEnd={palco.celular ? aoSoltar : undefined}>
      <div style={{ position: "absolute", left: "50%", top: "50%", width: palco.larg, height: palco.alt, transform: `translate(-50%,-50%)${palco.girar ? " rotate(90deg)" : ""}`, touchAction: palco.celular ? "pinch-zoom" : undefined }}>
       <div style={{ width: 1920, height: 1080, position: "absolute", left: (palco.larg - palco.coluna) / 2, top: "50%", transform: `translate(-50%,-50%) scale(${palco.escala})`, fontFamily: "Gilroy, Montserrat, Poppins, Arial, sans-serif" }} className="flex flex-col px-14 py-9">
         {/* cabeçalho */}

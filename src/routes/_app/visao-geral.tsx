@@ -12,6 +12,7 @@ import { COR_OP } from "@/lib/cores-operacao";
 import { useFiltros } from "@/lib/filtros";
 import { PainelTv } from "@/components/painel/painel-tv";
 import { deitarCelular } from "@/lib/palco-tv";
+import { REABRIR_TV } from "@/lib/atualizacao";
 import { useFrota } from "@/lib/frota-uso";
 import { FazendasOnline } from "@/components/fazendas-online";
 import { StatusOperacoes } from "@/components/status-operacoes";
@@ -35,7 +36,8 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 
 function VisaoGeral() {
   const f = useFiltros();
-  const [tv, setTv] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("painel") === "1");
+  const [tv, setTv] = useState(() => typeof window !== "undefined" && (new URLSearchParams(window.location.search).get("painel") === "1" || sessionStorage.getItem(REABRIR_TV) === "1"));
+  useEffect(() => sessionStorage.removeItem(REABRIR_TV), []);
   const st = useMaquinasStatus();
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setAgoraMs(Date.now()), 60_000); return () => clearInterval(t); }, []);

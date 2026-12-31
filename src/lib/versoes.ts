@@ -11,6 +11,9 @@ export interface Versao { numero: string; data: string; nome: string; resumo: st
 
 export const VERSOES: Versao[] = [
   { numero: "1.9", data: "2026-12-30", nome: "Cartão na mão", resumo: "O juiz mostra o cartão; agora você mostra para o time inteiro.", itens: [
+    { tipo: "novo", texto: "O VAR se atualiza sozinho quando sai versão nova: ao voltar para o app, na troca de tela ou, no painel TV, na hora." },
+    { tipo: "melhoria", texto: "Visão geral, painel de colheita e andamento abrem mais rápido quando os dados não mudaram." },
+    { tipo: "correcao", texto: "See & Spray na tela Trabalho e no PDF da operação: área aplicada e taxa agora iguais às do Operations Center.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "novo", texto: "Relatório diário com a pulverização seletiva: quando houver aplicação no dia, saem as máquinas, os talhões, a calda usada e a economia, na tela e no PDF.", tela: "/resumo-diario" },
     { tipo: "novo", texto: "A tela Pulverização seletiva agora aparece para quem acessa a fazenda, com os dados das suas fazendas.", tela: "/seletiva" },
     { tipo: "novo", texto: "Alerta em imagem: abra o alerta e toque em Compartilhar imagem para mandar no grupo. Vai a figura da máquina, o tipo do alerta, o que a John Deere orienta e os números dele. No computador, dá para baixar ou copiar.", tela: "/alertas" },
