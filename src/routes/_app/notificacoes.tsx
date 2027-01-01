@@ -1,5 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { pedirPdfDiario } from "@/lib/pdf-pedido";
+import { pedirAlerta } from "@/lib/alerta-aviso";
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BellRing, CheckCheck, ChevronRight, ClipboardList, ListChecks, Siren } from "lucide-react";
@@ -45,7 +46,7 @@ function Notificacoes() {
     onMutate: (ids) => { qc.setQueryData<Notificacao[]>(["notificacoes"], (a) => a?.map((n) => (!ids || ids.includes(n.id) ? { ...n, lida: true } : n))); },
     onSettled: () => { void qc.invalidateQueries({ queryKey: ["pulso"] }); },
   });
-  const abrir = (l: LinhaCentral) => { if (!l.lida) ler.mutate(l.ids); if (l.tipo === "RESUMO") pedirPdfDiario(); if (l.url !== "/notificacoes") router.history.push(l.url); };
+  const abrir = (l: LinhaCentral) => { if (!l.lida) ler.mutate(l.ids); if (l.tipo === "RESUMO") pedirPdfDiario(); if (l.tipo === "GRAVE") pedirAlerta(l.ids); if (l.url !== "/notificacoes") router.history.push(l.url); };
 
   return (
     <div className="mx-auto max-w-3xl">

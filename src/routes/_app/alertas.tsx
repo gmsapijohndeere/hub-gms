@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Repeat, Search, Hourglass, Siren, Zap } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { AbasNav, BarraFiltros, FiltroSelect, Painel, fmt } from "@/components/gms/kit";
 import { CatBadge, FazendaChip, GavetaAlerta, Selos, Serie, nomeFazenda } from "@/components/alertas/pecas";
 import { useFiltros } from "@/lib/filtros";
+import { gruposDoAviso, pedirAlerta, usePedidoAlerta } from "@/lib/alerta-aviso";
+import { listNotificacoes } from "@/lib/notificacoes";
 import { CAT, JANELA_ALERTAS, haQuanto, situacaoDe, tipoMaquina, tituloPt, useAlertasGrupos, type Cat, type GrupoAlerta } from "@/lib/alertas";
 import { cn } from "@/lib/utils";
 import { imprimirHtml } from "@/lib/relatorio-html";
@@ -55,6 +57,23 @@ function Alertas() {
   const [busca, setBusca] = useState("");
   const [mostrar, setMostrar] = useState(LIMITE);
   const [aberto, setAberto] = useState<GrupoAlerta | null>(null);
+
+  // veio de um toque no aviso: abre o alerta direto, com a imagem pronta para compartilhar
+  const pedido = usePedidoAlerta();
+  const [doAviso, setDoAviso] = useState<GrupoAlerta[]>([]);
+  const [abrindo, setAbrindo] = useState<"" | "abrindo" | "nao-achou">("");
+  const { refetch } = q;
+  useEffect(() => {
+    if (!pedido) return;
+    pedirAlerta(null);
+    setAbrindo("abrindo");
+    void Promise.all([listNotificacoes(30), refetch()]).then(([avisos, r]) => {
+      const achados = gruposDoAviso(avisos, pedido, r.data ?? []);
+      setDoAviso(achados);
+      setAberto(achados[0] ?? null);
+      setAbrindo(achados.length ? "" : "nao-achou");
+    }).catch(() => setAbrindo("nao-achou"));
+  }, [pedido, refetch]);
 
   const agora = Date.now();
   const todos = q.data ?? [];
@@ -114,6 +133,8 @@ function Alertas() {
   return (
     <div className="space-y-5">
       <PageHeader title="Alertas de máquinas" description={`${f.rotuloFazenda.charAt(0).toUpperCase()}${f.rotuloFazenda.slice(1)} · alertas e códigos de falha enviados pelas máquinas à John Deere, atualizados a cada 5 minutos`}><GerarRelatorio todos={todos} fazendaAtual={f.fazenda} /></PageHeader>
+
+      {abrindo && <div role="status" className="rounded-lg border bg-card p-3 text-sm font-medium text-secondary">{abrindo === "abrindo" ? "Abrindo o alerta do aviso…" : "Não achei o alerta desse aviso. Ele está na lista abaixo."}</div>}
 
       {q.error && <div className="rounded-lg border border-[#C23B22]/40 bg-[#FBE9E5] p-3 text-sm text-[#8F2A16]">Não foi possível carregar os alertas agora. O VAR tenta de novo sozinho.</div>}
 
@@ -224,7 +245,7 @@ function Alertas() {
         <b style={{ color: CAT.GRAVE.cor }}>Grave</b> exige parada ou atenção imediata (alerta vermelho da John Deere); <b style={{ color: CAT.MEDIO.cor }}>Médio</b> é falha que reduz desempenho ou precisa de revisão (amarelo); <b style={{ color: CAT.INFO.cor }}>Informação</b> são avisos e calibrações (azul/cinza). Um mesmo problema numa máquina aparece uma vez só, com a contagem de registros. <b>Ativo</b>: registrado nas últimas 24 h. <b>Recorrente</b>: apareceu em 3 ou mais dos últimos 7 dias. <b>Persistente</b>: vem se repetindo há mais de 2 semanas, em 10 ou mais dias diferentes, e ainda ocorreu nos últimos 3 dias.
       </div>}
 
-      <GavetaAlerta g={aberto} onClose={() => setAberto(null)} />
+      <GavetaAlerta g={aberto} onClose={() => { setAberto(null); setDoAviso([]); }} outros={doAviso} onTrocar={setAberto} />
     </div>
   );
 }

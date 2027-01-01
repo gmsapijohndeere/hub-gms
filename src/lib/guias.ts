@@ -96,6 +96,7 @@ export const GUIAS: Guia[] = [
       { nome: "Médios", texto: "Cartão amarelo: tira desempenho e pede revisão." },
       { nome: "Toque no alerta", texto: "Mostra a orientação e quantas vezes ele se repetiu." },
       { nome: "Compartilhar imagem", texto: "Dentro do alerta: manda o cartão no grupo, com a figura da máquina, o tipo do alerta e o que fazer. No computador, baixe ou copie a imagem." },
+      { nome: "Aviso no celular", texto: "Tocou no aviso de alerta grave? O VAR já abre aquele alerta, com o botão de compartilhar pronto." },
       { nome: "Persistente", texto: "Volta há mais de 2 semanas. É o reincidente: não deixe para o próximo jogo." },
       { nome: "Gerar relatório (PDF)", texto: "Leva a lista para a oficina." },
     ], dica: "Os alertas novos aparecem sozinhos, em poucos minutos." },

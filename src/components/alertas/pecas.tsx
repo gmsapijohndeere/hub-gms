@@ -142,7 +142,7 @@ export function ExportarImagem({ g }: { g: GrupoAlerta }) {
 }
 
 /** Gaveta com tudo de um problema: texto, histórico, localização e orientação original da John Deere. */
-export function GavetaAlerta({ g, onClose }: { g: GrupoAlerta | null; onClose: () => void }) {
+export function GavetaAlerta({ g, onClose, outros = [], onTrocar }: { g: GrupoAlerta | null; onClose: () => void; /** os alertas do mesmo aviso, quando chegou mais de um */ outros?: GrupoAlerta[]; onTrocar?: (g: GrupoAlerta) => void }) {
   const ev = useAlertasEventos(g?.principalId ?? null);
   const t = g ? tituloPt(g.descricao) : null;
   const doGrupo = (ev.data ?? []).filter((e) => g && (e.descricao === g.descricao || e.codigo === g.codigo));
@@ -160,6 +160,16 @@ export function GavetaAlerta({ g, onClose }: { g: GrupoAlerta | null; onClose: (
             </SheetHeader>
             <div className="space-y-4 px-4 pb-6">
               <div className="flex flex-wrap gap-1.5 pt-1"><Selos g={g} /></div>
+              {outros.length > 1 && (
+                <div className="rounded-lg border p-2">
+                  <div className="mb-1 text-xs font-medium text-muted-foreground">Este aviso trouxe {outros.length} alertas. Toque para trocar:</div>
+                  <div className="space-y-1">
+                    {outros.map((o) => { const atual = o.principalId === g.principalId && o.chave === g.chave; return (
+                      <button key={`${o.principalId}|${o.chave}`} aria-pressed={atual} onClick={() => onTrocar?.(o)} className={cn("block w-full rounded-md border px-2.5 py-2 text-left text-xs", atual ? "border-secondary bg-secondary text-secondary-foreground" : "bg-card")}><b>{o.maquina.split(" - ")[0]}</b> · {tituloPt(o.descricao).texto}</button>
+                    ); })}
+                  </div>
+                </div>
+              )}
               <ExportarImagem g={g} />
               <div className="grid grid-cols-3 gap-2 text-center">
                 {[{ t: "Registros", v: String(g.eventos) }, { t: "Dias com alerta", v: String(g.diasTotal) }, { t: "Último", v: haQuanto(g.ultimo).replace("há ", "") }].map((x) => (

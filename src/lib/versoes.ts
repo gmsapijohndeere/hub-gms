@@ -10,7 +10,8 @@ export interface Mudanca { tipo: TipoMudanca; texto: string; /** tela onde a mud
 export interface Versao { numero: string; data: string; nome: string; resumo: string; itens: Mudanca[] }
 
 export const VERSOES: Versao[] = [
-  { numero: "2.0", data: "2026-12-31", nome: "Súmula na mão", resumo: "Terceiro sem sinal? A fazenda lança os hectares e o placar não fica para trás.", itens: [
+  { numero: "2.0", data: "2027-01-01", nome: "Súmula na mão", resumo: "Terceiro sem sinal? A fazenda lança os hectares e o placar não fica para trás.", itens: [
+    { tipo: "melhoria", texto: "Toque no aviso de alerta grave e o VAR já abre aquele alerta, com o botão Compartilhar imagem pronto.", tela: "/alertas" },
     { tipo: "melhoria", texto: "Plantio e colheita em andamento de cara nova: porcentagem, hectares feitos e o que falta em destaque, no geral, por fazenda e por talhão.", tela: "/visao-geral" },
     { tipo: "novo", texto: "Lançar hectares: registre o que foi feito quando o terceiro está sem sinal ou a máquina não enviou. Entra nos relatórios na hora e, se o dado da máquina chegar, ele vale no lugar.", tela: "/lancar" },
   ] },
