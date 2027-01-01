@@ -7,6 +7,7 @@ import { listGeoTalhoes, listProdutosJd } from "@/lib/adubacao";
 import { ArquivoGrande, COR_SEM_DADO, ESPERA_JD, EsperaLonga, MAX_OPS, carregarMapaTalhao, gravarCache, guardadoVale, lerCache, lerImagemGuardada, ordenarOps, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
 import { CSS, NOME_ATIV, dataHora, ehMovel, entregarPdf, fmt, fmtUnid, resumir } from "@/lib/relatorio-html";
 import { CSS_OPERACAO, DOSE_SOMADA, SEM_DADO, faixaTexto, fmtTaxa, haTexto, htmlRelatorioOperacao, semRegistro, tituloCamada } from "@/lib/relatorio-operacao";
+import { listUtilizacao } from "@/lib/utilizacao";
 import { acharTrabalho, agruparTrabalhos, deparaDe, porMaquina } from "@/lib/trabalho-talhao";
 import { baixarArquivo, compartilharArquivos, gerarPdf, type PdfPronto } from "@/lib/pdf-arquivo";
 import { cancelarAvisoMapa, pedirAvisoMapa, type PedidoDeMapa } from "@/lib/mapa-pedido";
@@ -38,7 +39,10 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
   const [mapa, setMapa] = useState<MapaOperacao | null>(null);
   const [imgs, setImgs] = useState<(Imagem | null)[]>([]);
   const [camada, setCamada] = useState(0);
-  const [todas, setTodas] = useState(true);
+  // o que vai no PDF: as camadas além da principal (null = as três primeiras), a folha das máquinas e os quadros
+  const [escolhidas, setEscolhidas] = useState<number[] | null>(null);
+  const [comMaquinas, setComMaquinas] = useState(true);
+  const [comDetalhes, setComDetalhes] = useState(true);
   const [pdf, setPdf] = useState<{ chave: string; pronto: PdfPronto } | null>(null);
   const [pdfFalhou, setPdfFalhou] = useState(false);
   const [aviso, setAviso] = useState("");
@@ -77,7 +81,7 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
     if (!pronta) return;
     const lista = opsChave ? opsChave.split(",") : [];
     guardado.current = null; pedidas.current = new Map();
-    setMapa(null); setImgs([]); setPdf(null); setCamada(0); setPct(0); setFase("Abrindo o mapa…"); setGrande(null); setDemorou(false);
+    setMapa(null); setImgs([]); setPdf(null); setCamada(0); setEscolhidas(null); setPct(0); setFase("Abrindo o mapa…"); setGrande(null); setDemorou(false);
     setErro(lista.length ? null : "este trabalho não tem dados de máquina (foi lançado à mão).");
     if (!lista.length) return;
     const ac = new AbortController();
@@ -142,20 +146,25 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
 
   const img = imgs[camada] ?? null;
   const localizacao = useMemo(() => { try { return mapa ? renderizarLocalizacao(mapa) : null; } catch { return null; } }, [mapa]);
-  const outras = useMemo(() => (mapa && todas ? mapa.camadas.map((_, i) => i).filter((i) => i !== camada).slice(0, 3) : []), [mapa, todas, camada]);
+  const demais = useMemo(() => (mapa ? mapa.camadas.map((_, i) => i).filter((i) => i !== camada) : []), [mapa, camada]);
+  const outras = useMemo(() => (escolhidas ? demais.filter((i) => escolhidas.includes(i)) : demais.slice(0, 3)), [demais, escolhidas]);
+  const alternar = (i: number) => setEscolhidas(outras.includes(i) ? outras.filter((x) => x !== i) : [...outras, i]);
+  // o motor vem da mesma fonte da tela Analisar Máquina; se falhar, o PDF sai com "—" nessas colunas
+  const utilQ = useQuery({ queryKey: ["utilizacao", resumo?.ini, resumo?.fim], queryFn: () => listUtilizacao(resumo!.ini, resumo!.fim), enabled: !!resumo && comMaquinas, retry: 1 });
+  const utilPronta = !comMaquinas || utilQ.isSuccess || utilQ.isError;
   const nome = resumo ? nomeArquivoPdf("Relatório de Operação", [talhao, ativ, trabalho?.produto].filter(Boolean).join(" · "), resumo.fim.split("-").reverse().join("-")) : "";
-  const chave = `${opsChave}|${camada}|${outras.join(",")}|${linhasQ.dataUpdatedAt}`;
+  const chave = `${opsChave}|${camada}|${outras.join(",")}|${comMaquinas}|${comDetalhes}|${linhasQ.dataUpdatedAt}|${utilQ.dataUpdatedAt}`;
 
   const montar = useCallback(async () => {
-    if (!mapa || !resumo) return null;
+    if (!mapa || !resumo || !utilPronta) return null;
     const usadas = [camada, ...outras], todasImgs: (Imagem | null)[] = [];
     for (const i of usadas) { const im = await obter(i); if (!im) return null; todasImgs[i] = im; }
-    return htmlRelatorioOperacao(resumo, mapa, todasImgs, { principal: camada, outras, localizacao });
-  }, [mapa, resumo, camada, outras, obter, localizacao]);
+    return htmlRelatorioOperacao(resumo, mapa, todasImgs, { principal: camada, outras, localizacao, maquinas: comMaquinas, detalhes: comDetalhes, utilizacao: utilQ.data });
+  }, [mapa, resumo, camada, outras, obter, localizacao, comMaquinas, comDetalhes, utilPronta, utilQ.data]);
 
   // o PDF fica pronto antes do toque: o botão já abre o compartilhar
   useEffect(() => {
-    if (!mapa || !resumo) return;
+    if (!mapa || !resumo || !utilPronta) return;
     let vivo = true;
     setPdfFalhou(false);
     const t = setTimeout(() => {
@@ -170,7 +179,7 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
     }, 250);
     return () => { vivo = false; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chave, mapa, resumo]);
+  }, [chave, mapa, resumo, utilPronta]);
 
   const pronto = pdf?.chave === chave ? pdf.pronto : null;
   const avisar = (t: string) => { setAviso(t); setTimeout(() => setAviso(""), 3500); };
@@ -282,12 +291,17 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
                   {mapa.stats.fimIso && <> · dados até {dataHora(mapa.stats.fimIso)}</>}
                 </div>
               )}
-              {mapa.camadas.length > 1 && (
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} className="size-4" />
-                  PDF com as outras camadas ({mapa.camadas.filter((_, i) => i !== camada).slice(0, 3).map((c) => c.rotulo.toLowerCase()).join(", ")})
-                </label>
-              )}
+              <fieldset className="flex flex-wrap items-center gap-1.5 rounded border bg-white p-2">
+                <legend className="px-1 text-xs font-semibold" style={{ color: "#3E5923" }}>O que vai junto no PDF, além do mapa</legend>
+                {[{ k: "maq", nome: "Máquinas e motor", ligado: comMaquinas, trocar: () => setComMaquinas(!comMaquinas) },
+                  { k: "det", nome: "Totais, desempenho e clima", ligado: comDetalhes, trocar: () => setComDetalhes(!comDetalhes) },
+                  ...demais.map((i) => ({ k: `c${i}`, nome: `Mapa: ${mapa.camadas[i]!.rotulo}`, ligado: outras.includes(i), trocar: () => alternar(i) }))].map((x) => (
+                  <label key={x.k} className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium" style={x.ligado ? { background: "#E9EFD8", borderColor: "#A0C64B" } : undefined}>
+                    <input type="checkbox" checked={x.ligado} onChange={x.trocar} className="size-4" />
+                    {x.nome}
+                  </label>
+                ))}
+              </fieldset>
               <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1fr)_270px]">
                 <div className="min-w-0 rounded border bg-white p-1">
                   {img ? <img src={img.dataUrl} alt={`Mapa: ${cam.rotulo}`} className="mx-auto max-h-[62vh] w-auto max-w-full object-contain" /> : <div className="grid h-48 place-items-center text-xs text-muted-foreground">Desenhando a camada…</div>}

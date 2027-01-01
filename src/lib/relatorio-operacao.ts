@@ -1,13 +1,16 @@
 import { COR_SEM_DADO, type Camada, type Classe, type Imagem, type MapaOperacao } from "./mapa-operacao";
-import { cabecalhoGms } from "./brand";
+import { COR_JD, cabecalhoGms } from "./brand";
+import { imgMaquina, plataformaDe } from "./icones-relatorio";
 import { NOME_ATIV, NOME_FAZENDA, dataHora, dmy, esc, fmt, fmtUnid, hhmm, ptCeu, venVel, type Resumo } from "./relatorio-html";
 import { porMaquina } from "./trabalho-talhao";
+import type { TrabalhoDia } from "./trabalho";
+import type { UtilizacaoDia } from "./utilizacao";
 
 /**
  * PDF do trabalho de um talhão (Analisar › Trabalho › Mapa/PDF): todas as máquinas e dias da mesma operação juntos.
  * Folha 1 com o mapa da camada principal, a legenda e os números do trabalho; folha 2 com as outras camadas
- * (taxa alvo, velocidade, elevação…) e os detalhes; depois, o que cada máquina fez e, quando o trabalho durou mais
- * de um dia, as passadas por máquina e dia. Os números de área, taxa e total são os mesmos da tela Trabalho.
+ * (taxa alvo, velocidade, elevação…) e os detalhes. Logo depois do mapa vai a folha das máquinas (uma só, com a
+ * figura, o operador, o que cada uma fez e o motor). Folha das máquinas, detalhes e outras camadas são escolhidos na tela. Os números de área, taxa e total são os mesmos da tela Trabalho.
  */
 
 /** "95 – 101" (só "100" quando a classe é um valor único; "38 ou mais" quando o teto é um pico de sensor). */
@@ -38,8 +41,56 @@ export interface OpcoesOperacao {
   localizacao?: string | null;
   /** Camada da primeira folha. */
   principal: number;
-  /** Outras camadas, na folha seguinte (até três). */
+  /** Outras camadas escolhidas, três por folha. */
   outras: number[];
+  /** Folha das máquinas (ligada quando não informado). */
+  maquinas?: boolean;
+  /** Quadros de totais, desempenho e clima (ligados quando não informado). */
+  detalhes?: boolean;
+  /** Motor por máquina e dia, para a folha das máquinas. */
+  utilizacao?: UtilizacaoDia[] | undefined;
+}
+
+/** Motor da máquina nos dias em que ela trabalhou no talhão (o dia inteiro: a John Deere não separa o motor por talhão). */
+export function motorDaMaquina(maquina: string, linhas: Pick<TrabalhoDia, "maquina" | "dia">[], util: UtilizacaoDia[]) {
+  const dias = new Set(linhas.filter((l) => l.maquina === maquina).map((l) => l.dia));
+  let trabalhando = 0, transporte = 0, ocioso = 0;
+  for (const u of util) if (u.maquina === maquina && dias.has(u.dia)) { trabalhando += u.trabalhandoS; transporte += u.transporteS; ocioso += u.ociosoS; }
+  return { trabalhando, transporte, ocioso, total: trabalhando + transporte + ocioso };
+}
+const barraMotor = (m: { trabalhando: number; transporte: number; ocioso: number; total: number }) => {
+  if (!m.total) return "";
+  const seg = (v: number, cor: string) => { const p = (100 * v) / m.total; return p > 0 ? `<i style="width:${p.toFixed(1)}%;background:${cor}">${p >= 9 ? `${fmt(p, 0)}%` : ""}</i>` : ""; };
+  return `<div class="mt">${seg(m.trabalhando, COR_JD.trabalho)}${seg(m.transporte, COR_JD.transporte)}${seg(m.ocioso, COR_JD.ocioso)}</div>`;
+};
+/** Até aqui as máquinas cabem em uma folha, encolhendo a linha; trabalho com mais máquinas que isso continua na seguinte. */
+const MAQ_POR_FOLHA = 30;
+
+/** A folha das máquinas: uma linha por máquina, sem repetir por dia. */
+function folhasMaquinas(r: Resumo, utilizacao: UtilizacaoDia[]): string[] {
+  const maqs = porMaquina(r.linhas);
+  if (!maqs.length) return [];
+  const comTaxa = r.linhas.some((l) => l.taxaAplicada != null);
+  const plataforma = r.atividade === "COLHEITA" ? plataformaDe(r.linhas.map((l) => ({ atividade: l.atividade, cultura: l.cultura }))) : null;
+  const motores = maqs.map((q) => motorDaMaquina(q.maquina, r.linhas, utilizacao));
+  const soma = (f: (i: number) => number) => maqs.reduce((a, _, i) => a + f(i), 0);
+  const total = { trabalhando: soma((i) => motores[i]!.trabalhando), transporte: soma((i) => motores[i]!.transporte), ocioso: soma((i) => motores[i]!.ocioso), total: soma((i) => motores[i]!.total) };
+  const ha = soma((i) => maqs[i]!.ha), horas = soma((i) => maqs[i]!.horas), litros = soma((i) => maqs[i]!.litros);
+  const uso = (m: { trabalhando: number; total: number }) => (m.total ? `${fmt((100 * m.trabalhando) / m.total, 0)} %` : "—");
+  const motorTd = (m: typeof total) => `<td class="n">${m.total ? hhmm(m.total / 3600) : "—"}</td><td class="bm">${barraMotor(m)}</td><td class="n u">${uso(m)}</td>`;
+  const n = Math.min(maqs.length, MAQ_POR_FOLHA);
+  const tam = n <= 11 ? "g" : n <= 18 ? "m" : "p";
+  const [iw, ih] = tam === "g" ? [56, 26] : tam === "m" ? [40, 17] : [28, 11];
+  const linha = (q: (typeof maqs)[number], i: number) => `<tr><td class="ic">${imgMaquina(q.maquina, "", iw, ih, plataforma)}</td><td class="f">${esc(q.maquina)}</td><td class="o">${esc(lista(q.operadores, 2))}</td><td class="n">${q.dias}</td><td class="n">${fmt(q.ha)}</td><td class="n">${fmt(q.horas)}</td><td class="n">${fmt(q.horas > 0 ? q.ha / q.horas : null)}</td><td class="n">${fmt(q.velocidade)}</td><td class="n">${fmt(q.litros, 0)}</td>${comTaxa ? `<td class="n">${q.taxa != null ? `${fmtTaxa(q.taxa)} / ${fmtTaxa(q.alvo)}` : "—"}</td>` : ""}${motorTd(motores[i]!)}</tr>`;
+  const pe = `<tr class="tot"><td></td><td>Total</td><td>${maqs.length} ${maqs.length > 1 ? "máquinas" : "máquina"}</td><td class="n">${new Set(r.linhas.map((l) => l.dia)).size}</td><td class="n">${fmt(ha)}</td><td class="n">${fmt(horas)}</td><td class="n">${fmt(horas > 0 ? ha / horas : null)}</td><td></td><td class="n">${fmt(litros, 0)}</td>${comTaxa ? "<td></td>" : ""}${motorTd(total)}</tr>`;
+  const cab = `<tr><th></th><th>Frota</th><th>Operador</th><th class="n">Dias</th><th class="n">Área (ha)</th><th class="n">Horas</th><th class="n">ha/h</th><th class="n">km/h</th><th class="n">Comb. (l)</th>${comTaxa ? '<th class="n">Taxa aplic./alvo</th>' : ""}<th class="n">Motor</th><th>Trabalhando · transporte · ocioso</th><th class="n">Utiliz.</th></tr>`;
+  const leg = `<div class="ml">${([["Trabalhando", COR_JD.trabalho], ["Transporte", COR_JD.transporte], ["Ocioso", COR_JD.ocioso]] as const).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}<span>Motor: dia inteiro nos dias trabalhados no talhão</span></div>`;
+  const paginas: string[] = [];
+  for (let i = 0; i < maqs.length; i += MAQ_POR_FOLHA) {
+    const parte = maqs.slice(i, i + MAQ_POR_FOLHA), fim = i + MAQ_POR_FOLHA >= maqs.length;
+    paginas.push(`<div class="card"><div class="ct">Máquinas e utilização do motor</div><table class="mq ${tam}"><thead>${cab}</thead><tbody>${parte.map((q, k) => linha(q, i + k)).join("")}${fim ? pe : ""}</tbody></table>${leg}</div>`);
+  }
+  return paginas;
 }
 
 export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem | null)[], o: OpcoesOperacao): string {
@@ -95,45 +146,13 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
     s.ceu ? ["Céu predominante", ptCeu(s.ceu)] : null,
   ];
   const temClima = cond.some(Boolean);
-  // máquinas com o nome do VAR. Uma só: quem operou (a série vem do arquivo). Várias: o que cada uma fez.
-  const maqs = porMaquina(r.linhas.filter((l) => l.maquina));
-  const serie = m.maquinas.length === 1 && maqs.length === 1 ? m.maquinas[0]!.serie : "";
-  const equip = (maqs.length > 1 ? maqs.map((q) => `<div class="li"><span>${esc(q.maquina)}${q.operadores.length ? ` · ${esc(lista(q.operadores, 2))}` : ""}</span><b>${fmt(q.ha)} ha · ${fmt(q.horas)} h</b></div>`)
-    : maqs.length ? maqs.map((q) => `<div class="li"><span>${esc(q.maquina)}${serie ? ` · série ${esc(serie)}` : ""}</span><b>${esc(lista(q.operadores, 2))}</b></div>`)
-    : m.maquinas.map((q) => `<div class="li"><span>${esc(q.nome)}${q.serie ? ` · série ${esc(q.serie)}` : ""}</span><b>${esc(q.operador || "—")}</b></div>`)).slice(0, 10).join("");
-  const cartoes = [
+  const comDetalhes = o.detalhes !== false;
+  const cartoes = comDetalhes ? [
     `<div class="card"><div class="ct">Totais do trabalho</div>${li(totais)}</div>`,
     `<div class="card"><div class="ct">Desempenho</div>${li(desemp)}</div>`,
     temClima ? `<div class="card"><div class="ct">Condições climáticas</div>${li(cond)}</div>` : "",
-    `<div class="card"><div class="ct">${maqs.length > 1 ? "O que cada máquina fez" : "Equipamentos e operadores"}</div>${equip}${prod ? `<div class="ct" style="margin-top:8px">${r.atividade === "PLANTIO" || r.atividade === "COLHEITA" ? "Variedade" : "Produto"}</div><div class="li"><span>${esc(prod)}</span><b></b></div>` : ""}</div>`,
-  ].filter(Boolean);
-  const comTaxa = r.linhas.some((l) => l.taxaAplicada != null);
-  const taxaTd = (aplic: number | null, alvoL: number | null, un: string) => (comTaxa ? `<td>${aplic != null ? `${fmtTaxa(aplic)} / ${fmtTaxa(alvoL)} ${esc(fmtUnid(un))}` : "—"}</td>` : "");
-  const outras = o.outras.filter((i) => i !== o.principal && m.camadas[i] && imgs[i]).slice(0, 3);
-  const linhas = r.linhas.filter((l) => l.ha >= 0.05 || l.horas >= 0.05);
-  // tabelas: o que cada máquina fez (duas ou mais máquinas) e as passadas por dia (quando há mais dias que máquinas)
-  const porMaq = porMaquina(linhas);
-  const tabs: { titulo: string; cab: string; trs: string[] }[] = [];
-  if (porMaq.length > 1) tabs.push({ titulo: "O que cada máquina fez", cab: `<th>Máquina</th><th>Operador</th><th>Dias</th><th>Área (ha)</th><th>Horas</th><th>ha/h</th><th>km/h</th><th>Combust. (l)</th>${comTaxa ? "<th>Taxa aplic./alvo</th>" : ""}`,
-    trs: porMaq.map((q) => `<tr><td>${esc(q.maquina)}</td><td>${esc(lista(q.operadores, 2))}</td><td>${q.dias}</td><td>${fmt(q.ha)}</td><td>${fmt(q.horas)}</td><td>${fmt(q.horas > 0 ? q.ha / q.horas : null)}</td><td>${fmt(q.velocidade)}</td><td>${fmt(q.litros, 1)}</td>${taxaTd(q.taxa, q.alvo, q.unid)}</tr>`) });
-  if (linhas.length > 1 && linhas.length > porMaq.length) tabs.push({ titulo: "Passadas por máquina e dia", cab: `<th>Dia</th><th>Máquina</th><th>Operador</th><th>Área (ha)</th><th>Horas</th><th>ha/h</th><th>km/h</th><th>Combust. (l)</th>${comTaxa ? "<th>Taxa aplic./alvo</th>" : ""}`,
-    trs: linhas.map((l) => `<tr><td>${esc(dmy(l.dia).slice(0, 5))}</td><td>${esc(l.maquina)}</td><td>${esc(l.operador || "—")}</td><td>${fmt(l.ha)}</td><td>${fmt(l.horas)}</td><td>${fmt(l.haPorHora)}</td><td>${fmt(l.velocidade)}</td><td>${fmt(l.litros, 1)}</td>${taxaTd(l.taxaAplicada, l.taxaAlvo, l.taxaUnid)}</tr>`) });
-  /** Corta as tabelas em pedaços que cabem: `cabe` linhas na primeira folha e 27 nas seguintes (título e cabeçalho ocupam o lugar de 3). */
-  const paginar = (cabe: number): string[][] => {
-    const paginas: string[][] = [[]];
-    let livre = cabe;
-    const nova = () => { paginas.push([]); livre = 27; };
-    for (const t of tabs) {
-      for (let k = 0; k < t.trs.length;) {
-        if (livre < 5) nova();
-        const q = Math.min(t.trs.length - k, livre - 3);
-        paginas[paginas.length - 1]!.push(`<div class="card"><div class="ct">${t.titulo}</div><table class="tb"><thead><tr>${t.cab}</tr></thead><tbody>${t.trs.slice(k, k + q).join("")}</tbody></table></div>`);
-        livre -= q + 3; k += q;
-      }
-    }
-    return paginas.filter((p) => p.length);
-  };
-  const empilhar = (cards: string[]) => cards.map((c, i) => (i ? `<div style="margin-top:8px">${c}</div>` : c)).join("");
+  ].filter(Boolean) : [];
+  const outras = o.outras.filter((i) => i !== o.principal && m.camadas[i] && imgs[i]);
   const folhas: string[] = [];
   folhas.push(`<div class="hero">
   <div class="lado">
@@ -144,15 +163,15 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
   </div>
   <div class="card mapa"><div class="ct">${esc(tituloCamada(cam))}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa da operação"></div>${m.contorno || m.doseSomada ? `<div class="chv">${m.contorno ? `<i></i>${esc(semRegistro(r.atividade))}` : ""}${m.contorno && m.doseSomada ? " · " : ""}${m.doseSomada ? esc(DOSE_SOMADA) : ""}</div>` : ""}</div>
 </div>`);
-  const mini = outras.map((i) => { const c = m.camadas[i]!, im = imgs[i]!; const rs = resumoCamada(c, im); return `<div class="card mini"><div class="ct">${esc(tituloCamada(c))}</div><div class="mimg"><img src="${im.dataUrl}" alt="${esc(c.rotulo)}"></div><div class="lgs">${legenda(im, false)}</div>${rs ? `<div class="rs">${esc(rs)}</div>` : ""}</div>`; }).join("");
-  if (outras.length) {
-    folhas.push(`<div class="outras n${outras.length}">${mini}</div><div class="det c${cartoes.length}">${cartoes.join("")}</div>`);
-    for (const pg of paginar(27)) folhas.push(empilhar(pg));
-  } else {
-    const [primeira, ...resto] = paginar(12);
-    folhas.push(`<div class="grid2">${cartoes.join("")}</div>${primeira ? `<div style="margin-top:10px">${empilhar(primeira)}</div>` : ""}`);
-    for (const pg of resto) folhas.push(empilhar(pg));
+  // as máquinas vêm logo depois do mapa
+  if (o.maquinas !== false) folhas.push(...folhasMaquinas(r, o.utilizacao ?? []));
+  const mini = (i: number) => { const c = m.camadas[i]!, im = imgs[i]!; const rs = resumoCamada(c, im); return `<div class="card mini"><div class="ct">${esc(tituloCamada(c))}</div><div class="mimg"><img src="${im.dataUrl}" alt="${esc(c.rotulo)}"></div><div class="lgs">${legenda(im, false)}</div>${rs ? `<div class="rs">${esc(rs)}</div>` : ""}</div>`; };
+  const det = cartoes.length ? `<div class="det c${cartoes.length}">${cartoes.join("")}</div>` : "";
+  for (let k = 0; k < outras.length; k += 3) {
+    const grupo = outras.slice(k, k + 3);
+    folhas.push(`<div class="outras n${grupo.length}">${grupo.map(mini).join("")}</div>${k ? "" : det}`);
   }
+  if (!outras.length && det) folhas.push(det);
   const n = folhas.length;
   const cab = (i: number) => cabecalhoGms({ titulo: "Relatório de operação", sub: `${ativ}${prod ? ` · ${prod}` : ""} · ${fazenda} · ${r.talhao} · ${periodo}${n > 1 ? ` · pág. ${i}/${n}` : ""}`, meta: [["Início", inicio], ["Fim", fim]] });
   return `<div class="op rop">${folhas.map((f, i) => `<div class="pg">${cab(i + 1)}${f}<div class="foot">Mecanização Agrícola GMS</div></div>`).join("")}</div>`;
@@ -181,5 +200,16 @@ export const CSS_OPERACAO = `
 .rop .lgs { margin-top:5px; } .rop .lgs .lg { font-size:8px; padding:1.8px 0; gap:5px; } .rop .lgs .lg i { width:11px; height:8px; } .rop .lgs .lg .h { flex-basis:13mm; } .rop .lgs .lg .p { flex-basis:8mm; }
 .rop .mini .rs { margin-top:3px; font-size:8px; }
 .rop .det { display:grid; gap:8px; align-items:start; } .rop .det.c4 { grid-template-columns:repeat(4,1fr); } .rop .det.c3 { grid-template-columns:repeat(3,1fr); } .rop .det.c2 { grid-template-columns:1fr 1fr; }
+.rop .mq { width:100%; border-collapse:collapse; font-size:9px; }
+.rop .mq th { background:#3E5923; color:#fff; font-weight:600; padding:5px 5px; text-align:left; font-size:8.5px; white-space:nowrap; }
+.rop .mq td { padding:0 5px; height:11.4mm; border-bottom:0.5px solid #E3E0D3; vertical-align:middle; white-space:nowrap; }
+.rop .mq.m { font-size:8.5px; } .rop .mq.m td { height:7.6mm; } .rop .mq.p { font-size:7.5px; } .rop .mq.p td { height:4.9mm; }
+.rop .mq .n { text-align:right; } .rop .mq .f { font-weight:700; } .rop .mq .o { white-space:normal; } .rop .mq .u { font-weight:800; color:#3E5923; }
+.rop .mq td.ic { width:16mm; text-align:center; } .rop .mq td.bm { width:52mm; }
+.rop .mt { display:flex; height:11px; border-radius:3px; overflow:hidden; background:#E3E2D6; }
+.rop .mt i { display:block; height:11px; line-height:11px; color:#fff; font-style:normal; font-weight:700; font-size:7.5px; text-align:center; overflow:hidden; white-space:nowrap; }
+.rop .mq.p .mt, .rop .mq.p .mt i { height:9px; line-height:9px; }
+.rop .mq tr.tot td { font-weight:800; border-top:1.5px solid #3E5923; border-bottom:0; }
+.rop .ml { display:flex; gap:14px; margin-top:6px; font-size:8px; color:#6b6b60; } .rop .ml i { display:inline-block; width:10px; height:8px; border-radius:2px; margin-right:4px; }
 .rop .det .li { font-size:8.5px; padding:2.4px 0; } .rop .li b { white-space:nowrap; }
 `;

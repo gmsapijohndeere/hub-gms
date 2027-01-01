@@ -3,6 +3,7 @@ import type { Imagem, MapaOperacao } from "./mapa-operacao";
 import { resumir } from "./relatorio-html";
 import { faixaTexto, fmtTaxa, htmlRelatorioOperacao } from "./relatorio-operacao";
 import type { TrabalhoDia } from "./trabalho";
+import type { UtilizacaoDia } from "./utilizacao";
 
 const linha = (x: Partial<TrabalhoDia>): TrabalhoDia => ({
   dia: "2026-12-29", fazenda: "SM", atividade: "FERTILIZANTE", talhao: "SM 04", cultura: "", maquina: "TR 171 - 400R DN", operador: "Volmir", produto: "KCL -R1",
@@ -22,7 +23,7 @@ describe("PDF da operação", () => {
   it("usa os mesmos números da tela Trabalho e mostra a legenda com faixa, hectares e percentual", () => {
     const r = resumir([linha({})])!;
     const h = htmlRelatorioOperacao(r, mapa(["AppliedRate", "TargetRate", "VEHICLSPEED"]), [img([[105, 463], [94, 105], [23, 94]]), img([[100, 100]]), img([[20, 24], [15, 20]])], { principal: 0, outras: [1, 2], localizacao: "data:image/png;base64,BBBB" });
-    expect(h.match(/class="pg"/g)).toHaveLength(2);
+    expect(h.match(/class="pg"/g)).toHaveLength(3); // mapa, máquinas, outras camadas
     expect(h).toContain("37,5 ha");
     expect(h).toContain("104,5 kg/ha");
     expect(h).toContain("alvo 100,0 kg/ha");
@@ -30,10 +31,9 @@ describe("PDF da operação", () => {
     expect(h).toContain("0,54 l/ha"); // combustível ÷ área da tela, não a do desenho
     expect(h).toContain("94 – 105");
     expect(h).toContain("Onde fica no talhão SM 04");
-    expect(h).toContain("TR 171 - 400R DN · série 1NW4DN");
+    expect(h).toContain("Máquinas e utilização do motor");
     expect(h).toContain("talhão sem aplicação");
-    expect(h).toContain("pág. 2/2");
-    expect(h).not.toContain("Passadas por máquina e dia"); // uma linha só: a tabela não acrescenta nada
+    expect(h).toContain("pág. 3/3");
     expect(h).not.toContain("Umidade relativa"); // sensor sem leitura não vira linha vazia
   });
 
@@ -43,8 +43,22 @@ describe("PDF da operação", () => {
     expect(h).toContain("Área trabalhada");
     expect(h).toContain("80,8 ha");
     expect(h).toContain("74,4 ha");
-    expect(h).toContain("Passadas por máquina e dia");
+    expect(h).not.toContain("Passadas por máquina e dia");
+    expect(h.match(/class="pg"/g)).toHaveLength(3);
+  });
+
+  it("folha das máquinas: figura, operador e motor só dos dias no talhão; dá para tirar do PDF", () => {
+    const r = resumir([linha({ maquina: "CL 054 - S780", atividade: "COLHEITA", cultura: "SOYBEANS" })])!;
+    const u = (dia: string, maquina: string, t: number, o: number) => ({ dia, maquina, trabalhandoS: t, transporteS: 0, ociosoS: o }) as UtilizacaoDia;
+    const util = [u("2026-12-29", "CL 054 - S780", 7200, 1800), u("2026-12-28", "CL 054 - S780", 9999, 0), u("2026-12-29", "CL 055 - S780", 9999, 0)];
+    const h = htmlRelatorioOperacao(r, mapa(["VEHICLSPEED"]), [img([[1, 2]])], { principal: 0, outras: [], detalhes: false, utilizacao: util });
     expect(h.match(/class="pg"/g)).toHaveLength(2);
+    expect(h).toContain("colheitadeira-soja.png");
+    expect(h).toContain("80 %");
+    expect(h).toContain("2 h 30 min");
+    expect(h).not.toContain("Totais do trabalho");
+    const so = htmlRelatorioOperacao(r, mapa(["VEHICLSPEED"]), [img([[1, 2]])], { principal: 0, outras: [], detalhes: false, maquinas: false });
+    expect(so.match(/class="pg"/g)).toHaveLength(1);
   });
 
   it("textos da legenda", () => {
