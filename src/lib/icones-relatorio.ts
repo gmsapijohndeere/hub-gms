@@ -32,7 +32,7 @@ export function svgTalhao(geo: GeoTalhao[], fazenda: string, talhao: string, ati
 export type FiguraMaquina = "colheitadeira" | "algodao" | "pulverizador" | "distribuidor" | "trator" | "trator-9r" | "plantadeira" | "caminhao";
 export function figuraDe(nome: string, tipoJd = ""): FiguraMaquina {
   const n = nome.trim().toUpperCase(), t = tipoJd.toUpperCase();
-  if (/^VC\b/.test(n) || /TRUCK|VE[IÍ]CULO/.test(t)) return "caminhao";
+  if (/^VC\b|CAMINH[AÃ]O/.test(n) || /TRUCK|VE[IÍ]CULO/.test(t)) return "caminhao";
   if (/\bCP ?\d{3}\b/.test(n) || /COTTON|ALGOD/.test(t)) return "algodao";
   // o distribuidor de sólidos (4040DN, 400R DN) chega da John Deere como pulverizador: quem diz é o nome
   if (/\bDN\b|\d+R?DN\b/.test(n) || /SPREADER/.test(t)) return "distribuidor";
