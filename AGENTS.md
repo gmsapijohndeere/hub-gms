@@ -34,4 +34,4 @@ use the editor.
 - Data lives in an external Supabase project (schema `hub`), configured via VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY; do not enable Lovable Cloud — user's explicit choice.
 - api.ts serves mock data (src/lib/mock-data.ts) while Supabase is unconfigured or demo mode is on — app usable before DB connection.
 - Protected area is the pathless `_app` layout with ssr:false — session lives in browser storage.
-- Every change users can notice is published with its entry in src/lib/versoes.ts (newest version first, plain Portuguese, `equipe: true` when farm users don't have the screen); if a screen changes, update its guide in src/lib/guias.ts.
+- Every change users can notice is published with its entry in src/lib/versoes.ts (newest version first, plain Portuguese, `equipe: true` when farm users don't have the screen); if a screen changes, update its guide in src/lib/guias.ts. When a change is on the same subject as an entry already in the current version, rewrite that entry instead of adding another: one entry per subject.
