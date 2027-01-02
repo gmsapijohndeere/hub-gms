@@ -154,18 +154,21 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
     ...(ehTaxa && s.precisaoPct != null ? ([["Precisão da taxa (±20 % do alvo)", `${fmt(s.precisaoPct, 0)} %`], ["Área dentro de ±10 % do alvo", `${fmt(s.dentro10Pct, 0)} %`], ["Variação da taxa (CV)", `${fmt(s.cvPct, 0)} %`]] as [string, string][]) : []),
   ];
   const cond: ([string, string] | null)[] = [
-    s.temp != null ? ["Temperatura do ar (média)", `${fmt(s.temp)} °C`] : null, s.tempIni != null ? ["Temperatura no início / fim", `${fmt(s.tempIni)} / ${fmt(s.tempFim)} °C`] : null,
+    s.temp != null ? ["Temperatura do ar (média)", `${fmt(s.temp)} °C`] : null, s.tempIni != null ? ["Temp. início / fim", `${fmt(s.tempIni)} / ${fmt(s.tempFim)} °C`] : null,
     s.umidade != null ? ["Umidade relativa (média)", `${fmt(s.umidade, 0)} %`] : null, s.deltaT != null ? ["Delta T (médio)", `${fmt(s.deltaT)} °C`] : null,
-    s.ventoMedia != null ? ["Vento (média)", `${fmt(s.ventoMedia)} km/h${s.ventoDir ? ` ${s.ventoDir}` : ""}`] : null, s.ventoIni ? ["Vento no início / fim", `${venVel(s.ventoIni)} / ${venVel(s.ventoFim)}`] : null,
+    s.ventoMedia != null ? ["Vento (média)", `${fmt(s.ventoMedia)} km/h${s.ventoDir ? ` ${s.ventoDir}` : ""}`] : null, s.ventoIni ? ["Vento início / fim", `${venVel(s.ventoIni)} / ${venVel(s.ventoFim)}`] : null,
     s.ceu ? ["Céu predominante", ptCeu(s.ceu)] : null,
   ];
   const temClima = cond.some(Boolean);
   const comDetalhes = o.detalhes !== false;
-  const cartoes = comDetalhes ? [
-    `<div class="card"><div class="ct">Totais do trabalho</div>${li(totais)}</div>`,
-    `<div class="card"><div class="ct">Desempenho</div>${li(desemp)}</div>`,
-    temClima ? `<div class="card"><div class="ct">Condições climáticas</div>${li(cond)}</div>` : "",
-  ].filter(Boolean) : [];
+  // o que já está nos cartões de cima não se repete aqui
+  const jaMostrado = new Set(ehTaxa
+    ? ["Área aplicada", "Total aplicado", "Taxa aplicada média", "Precisão da taxa (±20 % do alvo)", ...(alvo != null ? ["Taxa alvo"] : [])]
+    : ["Área trabalhada", "Tempo de trabalho", "Rendimento", "Combustível total", "Consumo por área"]);
+  const extras = [...totais, ...desemp, ...cond].filter((x): x is [string, string] => !!x && !jaMostrado.has(x[0]));
+  // cabe na primeira folha, abaixo da legenda; só vai para a folha seguinte quando o desenho de localização já ocupa esse espaço
+  const detNaCapa = !(o.localizacao && extras.length > 8);
+  const det = comDetalhes && extras.length ? `<div class="card dx"><div class="ct">Desempenho${temClima ? " e clima" : ""}</div><div class="dg">${li(extras)}</div></div>` : "";
   const outras = o.outras.filter((i) => i !== o.principal && m.camadas[i] && imgs[i]);
   const folhas: string[] = [];
   folhas.push(`<div class="hero">
@@ -173,6 +176,7 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
     <div class="info">${info.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
     <div class="kpis">${kpis.map(([k, v, sub]) => `<div class="kpi"><small>${esc(k)}</small><b>${esc(v)}</b>${sub ? `<em>${esc(sub)}</em>` : ""}</div>`).join("")}</div>
     <div class="card leg"><div class="ct">${esc(tituloCamada(cam))}</div>${legenda(img, true)}<div class="rs">${esc(resumoCamada(cam, img))}</div></div>
+    ${detNaCapa ? det : ""}
     ${o.localizacao ? `<div class="card loc"><div class="ct">Onde fica no talhão ${esc(r.talhao)}</div><div class="limg"><img src="${o.localizacao}" alt="Localização no talhão"></div></div>` : ""}
   </div>
   <div class="card mapa"><div class="ct">${esc(tituloCamada(cam))}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa da operação"></div>${m.contorno || m.doseSomada ? `<div class="chv">${m.contorno ? `<i></i>${esc(semRegistro(r.atividade))}` : ""}${m.contorno && m.doseSomada ? " · " : ""}${m.doseSomada ? esc(DOSE_SOMADA) : ""}</div>` : ""}</div>
@@ -180,12 +184,11 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
   // as máquinas vêm logo depois do mapa
   if (o.maquinas !== false) folhas.push(...folhasMaquinas(r, o.utilizacao ?? [], o.colheita ?? []));
   const mini = (i: number) => { const c = m.camadas[i]!, im = imgs[i]!; const rs = resumoCamada(c, im); return `<div class="card mini"><div class="ct">${esc(tituloCamada(c))}</div><div class="mimg"><img src="${im.dataUrl}" alt="${esc(c.rotulo)}"></div><div class="lgs">${legenda(im, false)}</div>${rs ? `<div class="rs">${esc(rs)}</div>` : ""}</div>`; };
-  const det = cartoes.length ? `<div class="det c${cartoes.length}">${cartoes.join("")}</div>` : "";
   for (let k = 0; k < outras.length; k += 3) {
     const grupo = outras.slice(k, k + 3);
-    folhas.push(`<div class="outras n${grupo.length}">${grupo.map(mini).join("")}</div>${k ? "" : det}`);
+    folhas.push(`<div class="outras n${grupo.length}">${grupo.map(mini).join("")}</div>${k || detNaCapa ? "" : det}`);
   }
-  if (!outras.length && det) folhas.push(det);
+  if (!outras.length && det && !detNaCapa) folhas.push(det);
   const n = folhas.length;
   const cab = (i: number) => cabecalhoGms({ titulo: "Relatório de operação", sub: `${ativ}${prod ? ` · ${prod}` : ""} · ${fazenda} · ${r.talhao} · ${periodo}${n > 1 ? ` · pág. ${i}/${n}` : ""}`, meta: [["Início", inicio], ["Fim", fim]] });
   return `<div class="op rop">${folhas.map((f, i) => `<div class="pg">${cab(i + 1)}${f}<div class="foot">Mecanização Agrícola GMS</div></div>`).join("")}</div>`;
@@ -213,6 +216,7 @@ export const CSS_OPERACAO = `
 .rop .n1 .mini { flex-direction:row; flex-wrap:wrap; gap:0 12px; } .rop .n1 .mini .ct { flex:0 0 100%; } .rop .n1 .mini .mimg { flex:1 1 0; height:88mm; } .rop .n1 .mini img { max-height:88mm; } .rop .n1 .lgs { flex:0 0 78mm; align-self:center; }
 .rop .lgs { margin-top:5px; } .rop .lgs .lg { font-size:8px; padding:1.8px 0; gap:5px; } .rop .lgs .lg i { width:11px; height:8px; } .rop .lgs .lg .h { flex-basis:13mm; } .rop .lgs .lg .p { flex-basis:8mm; }
 .rop .mini .rs { margin-top:3px; font-size:8px; }
+.rop .dx { flex:none; margin-top:8px; } .rop .dx .dg { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; } .rop .dx { padding-top:7px; padding-bottom:6px; } .rop .dx .ct { margin-bottom:3px; } .rop .dx .li { font-size:7.8px; padding:1.3px 0; } .rop .pg > .dx { margin-top:0; } .rop .pg > .dx .dg { grid-template-columns:repeat(4,1fr); }
 .rop .det { display:grid; gap:8px; align-items:start; } .rop .det.c4 { grid-template-columns:repeat(4,1fr); } .rop .det.c3 { grid-template-columns:repeat(3,1fr); } .rop .det.c2 { grid-template-columns:1fr 1fr; }
 .rop .mq { width:100%; border-collapse:collapse; font-size:9px; }
 .rop .mq th { background:#3E5923; color:#fff; font-weight:600; padding:5px 5px; text-align:left; font-size:8.5px; white-space:nowrap; }

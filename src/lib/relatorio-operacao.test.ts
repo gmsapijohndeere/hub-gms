@@ -44,7 +44,7 @@ describe("PDF da operação", () => {
     expect(h).toContain("80,8 ha");
     expect(h).toContain("74,4 ha");
     expect(h).not.toContain("Passadas por máquina e dia");
-    expect(h.match(/class="pg"/g)).toHaveLength(3);
+    expect(h.match(/class="pg"/g)).toHaveLength(2);
   });
 
   it("folha das máquinas: figura, operador e motor só dos dias no talhão; dá para tirar do PDF", () => {
@@ -56,7 +56,7 @@ describe("PDF da operação", () => {
     expect(h).toContain("colheitadeira-soja.png");
     expect(h).toContain("80 %");
     expect(h).toContain("2 h 30 min");
-    expect(h).not.toContain("Totais do trabalho");
+    expect(h).not.toContain("card dx");
     const so = htmlRelatorioOperacao(r, mapa(["VEHICLSPEED"]), [img([[1, 2]])], { principal: 0, outras: [], detalhes: false, maquinas: false });
     expect(so.match(/class="pg"/g)).toHaveLength(1);
   });
