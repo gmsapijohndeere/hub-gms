@@ -75,6 +75,19 @@ describe("PDF da operação", () => {
     expect(htmlRelatorioOperacao(resumir(linhas)!, mapa(["WetMass"]), [img([[0, 50]])], { principal: 0, outras: [], utilizacao: util })).toContain("Trabalhando · transporte · ocioso");
   });
 
+  it("colheita: a segunda folha repete a primeira com o mapa corrigido, e ele não entra de novo nos demais mapas", () => {
+    const r = resumir([linha({ atividade: "COLHEITA", maquina: "CL 054 - S780", taxaAplicada: null, taxaAlvo: null })])!;
+    const m = mapa(["WetMass", "Moisture", "ProdCorrigida"]), ims = [img([[0, 50], [50, 90]]), img([[10, 14]]), img([[60, 70], [70, 80]])];
+    const h = htmlRelatorioOperacao(r, m, ims, { principal: 0, outras: [1, 2], corrigido: 2, maquinas: false });
+    expect(h.match(/class="pg"/g)).toHaveLength(3); // máquinas, corrigido, umidade
+    expect(h.match(/class="hero"/g)).toHaveLength(2);
+    expect(h.match(/class="card mini"/g)).toHaveLength(1);
+    expect(h).toContain("leituras igualadas entre máquinas e passadas");
+    expect(htmlRelatorioOperacao(r, m, ims, { principal: 0, outras: [1], corrigido: null, maquinas: false }).match(/class="hero"/g)).toHaveLength(1);
+    // o corrigido escolhido como mapa principal não se repete na segunda folha
+    expect(htmlRelatorioOperacao(r, m, ims, { principal: 2, outras: [], corrigido: 2, maquinas: false }).match(/class="hero"/g)).toHaveLength(1);
+  });
+
   it("textos da legenda", () => {
     expect(faixaTexto({ de: 100, ate: 100, cor: "", pct: 100, ha: 1 }, 0)).toBe("100");
     expect(faixaTexto({ de: 19.7, ate: 21.4, cor: "", pct: 1, ha: 1 }, 1)).toBe("19,7 – 21,4");

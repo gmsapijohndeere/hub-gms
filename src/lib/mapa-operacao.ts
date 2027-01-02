@@ -1,5 +1,7 @@
 import { Inflate, Unzip, UnzipInflate } from "fflate";
+import { filtrarColheita, ordemDeTrabalho, type PontosColheita } from "./filtro-colheita";
 import { contarMapa } from "./medidor";
+import { corrigirPassadas, interpolar, valorEm } from "./superficie-colheita";
 import { getSupabase } from "./supabase";
 
 /**
@@ -53,6 +55,8 @@ export interface MapaOperacao {
   recorte: boolean;
   /** Mapa de várias operações: a hora do último ponto de cada uma (diz se o mapa guardado ainda vale). */
   fimPorOp?: Record<string, string>;
+  /** Colheita com produtividade: o VAR já tentou o mapa corrigido (mapa guardado sem esta marca é refeito uma vez). */
+  correcao?: 1;
   /** Aplicação em que duas operações passaram no mesmo chão: nessas áreas o mapa mostra a soma das doses. */
   doseSomada?: boolean;
   /** Onde a máquina passou, em grade grossa (COB × COB bits, do sul para o norte, em base64): desenha a localização no talhão. */
@@ -287,6 +291,72 @@ interface Arquivo {
 }
 export interface Grade { arquivo: (shp: Uint8Array) => Arquivo; finalizar: () => MapaOperacao }
 
+/** Camada de produtividade da colheita e a camada corrigida feita a partir dela. */
+const PROD = "WetMass";
+export const PROD_CORRIGIDA = "ProdCorrigida";
+/** Com menos registros que isto não há o que corrigir (pedaço pequeno de talhão). */
+const MIN_CORRIGIR = 3000;
+
+/** "2026-12-05T18:46:32.600Z" (nos bytes do arquivo) em segundos. */
+function segundosIso(b: Uint8Array, o: number): number {
+  const d = (k: number, n: number) => { let v = 0; for (let q = 0; q < n; q++) v = v * 10 + (b[o + k + q]! - 48); return v; };
+  const t = Date.UTC(d(0, 4), d(5, 2) - 1, d(8, 2), d(11, 2), d(14, 2), d(17, 2)) / 1000 + (b[o + 19] === 46 ? d(20, 3) / 1000 : 0);
+  return Number.isFinite(t) ? t : 0;
+}
+
+/** Células da grade dentro do contorno (anéis de [lon, lat]; um anel dentro de outro é buraco). */
+function mascaraDoContorno(anel: number[][][], nx: number, ny: number, cell: number, minLon: number, minLat: number, kx: number, ky: number): Uint8Array {
+  const m = new Uint8Array(nx * ny), xs: number[] = [];
+  const an = anel.map((r) => r.map((q) => [((q[0]! - minLon) * kx) / cell, ((q[1]! - minLat) * ky) / cell] as const));
+  for (let iy = 0; iy < ny; iy++) {
+    const yc = iy + 0.5;
+    xs.length = 0;
+    for (const r of an) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const a = r[i]!, b = r[j]!;
+      if ((a[1] <= yc) !== (b[1] <= yc)) xs.push(a[0] + ((yc - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
+    }
+    xs.sort((p, q) => p - q);
+    for (let q = 0; q + 1 < xs.length; q += 2) for (let ix = Math.max(0, Math.ceil(xs[q]! - 0.5)), f = Math.min(nx - 1, Math.ceil(xs[q + 1]! - 0.5) - 1); ix <= f; ix++) m[iy * nx + ix] = 1;
+  }
+  return m;
+}
+
+/**
+ * Produtividade corrigida na grade do mapa: limpa as leituras, iguala máquinas e passadas e interpola (ver superficie-colheita).
+ * A média fica a do mapa das máquinas (sem o 1 % de cada ponta), para o número do talhão ser um só. Devolve null quando não há o que corrigir.
+ */
+function camadaCorrigida(arquivos: PontosColheita[], nx: number, ny: number, cell: number, anel: number[][][] | null, minLon: number, minLat: number, kx: number, ky: number): Float32Array | null {
+  const n = arquivos.reduce((a, c) => a + c.n, 0);
+  if (n < MIN_CORRIGIR) return null;
+  const P: PontosColheita = { n, x: new Float32Array(n), y: new Float32Array(n), v: new Float32Array(n), vel: new Float32Array(n), t: new Float64Array(n), area: new Float32Array(n), largura: new Float32Array(n), rumo: new Float32Array(n), maquina: new Int32Array(n), dentro: new Uint8Array(n) };
+  let o = 0;
+  for (const c of arquivos) {
+    for (const k of ["x", "y", "v", "vel", "t", "area", "largura", "rumo", "maquina", "dentro"] as const) (P[k] as Float32Array).set((c[k] as Float32Array).subarray(0, c.n), o);
+    o += c.n;
+  }
+  const mascara = anel ? mascaraDoContorno(anel, nx, ny, cell, minLon, minLat, kx, ky) : null;
+  if (mascara) for (let i = 0; i < n; i++) { const ix = Math.floor(P.x[i]! / cell), iy = Math.floor(P.y[i]! / cell); P.dentro[i] = ix >= 0 && iy >= 0 && ix < nx && iy < ny ? mascara[iy * nx + ix]! : 0; }
+  const ordem = ordemDeTrabalho(P), motivo = filtrarColheita(P, undefined, ordem);
+  let bons = 0;
+  for (let i = 0; i < n; i++) if (!motivo[i]) bons++;
+  if (bons < MIN_CORRIGIR) return null;
+  // média das leituras sem o 1 % de cada ponta, ponderada pela área
+  const ord = Float32Array.from(P.v).sort(), lo = ord[Math.floor((n - 1) * 0.01)]!, hi = ord[Math.floor((n - 1) * 0.99)]!;
+  let sv = 0, sa = 0;
+  for (let i = 0; i < n; i++) if (P.v[i]! >= lo && P.v[i]! <= hi) { sv += P.v[i]! * P.area[i]!; sa += P.area[i]!; }
+  const op = { celulaM: 5, vizinhoM: 16, regiaoM: 40, suaveM: 15, limitePassada: 0.25, pausaS: 45, viradaGraus: 30, ...(sa > 0 ? { mediaAlvo: sv / sa } : {}) };
+  const sup = interpolar(P, corrigirPassadas(P, motivo, op, ordem), nx * cell, ny * cell, op);
+  const out = new Float32Array(nx * ny);
+  let com = 0;
+  for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) {
+    const k = iy * nx + ix;
+    if (mascara && !mascara[k]) continue;
+    const val = valorEm(sup, (ix + 0.5) * cell, (iy + 0.5) * cell);
+    if (val > 0) { out[k] = val; com++; }
+  }
+  return com ? out : null;
+}
+
 /**
  * O mapa é do talhão: ele aparece inteiro, com o que ainda não foi feito em cinza. Só um trabalho minúsculo
  * (moldura menor que 1/25 da moldura do talhão) é enquadrado sozinho, para não sumir no desenho.
@@ -372,6 +442,9 @@ export function criarGrade(caixas: Caixa[], contorno: number[][][] | null, campo
   const maquinas = new Map<string, MapaOperacao["maquinas"][number]>();
   const produtos = new Set<string>();
 
+  // ---- colheita com produtividade: os registros ficam guardados (em colunas) para o mapa corrigido
+  const colheita: PontosColheita[] = [];
+
   // ---- faixa de cada registro ----
   const xs = new Float64Array(4);
   /** Pinta o quadrilátero (cantos em células) nas células cujo centro cai dentro dele. Devolve quantas pintou. */
@@ -420,6 +493,8 @@ export function criarGrade(caixas: Caixa[], contorno: number[][][] | null, campo
     let cIso: Campo | undefined, cWs: Campo | undefined, cWd: Campo | undefined, cSky: Campo | undefined;
     let cT: Campo | undefined, cW!: Campo, cD!: Campo, cV: Campo | undefined, cM: Campo | undefined, cEl: Campo | undefined, cFu: Campo | undefined, cAt: Campo | undefined, cHu: Campo | undefined, cDt: Campo | undefined;
     let cH: Campo | undefined, cS: Campo | undefined;
+    let pc: PontosColheita | null = null;
+    const nArq = colheita.length;
     const fimArq = new Uint8Array(LEN_ISO);
     let temFim = false;
     const maqN: Record<number, number> = {};
@@ -453,6 +528,10 @@ export function criarGrade(caixas: Caixa[], contorno: number[][][] | null, campo
         if (somaDoses) for (const l of L) if (DOSE.has(l.nome)) l.acum ??= new Float32Array(N);
         campoDe = L.map((l) => campos.find((c) => c.nome === l.nome && c.tipo === "N"));
         if (cFu) comCombustivel = true;
+        if (L[0]!.nome === PROD && campoDe[0]) {
+          pc = { n: 0, x: new Float32Array(nPts), y: new Float32Array(nPts), v: new Float32Array(nPts), vel: new Float32Array(nPts), t: new Float64Array(nPts), area: new Float32Array(nPts), largura: new Float32Array(nPts), rumo: new Float32Array(nPts), maquina: new Int32Array(nPts), dentro: new Uint8Array(nPts) };
+          colheita.push(pc);
+        }
       }
       const tam = hdr.tam;
       const principal = campoDe[0];
@@ -507,6 +586,12 @@ export function criarGrade(caixas: Caixa[], contorno: number[][][] | null, campo
           if (cHu) { const v = num(buf, p + cHu.off, cHu.len); if (v > 0) { st.huS += v; st.huN++; } }
           if (cDt) { const v = num(buf, p + cDt.off, cDt.len); if (v > 0) { st.dtS += v; st.dtN++; } }
           st.cN++;
+          if (pc && vp > 0) {
+            const q = pc.n++;
+            pc.x[q] = x1 * cell; pc.y[q] = y1 * cell; pc.v[q] = vp; pc.vel[q] = cV ? num(buf, p + cV.off, cV.len) : 0; pc.area[q] = ar; pc.largura[q] = w;
+            pc.t[q] = oIso >= 0 ? segundosIso(buf, oIso) : i; pc.rumo[q] = (Math.atan2(ux, uy) / RAD + 360) % 360;
+            pc.maquina[q] = nArq * 1000 + (cM ? num(buf, p + cM.off, cM.len) : 0); pc.dentro[q] = 1;
+          }
           if (cM) { const m = num(buf, p + cM.off, cM.len); maqN[m] = (maqN[m] ?? 0) + 1; }
           for (let j = 0; j < campoDe.length; j++) { const c = campoDe[j]; vals[j] = j === 0 ? vp : c ? num(buf, p + c.off, c.len) : 0; }
           // a faixa vai da posição anterior até esta; num trecho novo (ou depois de um salto), recua a distância percorrida no rumo
@@ -565,6 +650,15 @@ export function criarGrade(caixas: Caixa[], contorno: number[][][] | null, campo
       const rotulo = nome === "AppliedRate" ? (ehPlantio ? "População plantada" : doseSomada ? "Dose aplicada" : "Taxa aplicada") : nome === "TargetRate" ? (ehPlantio ? "População alvo" : doseSomada ? "Dose alvo" : "Taxa alvo") : proprio?.rotulo ?? a?.Description ?? nome;
       return { chave: nome, rotulo, unidade: conv?.unidade ?? unidadeLegivel(a?.Unit), valores: v };
     });
+    try {
+      const corr = camadaCorrigida(colheita, nx, ny, cell, anel, minLon, minLat, kx, ky);
+      if (corr && camadas[0]) {
+        const por = CAMADAS_VAR[PROD]?.fator?.[L[0]!.attr?.Unit ?? ""]?.por ?? 1;
+        if (por !== 1) for (let k = 0; k < N; k++) corr[k] = corr[k]! * por;
+        camadas.push({ chave: PROD_CORRIGIDA, rotulo: "Produtividade corrigida", unidade: camadas[0].unidade, valores: corr });
+      }
+    } catch { /* sem o mapa corrigido: o mapa das máquinas segue igual */ }
+    const tentouCorrigir = L[0]!.nome === PROD;
     const temTaxa = st.areaM2 > 0 && L[0]!.nome === "AppliedRate";
     const taxaMed = temTaxa ? st.somaApond / st.areaM2 : null;
     const dp = temTaxa && taxaMed != null ? Math.sqrt(Math.max(0, st.somaA2pond / st.areaM2 - taxaMed * taxaMed)) : null;
@@ -576,7 +670,7 @@ export function criarGrade(caixas: Caixa[], contorno: number[][][] | null, campo
     let bin = ""; for (const b of bits) bin += String.fromCharCode(b);
     return {
       nx, ny, cellM: cell, bbox: [minLon, minLat, maxLon, maxLat], camadas, maquinas: [...maquinas.values()], meta: meta1, contorno: anel, recorte, cobertura: anel ? btoa(bin) : null,
-      produto: [...produtos].join(", "), ...(doseSomada ? { doseSomada } : {}),
+      produto: [...produtos].join(", "), ...(doseSomada ? { doseSomada } : {}), ...(tentouCorrigir ? { correcao: 1 as const } : {}),
       stats: {
         pontos, validos: st.validos, descartados: st.descartados,
         areaBrutaHa: brutaHa, areaCoberturaHa: cobHa, sobreposicaoPct: brutaHa > 0 ? Math.max(0, (1 - cobHa / brutaHa) * 100) : null, volumeL: st.vol,
@@ -1105,6 +1199,8 @@ export async function lerImagemGuardada(ops: string[], g: MapaGuardado, i: numbe
  * `ultimos`: operação → hora do último ponto que o VAR conhece dela.
  */
 export function guardadoVale(g: MapaGuardado, ultimos: Record<string, string | null | undefined>): boolean {
+  // mapa de colheita guardado antes de existir o mapa corrigido: refaz uma vez, para ganhar a camada
+  if (g.mapa.camadas?.[0]?.chave === PROD && !g.mapa.correcao) return false;
   const geral = g.mapa.stats.fimIso ? Date.parse(g.mapa.stats.fimIso) : NaN;
   if (!Number.isFinite(geral)) return false;
   for (const [op, u] of Object.entries(ultimos)) {

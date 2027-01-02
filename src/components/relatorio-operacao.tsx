@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, parseISO, subDays } from "date-fns";
 import { listTrabalhoDia } from "@/lib/trabalho";
 import { listGeoTalhoes, listProdutosJd } from "@/lib/adubacao";
-import { ArquivoGrande, COR_SEM_DADO, ESPERA_JD, EsperaLonga, MAX_OPS, carregarMapaTalhao, gravarCache, guardadoVale, lerCache, lerImagemGuardada, ordenarOps, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
+import { ArquivoGrande, COR_SEM_DADO, ESPERA_JD, EsperaLonga, MAX_OPS, PROD_CORRIGIDA, carregarMapaTalhao, gravarCache, guardadoVale, lerCache, lerImagemGuardada, ordenarOps, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
 import { CSS, NOME_ATIV, dataHora, ehMovel, entregarPdf, fmt, fmtUnid, resumir } from "@/lib/relatorio-html";
-import { CSS_OPERACAO, DOSE_SOMADA, SEM_DADO, faixaTexto, fmtTaxa, haTexto, htmlRelatorioOperacao, semRegistro, tituloCamada } from "@/lib/relatorio-operacao";
+import { CSS_OPERACAO, DOSE_SOMADA, NOTA_CORRIGIDO, SEM_DADO, faixaTexto, fmtTaxa, haTexto, htmlRelatorioOperacao, semRegistro, tituloCamada } from "@/lib/relatorio-operacao";
 import { listUtilizacao, listUtilizacaoColheita } from "@/lib/utilizacao";
 import { acharTrabalho, agruparTrabalhos, deparaDe, porMaquina } from "@/lib/trabalho-talhao";
 import { baixarArquivo, compartilharArquivos, gerarPdf, type PdfPronto } from "@/lib/pdf-arquivo";
@@ -43,6 +43,7 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
   const [escolhidas, setEscolhidas] = useState<number[] | null>(null);
   const [comMaquinas, setComMaquinas] = useState(true);
   const [comDetalhes, setComDetalhes] = useState(true);
+  const [comCorrigido, setComCorrigido] = useState(true);
   const [pdf, setPdf] = useState<{ chave: string; pronto: PdfPronto } | null>(null);
   const [pdfFalhou, setPdfFalhou] = useState(false);
   const [aviso, setAviso] = useState("");
@@ -146,7 +147,10 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
 
   const img = imgs[camada] ?? null;
   const localizacao = useMemo(() => { try { return mapa ? renderizarLocalizacao(mapa) : null; } catch { return null; } }, [mapa]);
-  const demais = useMemo(() => (mapa ? mapa.camadas.map((_, i) => i).filter((i) => i !== camada) : []), [mapa, camada]);
+  // o mapa corrigido da colheita tem lugar próprio no PDF (segunda folha): não entra na lista dos demais mapas
+  const iCorr = useMemo(() => { const i = mapa ? mapa.camadas.findIndex((c) => c.chave === PROD_CORRIGIDA) : -1; return i >= 0 ? i : null; }, [mapa]);
+  const corrigido = comCorrigido && iCorr != null && iCorr !== camada ? iCorr : null;
+  const demais = useMemo(() => (mapa ? mapa.camadas.map((_, i) => i).filter((i) => i !== camada && i !== iCorr) : []), [mapa, camada, iCorr]);
   const outras = useMemo(() => (escolhidas ? demais.filter((i) => escolhidas.includes(i)) : demais.slice(0, 3)), [demais, escolhidas]);
   const alternar = (i: number) => setEscolhidas(outras.includes(i) ? outras.filter((x) => x !== i) : [...outras, i]);
   // o motor vem da mesma fonte da tela Analisar Máquina; se falhar, o PDF sai com "—" nessas colunas
@@ -155,14 +159,14 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
   const colhQ = useQuery({ queryKey: ["utilizacao-colheita", resumo?.ini, resumo?.fim], queryFn: () => listUtilizacaoColheita(resumo!.ini, resumo!.fim), enabled: comColheita, retry: 1 });
   const utilPronta = (!comMaquinas || utilQ.isSuccess || utilQ.isError) && (!comColheita || colhQ.isSuccess || colhQ.isError);
   const nome = resumo ? nomeArquivoPdf("Relatório de Operação", [talhao, ativ, trabalho?.produto].filter(Boolean).join(" · "), resumo.fim.split("-").reverse().join("-")) : "";
-  const chave = `${opsChave}|${camada}|${outras.join(",")}|${comMaquinas}|${comDetalhes}|${linhasQ.dataUpdatedAt}|${utilQ.dataUpdatedAt}|${colhQ.dataUpdatedAt}`;
+  const chave = `${opsChave}|${camada}|${outras.join(",")}|${comMaquinas}|${comDetalhes}|${corrigido}|${linhasQ.dataUpdatedAt}|${utilQ.dataUpdatedAt}|${colhQ.dataUpdatedAt}`;
 
   const montar = useCallback(async () => {
     if (!mapa || !resumo || !utilPronta) return null;
-    const usadas = [camada, ...outras], todasImgs: (Imagem | null)[] = [];
+    const usadas = [camada, ...(corrigido != null ? [corrigido] : []), ...outras], todasImgs: (Imagem | null)[] = [];
     for (const i of usadas) { const im = await obter(i); if (!im) return null; todasImgs[i] = im; }
-    return htmlRelatorioOperacao(resumo, mapa, todasImgs, { principal: camada, outras, localizacao, maquinas: comMaquinas, detalhes: comDetalhes, utilizacao: utilQ.data, colheita: colhQ.data });
-  }, [mapa, resumo, camada, outras, obter, localizacao, comMaquinas, comDetalhes, utilPronta, utilQ.data, colhQ.data]);
+    return htmlRelatorioOperacao(resumo, mapa, todasImgs, { principal: camada, outras, corrigido, localizacao, maquinas: comMaquinas, detalhes: comDetalhes, utilizacao: utilQ.data, colheita: colhQ.data });
+  }, [mapa, resumo, camada, outras, corrigido, obter, localizacao, comMaquinas, comDetalhes, utilPronta, utilQ.data, colhQ.data]);
 
   // o PDF fica pronto antes do toque: o botão já abre o compartilhar
   useEffect(() => {
@@ -295,7 +299,8 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
               )}
               <fieldset className="flex flex-wrap items-center gap-1.5 rounded border bg-white p-2">
                 <legend className="px-1 text-xs font-semibold" style={{ color: "#3E5923" }}>O que vai junto no PDF, além do mapa</legend>
-                {[{ k: "maq", nome: "Máquinas e motor", ligado: comMaquinas, trocar: () => setComMaquinas(!comMaquinas) },
+                {[...(iCorr != null && iCorr !== camada ? [{ k: "corr", nome: "Mapa corrigido (2ª folha)", ligado: comCorrigido, trocar: () => setComCorrigido(!comCorrigido) }] : []),
+                  { k: "maq", nome: "Máquinas e motor", ligado: comMaquinas, trocar: () => setComMaquinas(!comMaquinas) },
                   { k: "det", nome: "Totais, desempenho e clima", ligado: comDetalhes, trocar: () => setComDetalhes(!comDetalhes) },
                   ...demais.map((i) => ({ k: `c${i}`, nome: `Mapa: ${mapa.camadas[i]!.rotulo}`, ligado: outras.includes(i), trocar: () => alternar(i) }))].map((x) => (
                   <label key={x.k} className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium" style={x.ligado ? { background: "#E9EFD8", borderColor: "#A0C64B" } : undefined}>
@@ -311,6 +316,7 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
                     <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1 pt-1 text-[11px] text-muted-foreground">
                       {mapa.contorno && <><i style={{ width: 12, height: 9, background: "#DDDACA", border: "1px solid #3A3A32", borderRadius: 2, display: "inline-block" }} />{semRegistro(resumo.atividade)}</>}
                       {mapa.doseSomada && <span className="block w-full first-letter:uppercase">{DOSE_SOMADA}.</span>}
+                      {cam.chave === PROD_CORRIGIDA && <span className="block w-full first-letter:uppercase">{NOTA_CORRIGIDO}.</span>}
                     </div>
                   )}
                 </div>

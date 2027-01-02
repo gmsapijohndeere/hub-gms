@@ -99,6 +99,10 @@ describe("mapa da operação", () => {
     expect(guardadoVale(g("2026-12-29T12:21:58.795Z"), { a: "2026-12-29T15:40:00+00:00" })).toBe(false);
     expect(guardadoVale(g("2026-12-29T12:21:58.795Z"), { a: null })).toBe(true);
     expect(guardadoVale(g(null), {})).toBe(false);
+    // colheita guardada antes do mapa corrigido: é refeita uma vez
+    const colheita = (correcao?: 1) => ({ mapa: { stats: { fimIso: "2026-12-29T12:21:58.795Z" }, camadas: [{ chave: "WetMass" }], correcao } }) as unknown as MapaGuardado;
+    expect(guardadoVale(colheita(), { a: null })).toBe(false);
+    expect(guardadoVale(colheita(1), { a: null })).toBe(true);
     // mapa do talhão: a operação mais antiga continuou depois de o mapa ser guardado
     const talhao = g("2026-12-29T22:11:05.000Z", { a: "2026-12-29T12:21:58.000Z", b: "2026-12-29T22:11:05.000Z" });
     expect(guardadoVale(talhao, { a: "2026-12-29T12:21:58+00:00", b: "2026-12-29T22:11:05+00:00" })).toBe(true);

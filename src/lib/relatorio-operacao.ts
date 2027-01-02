@@ -27,6 +27,8 @@ export const semRegistro = (atividade: string) => `talhão ${SEM[atividade] ?? "
 /** Legenda da cor de onde a máquina passou e não mediu a camada (colhedora sem monitor de produtividade). */
 export const SEM_DADO = "sem dado nesta camada";
 /** Legenda do mapa em que duas operações de aplicação passaram no mesmo chão. */
+/** Legenda discreta do mapa corrigido. */
+export const NOTA_CORRIGIDO = "leituras igualadas entre máquinas e passadas, e suavizadas";
 export const DOSE_SOMADA = "onde duas operações passaram, o mapa mostra a soma das doses";
 
 function legenda(img: Imagem, barras: boolean): string {
@@ -44,6 +46,8 @@ export interface OpcoesOperacao {
   principal: number;
   /** Outras camadas escolhidas, três por folha. */
   outras: number[];
+  /** Camada do mapa corrigido (colheita): sai na segunda folha, igual à primeira, só com o mapa trocado. */
+  corrigido?: number | null;
   /** Folha das máquinas (ligada quando não informado). */
   maquinas?: boolean;
   /** Quadros de totais, desempenho e clima (ligados quando não informado). */
@@ -169,18 +173,24 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
   // cabe na primeira folha, abaixo da legenda; só vai para a folha seguinte quando o desenho de localização já ocupa esse espaço
   const detNaCapa = !(o.localizacao && extras.length > 8);
   const det = comDetalhes && extras.length ? `<div class="card dx"><div class="ct">Desempenho${temClima ? " e clima" : ""}</div><div class="dg">${li(extras)}</div></div>` : "";
-  const outras = o.outras.filter((i) => i !== o.principal && m.camadas[i] && imgs[i]);
+  const outras = o.outras.filter((i) => i !== o.principal && i !== o.corrigido && m.camadas[i] && imgs[i]);
   const folhas: string[] = [];
-  folhas.push(`<div class="hero">
+  /** Folha do mapa: os dados do trabalho de um lado e o mapa da camada do outro. `nota`: legenda discreta embaixo do mapa. */
+  const folhaMapa = (c: Camada, im: Imagem, resumoLeg: string, nota: string) => `<div class="hero">
   <div class="lado">
     <div class="info">${info.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
     <div class="kpis">${kpis.map(([k, v, sub]) => `<div class="kpi"><small>${esc(k)}</small><b>${esc(v)}</b>${sub ? `<em>${esc(sub)}</em>` : ""}</div>`).join("")}</div>
-    <div class="card leg"><div class="ct">${esc(tituloCamada(cam))}</div>${legenda(img, true)}<div class="rs">${esc(resumoCamada(cam, img))}</div></div>
+    <div class="card leg"><div class="ct">${esc(tituloCamada(c))}</div>${legenda(im, true)}<div class="rs">${esc(resumoLeg)}</div></div>
     ${detNaCapa ? det : ""}
     ${o.localizacao ? `<div class="card loc"><div class="ct">Onde fica no talhão ${esc(r.talhao)}</div><div class="limg"><img src="${o.localizacao}" alt="Localização no talhão"></div></div>` : ""}
   </div>
-  <div class="card mapa"><div class="ct">${esc(tituloCamada(cam))}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa da operação"></div>${m.contorno || m.doseSomada ? `<div class="chv">${m.contorno ? `<i></i>${esc(semRegistro(r.atividade))}` : ""}${m.contorno && m.doseSomada ? " · " : ""}${m.doseSomada ? esc(DOSE_SOMADA) : ""}</div>` : ""}</div>
-</div>`);
+  <div class="card mapa"><div class="ct">${esc(tituloCamada(c))}</div><div class="mimg"><img src="${im.dataUrl}" alt="Mapa da operação"></div>${nota ? `<div class="chv">${nota}</div>` : ""}</div>
+</div>`;
+  const semTrabalho = m.contorno ? `<i></i>${esc(semRegistro(r.atividade))}` : "";
+  folhas.push(folhaMapa(cam, img, resumoCamada(cam, img), `${semTrabalho}${m.contorno && m.doseSomada ? " · " : ""}${m.doseSomada ? esc(DOSE_SOMADA) : ""}`));
+  // colheita: a segunda folha repete a primeira com o mapa corrigido (a média do talhão é a mesma da primeira)
+  const iCorr = o.corrigido != null && o.corrigido !== o.principal && m.camadas[o.corrigido] && imgs[o.corrigido] ? o.corrigido : null;
+  if (iCorr != null) folhas.push(folhaMapa(m.camadas[iCorr]!, imgs[iCorr]!, resumoCamada(cam, img), `${semTrabalho}${semTrabalho ? " · " : ""}${esc(NOTA_CORRIGIDO)}`));
   // as máquinas vêm logo depois do mapa
   if (o.maquinas !== false) folhas.push(...folhasMaquinas(r, o.utilizacao ?? [], o.colheita ?? []));
   const mini = (i: number) => { const c = m.camadas[i]!, im = imgs[i]!; const rs = resumoCamada(c, im); return `<div class="card mini"><div class="ct">${esc(tituloCamada(c))}</div><div class="mimg"><img src="${im.dataUrl}" alt="${esc(c.rotulo)}"></div><div class="lgs">${legenda(im, false)}</div>${rs ? `<div class="rs">${esc(rs)}</div>` : ""}</div>`; };

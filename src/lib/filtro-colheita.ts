@@ -1,32 +1,45 @@
 /**
- * Filtragem de mapa de colheita no estilo MapFilter 2.0 (LAP/ESALQ): tira os pontos que não representam a lavoura
- * (posição, produtividade ou velocidade inválidas) e depois os que destoam do talhão (global) e dos vizinhos (local,
- * na mesma passada e em volta). Não altera os dados originais: devolve só o motivo de cada ponto.
+ * Limpeza do mapa de colheita (no estilo do MapFilter, LAP/ESALQ): tira os pontos que não representam a lavoura
+ * (posição, produtividade, velocidade ou largura inválidas) e depois os que destoam do talhão (global) e dos vizinhos
+ * (local, na mesma passada e em volta). Não altera os dados originais: devolve só o motivo de cada ponto.
+ * Os pontos vêm em colunas (um vetor por atributo): um talhão tem centenas de milhares de registros.
  */
-export interface PontoColheita {
-  /** posição em metros a partir de um canto qualquer */
-  x: number; y: number;
+export interface PontosColheita {
+  n: number;
+  /** posição em metros a partir do canto sudoeste do mapa */
+  x: Float32Array; y: Float32Array;
   /** produtividade do registro */
-  v: number;
+  v: Float32Array;
   /** km/h */
-  vel: number;
-  /** máquina e seção: os registros da mesma trilha vêm em ordem de tempo */
-  trilha: number;
-  /** segundos */
-  t: number;
-  /** área do registro (largura × distância), para as médias */
-  area: number;
+  vel: Float32Array;
+  /** segundos (hora universal) */
+  t: Float64Array;
+  /** área do registro (largura × distância) */
+  area: Float32Array;
   /** largura colhida no registro, em metros (plataforma cheia ou só parte dela) */
-  largura: number;
-  /** false quando o ponto está fora do contorno do talhão */
-  dentro: boolean;
+  largura: Float32Array;
+  /** rumo da máquina, em graus */
+  rumo: Float32Array;
+  /** máquina (os registros da mesma máquina, em ordem de tempo, formam as passadas) */
+  maquina: Int32Array;
+  /** 0 quando o ponto está fora do contorno do talhão */
+  dentro: Uint8Array;
+}
+
+export type PontoSolto = { x: number; y: number; v: number; vel: number; t: number; area: number; largura: number; rumo?: number; maquina: number; dentro?: boolean };
+/** Monta as colunas a partir de uma lista de pontos (testes e arquivos pequenos). */
+export function pontosDe(lista: PontoSolto[]): PontosColheita {
+  const n = lista.length;
+  const P: PontosColheita = { n, x: new Float32Array(n), y: new Float32Array(n), v: new Float32Array(n), vel: new Float32Array(n), t: new Float64Array(n), area: new Float32Array(n), largura: new Float32Array(n), rumo: new Float32Array(n), maquina: new Int32Array(n), dentro: new Uint8Array(n) };
+  lista.forEach((q, i) => { P.x[i] = q.x; P.y[i] = q.y; P.v[i] = q.v; P.vel[i] = q.vel; P.t[i] = q.t; P.area[i] = q.area; P.largura[i] = q.largura; P.rumo[i] = q.rumo ?? 0; P.maquina[i] = q.maquina; P.dentro[i] = q.dentro === false ? 0 : 1; });
+  return P;
 }
 
 export interface Limites {
   velMin: number; velMax: number;
   /** largura mínima, em fração da plataforma cheia (a mais comum no talhão) */
   larguraMin: number;
-  /** mudança de velocidade em relação ao registro anterior da trilha (fração) */
+  /** mudança de velocidade em relação ao registro anterior da máquina (fração) */
   saltoVel: number;
   /** distância máxima da mediana do talhão (fração) */
   global: number;
@@ -42,13 +55,24 @@ export const MOTIVOS = ["", "Sem coordenada válida", "Fora do talhão", "Produt
 
 export interface Resumo { pontos: number; media: number; min: number; max: number; cv: number }
 
-const mediana = (a: number[]) => { a.sort((p, q) => p - q); const m = a.length >> 1; return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2; };
+/** Mediana dos `n` primeiros valores do vetor (ordena esse trecho no lugar). */
+export function medianaDe(a: Float32Array | Float64Array, n: number): number {
+  const s = a.subarray(0, n).sort(), m = n >> 1;
+  return n % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
+/** Índices dos pontos em ordem de máquina e, dentro dela, de tempo. */
+export function ordemDeTrabalho(P: PontosColheita): Uint32Array {
+  const o = new Uint32Array(P.n);
+  for (let i = 0; i < P.n; i++) o[i] = i;
+  return o.sort((a, b) => P.maquina[a]! - P.maquina[b]! || P.t[a]! - P.t[b]! || a - b);
+}
 
 /** Média e CV ponderados pela área de cada registro. */
-export function resumir(p: PontoColheita[], usar: (i: number) => boolean): Resumo {
+export function resumir(P: PontosColheita, usar: (i: number) => boolean, valor: ArrayLike<number> = P.v): Resumo {
   let n = 0, A = 0, s = 0, s2 = 0, min = Infinity, max = -Infinity;
-  for (let i = 0; i < p.length; i++) {
-    const { v, area } = p[i]!;
+  for (let i = 0; i < P.n; i++) {
+    const v = valor[i]!, area = P.area[i]!;
     if (!usar(i) || !(v > 0) || !(area > 0)) continue;
     n++; A += area; s += v * area; s2 += v * v * area;
     if (v < min) min = v;
@@ -60,76 +84,72 @@ export function resumir(p: PontoColheita[], usar: (i: number) => boolean): Resum
 }
 
 /** Motivo de cada ponto (índice em MOTIVOS; 0 = fica). Cada etapa só olha os pontos que passaram nas anteriores. */
-export function filtrarColheita(p: PontoColheita[], lim: Limites = LIMITES_SOJA): Uint8Array {
-  const motivo = new Uint8Array(p.length);
-  const trilhas = new Map<number, number[]>();
-  // plataforma cheia: a maior largura entre as bem frequentes (as colheitadeiras do talhão costumam ter a mesma)
-  const larguras = p.map((q) => q.largura).filter((w) => w > 0).sort((a, b) => a - b);
-  const cheia = larguras.length ? larguras[Math.floor(larguras.length * 0.75)]! : 0;
-  for (let i = 0; i < p.length; i++) {
-    const q = p[i]!;
-    let a = trilhas.get(q.trilha);
-    if (!a) trilhas.set(q.trilha, (a = []));
-    a.push(i);
-    if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) motivo[i] = 1;
-    else if (!q.dentro) motivo[i] = 2;
-    else if (!(q.v > 0)) motivo[i] = 3;
-    else if (!(q.vel >= lim.velMin && q.vel <= lim.velMax)) motivo[i] = 4;
-    else if (q.largura < lim.larguraMin * cheia) motivo[i] = 9;
+export function filtrarColheita(P: PontosColheita, lim: Limites = LIMITES_SOJA, ordem: Uint32Array = ordemDeTrabalho(P)): Uint8Array {
+  const { n, x, y, v, vel, t, largura, maquina } = P;
+  const motivo = new Uint8Array(n);
+  // plataforma cheia: a largura dos três quartos dos registros (as colheitadeiras do talhão costumam ter a mesma)
+  const larg = largura.filter((w) => w > 0).sort();
+  const cheia = larg.length ? larg[Math.floor(larg.length * 0.75)]! : 0;
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(x[i]!) || !Number.isFinite(y[i]!)) motivo[i] = 1;
+    else if (!P.dentro[i]) motivo[i] = 2;
+    else if (!(v[i]! > 0)) motivo[i] = 3;
+    else if (!(vel[i]! >= lim.velMin && vel[i]! <= lim.velMax)) motivo[i] = 4;
+    else if (largura[i]! < lim.larguraMin * cheia) motivo[i] = 9;
   }
-  for (const a of trilhas.values()) {
-    a.sort((i, j) => p[i]!.t - p[j]!.t);
-    for (let k = 1; k < a.length; k++) {
-      const q = p[a[k]!]!, ant = p[a[k - 1]!]!;
-      // só compara registros seguidos (depois de uma parada a velocidade é outra história)
-      if (!motivo[a[k]!] && q.t - ant.t <= 3 && ant.vel > 0 && Math.abs(q.vel - ant.vel) / ant.vel > lim.saltoVel) motivo[a[k]!] = 5;
-    }
+  // só compara registros seguidos da mesma máquina (depois de uma parada a velocidade é outra história)
+  for (let k = 1; k < n; k++) {
+    const i = ordem[k]!, a = ordem[k - 1]!;
+    if (!motivo[i] && maquina[i] === maquina[a] && t[i]! - t[a]! <= 3 && vel[a]! > 0 && Math.abs(vel[i]! - vel[a]!) / vel[a]! > lim.saltoVel) motivo[i] = 5;
   }
-  const vivos: number[] = [];
-  for (let i = 0; i < p.length; i++) if (!motivo[i]) vivos.push(p[i]!.v);
-  if (!vivos.length) return motivo;
-  const med = mediana(vivos);
-  for (let i = 0; i < p.length; i++) if (!motivo[i] && Math.abs(p[i]!.v - med) > lim.global * med) motivo[i] = 6;
+  let vivos = 0;
+  const buf = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (!motivo[i]) buf[vivos++] = v[i]!;
+  if (!vivos) return motivo;
+  const med = medianaDe(buf, vivos);
+  for (let i = 0; i < n; i++) if (!motivo[i] && Math.abs(v[i]! - med) > lim.global * med) motivo[i] = 6;
 
   // mesma passada: a decisão usa os pontos vivos antes desta etapa, para a ordem não influenciar
   const antes = motivo.slice();
-  for (const a of trilhas.values()) {
-    for (let k = 0; k < a.length; k++) {
-      const i = a[k]!;
-      if (antes[i]) continue;
-      const viz: number[] = [];
-      for (let d = -lim.janela; d <= lim.janela; d++) {
-        const j = a[k + d];
-        if (d && j !== undefined && !antes[j] && Math.abs(p[j]!.t - p[i]!.t) <= lim.janela * 2) viz.push(p[j]!.v);
-      }
-      if (viz.length < 3) continue;
-      const m = mediana(viz);
-      if (Math.abs(p[i]!.v - m) > lim.passada * m) motivo[i] = 7;
+  for (let k = 0; k < n; k++) {
+    const i = ordem[k]!;
+    if (antes[i]) continue;
+    let q = 0;
+    for (let d = -lim.janela; d <= lim.janela; d++) {
+      if (!d || k + d < 0 || k + d >= n) continue;
+      const j = ordem[k + d]!;
+      if (!antes[j] && maquina[j] === maquina[i] && Math.abs(t[j]! - t[i]!) <= lim.janela * 2) buf[q++] = v[j]!;
     }
+    if (q < 3) continue;
+    const m = medianaDe(buf, q);
+    if (Math.abs(v[i]! - m) > lim.passada * m) motivo[i] = 7;
   }
 
-  // em volta: grade de células do tamanho do raio; só as 9 células vizinhas são percorridas
-  const R = lim.raioM, grade = new Map<number, number[]>();
-  const chave = (cx: number, cy: number) => cx * 100_003 + cy;
-  const base = motivo.slice();
-  for (let i = 0; i < p.length; i++) {
+  // em volta: os pontos são separados em quadras do tamanho do raio; só as nove quadras vizinhas são percorridas
+  const R = lim.raioM, base = motivo.slice();
+  let maxX = 0, maxY = 0;
+  for (let i = 0; i < n; i++) if (!base[i]) { if (x[i]! > maxX) maxX = x[i]!; if (y[i]! > maxY) maxY = y[i]!; }
+  const qx = Math.floor(maxX / R) + 1, qy = Math.floor(maxY / R) + 1;
+  const quadra = (i: number) => Math.max(0, Math.floor(y[i]! / R)) * qx + Math.max(0, Math.floor(x[i]! / R));
+  const inicio = new Uint32Array(qx * qy + 1);
+  for (let i = 0; i < n; i++) if (!base[i]) inicio[quadra(i) + 1]!++;
+  for (let c = 0; c < qx * qy; c++) inicio[c + 1] = inicio[c + 1]! + inicio[c]!;
+  const lista = new Uint32Array(inicio[qx * qy]!), pos = inicio.slice(0, qx * qy);
+  for (let i = 0; i < n; i++) if (!base[i]) { const c = quadra(i); lista[pos[c]!] = i; pos[c] = pos[c]! + 1; }
+  for (let i = 0; i < n; i++) {
     if (base[i]) continue;
-    const k = chave(Math.floor(p[i]!.x / R), Math.floor(p[i]!.y / R));
-    const c = grade.get(k);
-    if (c) c.push(i); else grade.set(k, [i]);
-  }
-  for (let i = 0; i < p.length; i++) {
-    if (base[i]) continue;
-    const q = p[i]!, cx = Math.floor(q.x / R), cy = Math.floor(q.y / R);
-    const viz: number[] = [];
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      for (const j of grade.get(chave(cx + dx, cy + dy)) ?? []) {
-        if (j !== i && (p[j]!.x - q.x) ** 2 + (p[j]!.y - q.y) ** 2 <= R * R) viz.push(p[j]!.v);
+    const cx = Math.max(0, Math.floor(x[i]! / R)), cy = Math.max(0, Math.floor(y[i]! / R));
+    let q = 0;
+    for (let yy = Math.max(0, cy - 1); yy <= Math.min(qy - 1, cy + 1); yy++) for (let xx = Math.max(0, cx - 1); xx <= Math.min(qx - 1, cx + 1); xx++) {
+      const c = yy * qx + xx;
+      for (let k = inicio[c]!; k < inicio[c + 1]!; k++) {
+        const j = lista[k]!;
+        if (j !== i && (x[j]! - x[i]!) ** 2 + (y[j]! - y[i]!) ** 2 <= R * R) buf[q++] = v[j]!;
       }
     }
-    if (viz.length < 5) continue;
-    const m = mediana(viz);
-    if (Math.abs(q.v - m) > lim.local * m) motivo[i] = 8;
+    if (q < 5) continue;
+    const m = medianaDe(buf, q);
+    if (Math.abs(v[i]! - m) > lim.local * m) motivo[i] = 8;
   }
   return motivo;
 }
