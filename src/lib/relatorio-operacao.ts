@@ -142,7 +142,7 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
   ];
   const kpis: [string, string, string][] = ehTaxa
     ? [["Área aplicada", `${fmt(haAplic)} ha`, ""], ["Total aplicado", comUn(fmt(totalAplic, 0), unTotal), ""], ["Taxa aplicada média", comUn(fmtTaxa(taxa), unid), alvo != null ? `alvo ${comUn(fmtTaxa(alvo), unid)}` : ""], ["Precisão da taxa", s.precisaoPct != null ? `${fmt(s.precisaoPct, 0)} %` : "—", "área dentro de ±20 % do alvo"]]
-    : [["Área trabalhada", `${fmt(area)} ha`, ""], ["Tempo de trabalho", hhmm(horas), ""], ["Rendimento", `${fmt(horas > 0 ? area / horas : null)} ha/h`, ""], ["Combustível", comb > 0 ? `${fmt(comb, 0)} l` : "—", comb > 0 && area > 0 ? `${fmt(comb / area, 2)} l/ha` : ""]];
+    : [["Área trabalhada", `${fmt(area)} ha`, ""], ["Tempo de trabalho", hhmm(horas), ""], ["Rendimento", `${fmt(horas > 0 ? area / horas : null)} ha/h`, ""], ["Velocidade média", `${fmt(r.velocidade ?? s.velMedia)} km/h`, ""]];
   // com dose somada a média da legenda é a do mapa (por hectare de chão); a taxa média por passada fica nos números do trabalho
   const resumoCamada = (c: Camada, im: Imagem) => (c.chave === "AppliedRate" && taxa != null && !m.doseSomada
     ? `Média ${fmtTaxa(taxa)}${alvo != null ? ` · alvo ${fmtTaxa(alvo)}` : ""} ${c.unidade}`
@@ -154,7 +154,7 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
     : [["Área trabalhada", `${fmt(area)} ha`], s.elevMedia != null ? ["Elevação média", `${fmt(s.elevMedia, 0)} m`] : null];
   const desemp: ([string, string] | null)[] = [
     ["Tempo de trabalho", hhmm(horas)], ["Rendimento", `${fmt(horas > 0 ? area / horas : null)} ha/h`], ["Velocidade média", `${fmt(r.velocidade ?? s.velMedia)} km/h`],
-    comb > 0 ? ["Combustível total", `${fmt(comb, 1)} l`] : null, comb > 0 ? ["Consumo por área", `${fmt(area > 0 ? comb / area : null, 2)} l/ha`] : null, comb > 0 ? ["Consumo por hora", `${fmt(horas > 0 ? comb / horas : null, 1)} l/h`] : null,
+    comb > 0 ? ["Consumo por hora", `${fmt(horas > 0 ? comb / horas : null, 1)} l/h`] : null, comb > 0 ? ["Consumo por hectare", `${fmt(area > 0 ? comb / area : null, 2)} l/ha`] : null, comb > 0 ? ["Consumo total", `${fmt(comb, 0)} l`] : null,
     ...(ehTaxa && s.precisaoPct != null ? ([["Precisão da taxa (±20 % do alvo)", `${fmt(s.precisaoPct, 0)} %`], ["Área dentro de ±10 % do alvo", `${fmt(s.dentro10Pct, 0)} %`], ["Variação da taxa (CV)", `${fmt(s.cvPct, 0)} %`]] as [string, string][]) : []),
   ];
   const cond: ([string, string] | null)[] = [
@@ -168,7 +168,7 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
   // o que já está nos cartões de cima não se repete aqui
   const jaMostrado = new Set(ehTaxa
     ? ["Área aplicada", "Total aplicado", "Taxa aplicada média", "Precisão da taxa (±20 % do alvo)", ...(alvo != null ? ["Taxa alvo"] : [])]
-    : ["Área trabalhada", "Tempo de trabalho", "Rendimento", "Combustível total", "Consumo por área"]);
+    : ["Área trabalhada", "Tempo de trabalho", "Rendimento", "Velocidade média"]);
   const extras = [...totais, ...desemp, ...cond].filter((x): x is [string, string] => !!x && !jaMostrado.has(x[0]));
   // cabe na primeira folha, abaixo da legenda; só vai para a folha seguinte quando o desenho de localização já ocupa esse espaço
   const detNaCapa = !(o.localizacao && extras.length > 8);
