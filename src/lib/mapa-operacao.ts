@@ -837,20 +837,30 @@ async function percorrerZip(zip: Uint8Array, h: { shp?: (b: Uint8Array) => void;
 /** Quantas operações cabem num mapa só (o pedido de preparo à John Deere aceita 12 por vez). */
 export const MAX_OPS = 12;
 
-/** Espera a John Deere terminar de preparar os arquivos de todas as operações: um pedido por rodada, para todas juntas. */
-async function esperarProntas(ops: string[], tk: string, prog: Progresso, signal?: AbortSignal): Promise<void> {
+/** Operação que a John Deere não tem mais (apagada ou juntada a outra depois que o VAR a registrou). */
+const SUMIU = "erro 404";
+
+/**
+ * Espera a John Deere terminar de preparar os arquivos das operações: um pedido por rodada, para todas juntas.
+ * Devolve as que ficaram prontas: a operação que a John Deere não tem mais fica de fora do mapa, desde que reste alguma.
+ */
+async function esperarProntas(ops: string[], tk: string, prog: Progresso, signal?: AbortSignal): Promise<string[]> {
   const t0 = Date.now();
+  let vivas = ops;
   for (;;) {
-    const r = await fetch(FN_URL, { method: "POST", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" }, body: JSON.stringify({ ops }), signal: signal ?? null });
+    const r = await fetch(FN_URL, { method: "POST", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" }, body: JSON.stringify({ ops: vivas }), signal: signal ?? null });
     if (!r.ok) throw await erroDaResposta(r);
     const est = ((await r.json().catch(() => ({}))) as { estados?: Record<string, string> }).estados ?? {};
-    const faltam = ops.filter((o) => est[o] !== "pronto");
-    if (!faltam.length) return;
+    const restam = vivas.filter((o) => est[o] !== SUMIU);
+    if (!restam.length) throw new Error("A John Deere não tem mais os dados desta operação (ela foi apagada ou juntada a outra).");
+    vivas = restam;
+    const faltam = vivas.filter((o) => est[o] !== "pronto");
+    if (!faltam.length) return vivas;
     const ruim = faltam.find((o) => est[o] !== "gerando");
     if (ruim) throw new Error(est[ruim] ? `A John Deere respondeu "${est[ruim]}" para uma das operações deste talhão.` : "Uma das operações deste talhão não está no seu acesso.");
     if (Date.now() - t0 > 420_000) throw new EsperaLonga();
     const seg = Math.round((Date.now() - t0) / 1000);
-    prog(`${ESPERA_JD} os dados: ${ops.length - faltam.length} de ${ops.length} operações prontas (${seg < 90 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`})…`, Math.min(0.1, seg / 2400));
+    prog(`${ESPERA_JD} os dados: ${vivas.length - faltam.length} de ${vivas.length} operações prontas (${seg < 90 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`})…`, Math.min(0.1, seg / 2400));
     await sleep(seg < 30 ? 5000 : 10000);
   }
 }
@@ -865,7 +875,8 @@ export async function carregarMapaTalhao(ops: string[], prog: Progresso, signal?
   if (!ops.length || ops.length > MAX_OPS) throw new Error("Quantidade de operações fora do que o mapa aceita.");
   const tk = await tokenUsuario();
   prog(`Pedindo à John Deere os dados das ${ops.length} operações deste talhão…`);
-  await esperarProntas(ops, tk, prog, signal);
+  ops = await esperarProntas(ops, tk, prog, signal);
+  if (ops.length === 1) return carregarMapa(ops[0]!, prog, signal, contorno, limiteBytes);
   const rs = await Promise.all(ops.map((op) => pedirPronto(op, tk, prog, undefined, signal)));
   const soltar = () => Promise.all(rs.map((r) => r.body?.cancel().catch(() => undefined)));
   const tams = rs.map((r) => Number(r.headers.get("content-length")) || 0), total = tams.reduce((a, b) => a + b, 0);
