@@ -294,6 +294,8 @@ export interface Grade { arquivo: (shp: Uint8Array) => Arquivo; finalizar: () =>
 /** Camada de produtividade da colheita e a camada corrigida feita a partir dela. */
 const PROD = "WetMass";
 export const PROD_CORRIGIDA = "ProdCorrigida";
+/** Suavização do mapa corrigido, em metros: tira as manchinhas menores que a precisão do monitor de colheita. */
+const SUAVE_CORRIGIDO_M = 22;
 /** Com menos registros que isto não há o que corrigir (pedaço pequeno de talhão). */
 const MIN_CORRIGIR = 3000;
 
@@ -344,7 +346,7 @@ function camadaCorrigida(arquivos: PontosColheita[], nx: number, ny: number, cel
   const ord = Float32Array.from(P.v).sort(), lo = ord[Math.floor((n - 1) * 0.01)]!, hi = ord[Math.floor((n - 1) * 0.99)]!;
   let sv = 0, sa = 0;
   for (let i = 0; i < n; i++) if (P.v[i]! >= lo && P.v[i]! <= hi) { sv += P.v[i]! * P.area[i]!; sa += P.area[i]!; }
-  const op = { celulaM: 5, vizinhoM: 16, regiaoM: 40, suaveM: 15, limitePassada: 0.25, pausaS: 45, viradaGraus: 30, ...(sa > 0 ? { mediaAlvo: sv / sa } : {}) };
+  const op = { celulaM: 5, vizinhoM: 16, regiaoM: 40, suaveM: SUAVE_CORRIGIDO_M, limitePassada: 0.25, pausaS: 45, viradaGraus: 30, ...(sa > 0 ? { mediaAlvo: sv / sa } : {}) };
   const sup = interpolar(P, corrigirPassadas(P, motivo, op, ordem), nx * cell, ny * cell, op);
   const out = new Float32Array(nx * ny);
   let com = 0;
@@ -1002,6 +1004,26 @@ export function limitesDasClasses(vals: ArrayLike<number>, nClasses = 7): { cort
   return { cortes, casas };
 }
 
+/**
+ * Classes do mapa corrigido: a cor diz quanto a célula está acima ou abaixo da média do talhão, em degraus de pelo menos
+ * 5 % da média (número inteiro). A classe da média é a amarela; talhão uniforme fica com poucas cores, e não com as sete
+ * espremidas em duas ou três sacas. `vals` vem em ordem crescente.
+ */
+export function classesDoCorrigido(vals: ArrayLike<number>, media: number): { cortes: number[]; cores: string[] } {
+  const n = vals.length;
+  if (!n || !(media > 0)) return { cortes: [], cores: [CORES_JD[3]!] };
+  const lo = vals[Math.floor((n - 1) * 0.01)]!, hi = vals[Math.floor((n - 1) * 0.99)]!;
+  const passo = Math.max(1, Math.ceil(0.05 * media), Math.ceil((hi - lo) / 7));
+  const base = Math.floor(media / passo) * passo; // início da classe da média
+  // três classes para cada lado da classe da média; as das pontas recolhem o que passar delas
+  const classe = (v: number) => Math.max(-3, Math.min(3, Math.floor((v - base) / passo)));
+  // meio por cento em cada ponta não ganha classe própria
+  const de = classe(vals[Math.floor((n - 1) * 0.005)]!), ate = classe(vals[Math.floor((n - 1) * 0.995)]!);
+  const cortes: number[] = [], cores: string[] = [];
+  for (let k = de; k <= ate; k++) { if (k > de) cortes.push(base + k * passo); cores.push(CORES_JD[k + 3]!); }
+  return { cortes, cores };
+}
+
 /** Desenha uma camada (alta resolução) e devolve PNG + classes da legenda (do maior para o menor valor). */
 /** Cor de onde alguma máquina passou e a camada não tem dado (colhedora sem monitor de produtividade, por exemplo). */
 export const COR_SEM_DADO = "#8C9AA6";
@@ -1029,9 +1051,10 @@ export function renderizarCamada(m: MapaOperacao, idx: number, nClasses = 7): Im
   // média sem o 1 % de cada ponta (os mesmos extremos raros que ficam fora dos limites das classes): pico de sensor não puxa a média
   let soma = 0, nMedia = 0;
   for (let i = Math.floor(nv * 0.01), fim = Math.max(i + 1, Math.ceil(nv * 0.99)); i < fim && i < nv; i++) { soma += vals[i]!; nMedia++; }
-  const { cortes, casas } = limitesDasClasses(vals, nClasses);
+  const proprias = cam.chave === PROD_CORRIGIDA ? classesDoCorrigido(vals, nMedia ? soma / nMedia : 0) : null;
+  const { cortes, casas } = proprias ? { cortes: proprias.cortes, casas: 0 } : limitesDasClasses(vals, nClasses);
   const kcl = cortes.length + 1;
-  const cores = kcl === CORES_JD.length ? CORES_JD : kcl === 1 ? [CORES_JD[5]!] : Array.from({ length: kcl }, (_, i) => CORES_JD[Math.round((i / (kcl - 1)) * (CORES_JD.length - 1))]!);
+  const cores = proprias ? proprias.cores : kcl === CORES_JD.length ? CORES_JD : kcl === 1 ? [CORES_JD[5]!] : Array.from({ length: kcl }, (_, i) => CORES_JD[Math.round((i / (kcl - 1)) * (CORES_JD.length - 1))]!);
   const classeDe = (x: number) => { let c = 0; while (c < cortes.length && x >= cortes[c]!) c++; return c; };
   const cnt = new Array<number>(kcl).fill(0);
   for (let i = 0; i < nv; i++) cnt[classeDe(vals[i]!)]!++;

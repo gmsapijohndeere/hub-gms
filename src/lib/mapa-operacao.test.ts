@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caixaDoShp, criarGrade, criarProcessador, guardadoVale, limitesDasClasses, type MapaGuardado } from "./mapa-operacao";
+import { caixaDoShp, classesDoCorrigido, criarGrade, criarProcessador, guardadoVale, limitesDasClasses, type MapaGuardado } from "./mapa-operacao";
 
 /** Shapefile de pontos (só o que o leitor usa: tipo, moldura e um ponto por registro). */
 function shp(pts: [number, number][]): Uint8Array {
@@ -91,6 +91,17 @@ describe("mapa da operação", () => {
     expect([...cortes].sort((a, b) => a - b)).toEqual(cortes);
     expect(limitesDasClasses(Float32Array.from([100, 100, 100]), 7)).toEqual({ cortes: [], casas: 0 });
     expect(limitesDasClasses(Float32Array.from(Array.from({ length: 500 }, (_, i) => 18 + (i % 50) / 10)).sort(), 7).casas).toBe(1);
+  });
+
+  it("mapa corrigido: a cor segue a distância da média, em degraus de pelo menos 5 %", () => {
+    // talhão uniforme (64 a 73, média 68): degrau de 4 sacas, poucas cores, amarelo na classe da média
+    const uniforme = Float32Array.from({ length: 901 }, (_, i) => 64 + i / 100);
+    expect(classesDoCorrigido(uniforme, 68)).toEqual({ cortes: [68, 72], cores: ["#FDB813", "#FFF200", "#C5E03C"] });
+    // talhão desigual (45 a 105, média 78): as sete cores, em degraus maiores
+    const desigual = Float32Array.from({ length: 601 }, (_, i) => 45 + i / 10);
+    const d = classesDoCorrigido(desigual, 78);
+    expect(d.cortes).toEqual([54, 63, 72, 81, 90, 99]);
+    expect(d.cores).toHaveLength(7);
   });
 
   it("mapa guardado vale até uma das operações dele mandar ponto mais novo", () => {
