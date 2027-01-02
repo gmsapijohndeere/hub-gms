@@ -11,7 +11,7 @@ export interface Versao { numero: string; data: string; nome: string; resumo: st
 
 export const VERSOES: Versao[] = [
   { numero: "2.0", data: "2027-01-01", nome: "Súmula na mão", resumo: "Terceiro sem sinal? A fazenda lança os hectares e o placar não fica para trás.", itens: [
-    { tipo: "novo", texto: "Mapa de colheita corrigido: o VAR limpa as leituras ruins, iguala as colheitadeiras e as passadas e mostra a produtividade do talhão sem as faixas de máquina. Sai na segunda folha do PDF da operação e também como camada na tela.", tela: "/analisar-trabalho", equipe: true },
+    { tipo: "novo", texto: "Mapa de colheita corrigido: o VAR limpa as leituras ruins, iguala as colheitadeiras e as passadas e mostra a produtividade do talhão sem as faixas de máquina. A cor diz quanto cada parte está acima ou abaixo da média: talhão uniforme aparece com poucas cores. Sai na segunda folha do PDF da operação e também como camada na tela.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "melhoria", texto: "PDF da operação: todas as máquinas em uma folha só, com a figura, o operador e o uso do motor (na colheita, separado em colhendo, manobra, descarregando parado, ocioso e deslocamento). Desempenho e clima ficam na primeira folha, abaixo da legenda de cores, e você escolhe o que vai junto com o mapa.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "melhoria", texto: "Toque no aviso de alerta grave e o VAR já abre aquele alerta, com o botão Compartilhar imagem pronto.", tela: "/alertas" },
     { tipo: "melhoria", texto: "Plantio e colheita em andamento de cara nova: porcentagem, hectares feitos e o que falta em destaque, no geral, por fazenda e por talhão.", tela: "/visao-geral" },
