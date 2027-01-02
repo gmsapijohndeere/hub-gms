@@ -56,7 +56,7 @@ export interface MapaOperacao {
   /** Mapa de várias operações: a hora do último ponto de cada uma (diz se o mapa guardado ainda vale). */
   fimPorOp?: Record<string, string>;
   /** Colheita com produtividade: o VAR já tentou o mapa corrigido (mapa guardado sem esta marca é refeito uma vez). */
-  correcao?: 1;
+  correcao?: number;
   /** Aplicação em que duas operações passaram no mesmo chão: nessas áreas o mapa mostra a soma das doses. */
   doseSomada?: boolean;
   /** Onde a máquina passou, em grade grossa (COB × COB bits, do sul para o norte, em base64): desenha a localização no talhão. */
@@ -294,6 +294,8 @@ export interface Grade { arquivo: (shp: Uint8Array) => Arquivo; finalizar: () =>
 /** Camada de produtividade da colheita e a camada corrigida feita a partir dela. */
 const PROD = "WetMass";
 export const PROD_CORRIGIDA = "ProdCorrigida";
+/** Versão do cálculo e do desenho do mapa corrigido: ao mudar, os mapas de colheita guardados são refeitos uma vez. */
+const VERSAO_CORRIGIDO = 2;
 /** Suavização do mapa corrigido, em metros: tira as manchinhas menores que a precisão do monitor de colheita. */
 const SUAVE_CORRIGIDO_M = 22;
 /** Com menos registros que isto não há o que corrigir (pedaço pequeno de talhão). */
@@ -672,7 +674,7 @@ export function criarGrade(caixas: Caixa[], contorno: number[][][] | null, campo
     let bin = ""; for (const b of bits) bin += String.fromCharCode(b);
     return {
       nx, ny, cellM: cell, bbox: [minLon, minLat, maxLon, maxLat], camadas, maquinas: [...maquinas.values()], meta: meta1, contorno: anel, recorte, cobertura: anel ? btoa(bin) : null,
-      produto: [...produtos].join(", "), ...(doseSomada ? { doseSomada } : {}), ...(tentouCorrigir ? { correcao: 1 as const } : {}),
+      produto: [...produtos].join(", "), ...(doseSomada ? { doseSomada } : {}), ...(tentouCorrigir ? { correcao: VERSAO_CORRIGIDO } : {}),
       stats: {
         pontos, validos: st.validos, descartados: st.descartados,
         areaBrutaHa: brutaHa, areaCoberturaHa: cobHa, sobreposicaoPct: brutaHa > 0 ? Math.max(0, (1 - cobHa / brutaHa) * 100) : null, volumeL: st.vol,
@@ -1223,7 +1225,7 @@ export async function lerImagemGuardada(ops: string[], g: MapaGuardado, i: numbe
  */
 export function guardadoVale(g: MapaGuardado, ultimos: Record<string, string | null | undefined>): boolean {
   // mapa de colheita guardado antes de existir o mapa corrigido: refaz uma vez, para ganhar a camada
-  if (g.mapa.camadas?.[0]?.chave === PROD && !g.mapa.correcao) return false;
+  if (g.mapa.camadas?.[0]?.chave === PROD && (g.mapa.correcao ?? 0) < VERSAO_CORRIGIDO) return false;
   const geral = g.mapa.stats.fimIso ? Date.parse(g.mapa.stats.fimIso) : NaN;
   if (!Number.isFinite(geral)) return false;
   for (const [op, u] of Object.entries(ultimos)) {
