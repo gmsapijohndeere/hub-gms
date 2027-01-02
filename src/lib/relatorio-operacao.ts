@@ -4,7 +4,8 @@ import { imgMaquina, plataformaDe } from "./icones-relatorio";
 import { NOME_ATIV, NOME_FAZENDA, dataHora, dmy, esc, fmt, fmtUnid, hhmm, ptCeu, venVel, type Resumo } from "./relatorio-html";
 import { porMaquina } from "./trabalho-talhao";
 import type { TrabalhoDia } from "./trabalho";
-import type { UtilizacaoDia } from "./utilizacao";
+import { LEGENDA } from "./relatorio-legenda";
+import type { UtilizacaoColheitaDia, UtilizacaoDia } from "./utilizacao";
 
 /**
  * PDF do trabalho de um talhão (Analisar › Trabalho › Mapa/PDF): todas as máquinas e dias da mesma operação juntos.
@@ -49,42 +50,55 @@ export interface OpcoesOperacao {
   detalhes?: boolean;
   /** Motor por máquina e dia, para a folha das máquinas. */
   utilizacao?: UtilizacaoDia[] | undefined;
+  /** Estados da colheitadeira de grãos (manobra e descarga parada), na colheita. */
+  colheita?: UtilizacaoColheitaDia[] | undefined;
 }
 
 /** Motor da máquina nos dias em que ela trabalhou no talhão (o dia inteiro: a John Deere não separa o motor por talhão). */
-export function motorDaMaquina(maquina: string, linhas: Pick<TrabalhoDia, "maquina" | "dia">[], util: UtilizacaoDia[]) {
+export function motorDaMaquina(maquina: string, linhas: Pick<TrabalhoDia, "maquina" | "dia">[], util: UtilizacaoDia[], colheita: UtilizacaoColheitaDia[] = []) {
   const dias = new Set(linhas.filter((l) => l.maquina === maquina).map((l) => l.dia));
-  let trabalhando = 0, transporte = 0, ocioso = 0;
+  let trabalhando = 0, transporte = 0, ocioso = 0, manobra = 0, descarga = 0;
   for (const u of util) if (u.maquina === maquina && dias.has(u.dia)) { trabalhando += u.trabalhandoS; transporte += u.transporteS; ocioso += u.ociosoS; }
-  return { trabalhando, transporte, ocioso, total: trabalhando + transporte + ocioso };
+  // colheitadeira de grãos: manobra e descarga parada são parte do tempo trabalhando
+  for (const c of colheita) if (c.maquina === maquina && dias.has(c.dia)) { manobra += c.manobraS; descarga += c.descargaParadoS; }
+  if (manobra + descarga > trabalhando) { manobra = 0; descarga = 0; }
+  return { trabalhando, transporte, ocioso, manobra, descarga, total: trabalhando + transporte + ocioso };
 }
-const barraMotor = (m: { trabalhando: number; transporte: number; ocioso: number; total: number }) => {
+type Motor = ReturnType<typeof motorDaMaquina>;
+const COR_MANOBRA = "#2E8E9E", COR_DESCARGA = "#B5CC3C";
+const barraMotor = (m: Motor, detalhe: boolean) => {
   if (!m.total) return "";
   const seg = (v: number, cor: string) => { const p = (100 * v) / m.total; return p > 0 ? `<i style="width:${p.toFixed(1)}%;background:${cor}">${p >= 9 ? `${fmt(p, 0)}%` : ""}</i>` : ""; };
+  if (detalhe) return `<div class="mt">${seg(m.trabalhando - m.manobra - m.descarga, COR_JD.trabalho)}${seg(m.manobra, COR_MANOBRA)}${seg(m.descarga, COR_DESCARGA)}${seg(m.ocioso, COR_JD.ocioso)}${seg(m.transporte, COR_JD.transporte)}</div>`;
   return `<div class="mt">${seg(m.trabalhando, COR_JD.trabalho)}${seg(m.transporte, COR_JD.transporte)}${seg(m.ocioso, COR_JD.ocioso)}</div>`;
 };
 /** Até aqui as máquinas cabem em uma folha, encolhendo a linha; trabalho com mais máquinas que isso continua na seguinte. */
 const MAQ_POR_FOLHA = 30;
 
 /** A folha das máquinas: uma linha por máquina, sem repetir por dia. */
-function folhasMaquinas(r: Resumo, utilizacao: UtilizacaoDia[]): string[] {
+function folhasMaquinas(r: Resumo, utilizacao: UtilizacaoDia[], colheita: UtilizacaoColheitaDia[]): string[] {
   const maqs = porMaquina(r.linhas);
   if (!maqs.length) return [];
   const comTaxa = r.linhas.some((l) => l.taxaAplicada != null);
   const plataforma = r.atividade === "COLHEITA" ? plataformaDe(r.linhas.map((l) => ({ atividade: l.atividade, cultura: l.cultura }))) : null;
-  const motores = maqs.map((q) => motorDaMaquina(q.maquina, r.linhas, utilizacao));
+  const motores = maqs.map((q) => motorDaMaquina(q.maquina, r.linhas, utilizacao, colheita));
+  const detalhe = r.atividade === "COLHEITA" && motores.some((m) => m.manobra + m.descarga > 0);
   const soma = (f: (i: number) => number) => maqs.reduce((a, _, i) => a + f(i), 0);
-  const total = { trabalhando: soma((i) => motores[i]!.trabalhando), transporte: soma((i) => motores[i]!.transporte), ocioso: soma((i) => motores[i]!.ocioso), total: soma((i) => motores[i]!.total) };
+  const total: Motor = { trabalhando: soma((i) => motores[i]!.trabalhando), transporte: soma((i) => motores[i]!.transporte), ocioso: soma((i) => motores[i]!.ocioso), manobra: soma((i) => motores[i]!.manobra), descarga: soma((i) => motores[i]!.descarga), total: soma((i) => motores[i]!.total) };
   const ha = soma((i) => maqs[i]!.ha), horas = soma((i) => maqs[i]!.horas), litros = soma((i) => maqs[i]!.litros);
   const uso = (m: { trabalhando: number; total: number }) => (m.total ? `${fmt((100 * m.trabalhando) / m.total, 0)} %` : "—");
-  const motorTd = (m: typeof total) => `<td class="n">${m.total ? hhmm(m.total / 3600) : "—"}</td><td class="bm">${barraMotor(m)}</td><td class="n u">${uso(m)}</td>`;
+  const motorTd = (m: Motor) => `<td class="n">${m.total ? hhmm(m.total / 3600) : "—"}</td><td class="bm">${barraMotor(m, detalhe)}</td><td class="n u">${uso(m)}</td>`;
   const n = Math.min(maqs.length, MAQ_POR_FOLHA);
   const tam = n <= 11 ? "g" : n <= 18 ? "m" : "p";
   const [iw, ih] = tam === "g" ? [56, 26] : tam === "m" ? [40, 17] : [28, 11];
   const linha = (q: (typeof maqs)[number], i: number) => `<tr><td class="ic">${imgMaquina(q.maquina, "", iw, ih, plataforma)}</td><td class="f">${esc(q.maquina)}</td><td class="o">${esc(lista(q.operadores, 2))}</td><td class="n">${q.dias}</td><td class="n">${fmt(q.ha)}</td><td class="n">${fmt(q.horas)}</td><td class="n">${fmt(q.horas > 0 ? q.ha / q.horas : null)}</td><td class="n">${fmt(q.velocidade)}</td><td class="n">${fmt(q.litros, 0)}</td>${comTaxa ? `<td class="n">${q.taxa != null ? `${fmtTaxa(q.taxa)} / ${fmtTaxa(q.alvo)}` : "—"}</td>` : ""}${motorTd(motores[i]!)}</tr>`;
   const pe = `<tr class="tot"><td></td><td>Total</td><td>${maqs.length} ${maqs.length > 1 ? "máquinas" : "máquina"}</td><td class="n">${new Set(r.linhas.map((l) => l.dia)).size}</td><td class="n">${fmt(ha)}</td><td class="n">${fmt(horas)}</td><td class="n">${fmt(horas > 0 ? ha / horas : null)}</td><td></td><td class="n">${fmt(litros, 0)}</td>${comTaxa ? "<td></td>" : ""}${motorTd(total)}</tr>`;
-  const cab = `<tr><th></th><th>Frota</th><th>Operador</th><th class="n">Dias</th><th class="n">Área (ha)</th><th class="n">Horas</th><th class="n">ha/h</th><th class="n">km/h</th><th class="n">Comb. (l)</th>${comTaxa ? '<th class="n">Taxa aplic./alvo</th>' : ""}<th class="n">Motor</th><th>Trabalhando · transporte · ocioso</th><th class="n">Utiliz.</th></tr>`;
-  const leg = `<div class="ml">${([["Trabalhando", COR_JD.trabalho], ["Transporte", COR_JD.transporte], ["Ocioso", COR_JD.ocioso]] as const).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}<span>Motor: dia inteiro nos dias trabalhados no talhão</span></div>`;
+  const cab = `<tr><th></th><th>Frota</th><th>Operador</th><th class="n">Dias</th><th class="n">Área (ha)</th><th class="n">Horas</th><th class="n">ha/h</th><th class="n">km/h</th><th class="n">Comb. (l)</th>${comTaxa ? '<th class="n">Taxa aplic./alvo</th>' : ""}<th class="n">Motor</th><th>${detalhe ? "Colhendo · manobra · descarga · ocioso · deslocamento" : "Trabalhando · transporte · ocioso"}</th><th class="n">Utiliz.</th></tr>`;
+  const chips: (readonly [string, string])[] = detalhe
+    ? [["Colhendo", COR_JD.trabalho], ["Manobra", COR_MANOBRA], ["Descarregando parado", COR_DESCARGA], ["Ocioso", COR_JD.ocioso], ["Deslocamento", COR_JD.transporte]]
+    : [["Trabalhando", COR_JD.trabalho], ["Transporte", COR_JD.transporte], ["Ocioso", COR_JD.ocioso]];
+  const termos = detalhe ? `<div class="md">${[...LEGENDA.estadosColheita, ["Utiliz.", "colhendo, manobra e descarga parada sobre o tempo de motor."] as const].map(([t, x]) => `<span><b>${esc(t)}</b> ${esc(x)}</span>`).join("")}</div>` : "";
+  const leg = `<div class="ml">${chips.map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}<span>Motor: dia inteiro nos dias trabalhados no talhão</span></div>${termos}`;
   const paginas: string[] = [];
   for (let i = 0; i < maqs.length; i += MAQ_POR_FOLHA) {
     const parte = maqs.slice(i, i + MAQ_POR_FOLHA), fim = i + MAQ_POR_FOLHA >= maqs.length;
@@ -164,7 +178,7 @@ export function htmlRelatorioOperacao(r: Resumo, m: MapaOperacao, imgs: (Imagem 
   <div class="card mapa"><div class="ct">${esc(tituloCamada(cam))}</div><div class="mimg"><img src="${img.dataUrl}" alt="Mapa da operação"></div>${m.contorno || m.doseSomada ? `<div class="chv">${m.contorno ? `<i></i>${esc(semRegistro(r.atividade))}` : ""}${m.contorno && m.doseSomada ? " · " : ""}${m.doseSomada ? esc(DOSE_SOMADA) : ""}</div>` : ""}</div>
 </div>`);
   // as máquinas vêm logo depois do mapa
-  if (o.maquinas !== false) folhas.push(...folhasMaquinas(r, o.utilizacao ?? []));
+  if (o.maquinas !== false) folhas.push(...folhasMaquinas(r, o.utilizacao ?? [], o.colheita ?? []));
   const mini = (i: number) => { const c = m.camadas[i]!, im = imgs[i]!; const rs = resumoCamada(c, im); return `<div class="card mini"><div class="ct">${esc(tituloCamada(c))}</div><div class="mimg"><img src="${im.dataUrl}" alt="${esc(c.rotulo)}"></div><div class="lgs">${legenda(im, false)}</div>${rs ? `<div class="rs">${esc(rs)}</div>` : ""}</div>`; };
   const det = cartoes.length ? `<div class="det c${cartoes.length}">${cartoes.join("")}</div>` : "";
   for (let k = 0; k < outras.length; k += 3) {
@@ -210,6 +224,7 @@ export const CSS_OPERACAO = `
 .rop .mt i { display:block; height:11px; line-height:11px; color:#fff; font-style:normal; font-weight:700; font-size:7.5px; text-align:center; overflow:hidden; white-space:nowrap; }
 .rop .mq.p .mt, .rop .mq.p .mt i { height:9px; line-height:9px; }
 .rop .mq tr.tot td { font-weight:800; border-top:1.5px solid #3E5923; border-bottom:0; }
+.rop .md { display:flex; flex-wrap:wrap; gap:1px 14px; margin-top:5px; padding-top:4px; border-top:.5px solid #D9D8C9; font-size:7.2px; line-height:1.4; color:#8C8B7C; } .rop .md b { font-weight:700; color:#7A796A; }
 .rop .ml { display:flex; gap:14px; margin-top:6px; font-size:8px; color:#6b6b60; } .rop .ml i { display:inline-block; width:10px; height:8px; border-radius:2px; margin-right:4px; }
 .rop .det .li { font-size:8.5px; padding:2.4px 0; } .rop .li b { white-space:nowrap; }
 `;

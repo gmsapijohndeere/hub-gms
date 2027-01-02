@@ -44,6 +44,8 @@ export const LEGENDA = {
   desempenhoColheita: [MOTOR, ...ESTADOS_COLHEITADEIRA, ["Eficiência operacional", "ha por hora, com a média do período na linha tracejada."]] as ItemLegenda[],
   /** Colheita com estados detalhados da colheitadeira de grãos. */
   desempenhoColheitaDetalhe: [MOTOR, ...ESTADOS_COLHEITA_DETALHE, ["Eficiência operacional", "ha por hora, com a média do período na linha tracejada."]] as ItemLegenda[],
+  /** Estados da colheitadeira de grãos, para a folha das máquinas do relatório de operação. */
+  estadosColheita: ESTADOS_COLHEITA_DETALHE,
   /** Pulverização e adubação: resumo da semana. */
   semanalResumo: [
     ["Ef. operacional", "hectares por hora trabalhada."],

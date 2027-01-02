@@ -11,6 +11,7 @@ export interface Versao { numero: string; data: string; nome: string; resumo: st
 
 export const VERSOES: Versao[] = [
   { numero: "2.0", data: "2027-01-01", nome: "Súmula na mão", resumo: "Terceiro sem sinal? A fazenda lança os hectares e o placar não fica para trás.", itens: [
+    { tipo: "melhoria", texto: "PDF da operação de colheita: a barra do motor de cada colheitadeira agora separa colhendo, manobra, descarregando parado, ocioso e deslocamento, com a legenda de cada estado.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "melhoria", texto: "PDF da operação: todas as máquinas em uma folha só, com a figura, o operador e o uso do motor, e você escolhe o que vai junto com o mapa.", tela: "/analisar-trabalho", equipe: true },
     { tipo: "melhoria", texto: "Toque no aviso de alerta grave e o VAR já abre aquele alerta, com o botão Compartilhar imagem pronto.", tela: "/alertas" },
     { tipo: "melhoria", texto: "Plantio e colheita em andamento de cara nova: porcentagem, hectares feitos e o que falta em destaque, no geral, por fazenda e por talhão.", tela: "/visao-geral" },

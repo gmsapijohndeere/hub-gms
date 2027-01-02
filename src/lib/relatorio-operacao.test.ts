@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Imagem, MapaOperacao } from "./mapa-operacao";
 import { resumir } from "./relatorio-html";
-import { faixaTexto, fmtTaxa, htmlRelatorioOperacao } from "./relatorio-operacao";
+import { faixaTexto, fmtTaxa, htmlRelatorioOperacao, motorDaMaquina } from "./relatorio-operacao";
 import type { TrabalhoDia } from "./trabalho";
-import type { UtilizacaoDia } from "./utilizacao";
+import type { UtilizacaoColheitaDia, UtilizacaoDia } from "./utilizacao";
 
 const linha = (x: Partial<TrabalhoDia>): TrabalhoDia => ({
   dia: "2026-12-29", fazenda: "SM", atividade: "FERTILIZANTE", talhao: "SM 04", cultura: "", maquina: "TR 171 - 400R DN", operador: "Volmir", produto: "KCL -R1",
@@ -59,6 +59,20 @@ describe("PDF da operação", () => {
     expect(h).not.toContain("Totais do trabalho");
     const so = htmlRelatorioOperacao(r, mapa(["VEHICLSPEED"]), [img([[1, 2]])], { principal: 0, outras: [], detalhes: false, maquinas: false });
     expect(so.match(/class="pg"/g)).toHaveLength(1);
+  });
+
+  it("colheita: manobra e descarga parada saem de dentro do trabalhando, com as legendas", () => {
+    const linhas = [linha({ atividade: "COLHEITA", maquina: "CL 054 - S780", taxaAplicada: null, taxaAlvo: null })];
+    const util = [{ dia: "2026-12-29", maquina: "CL 054 - S780", trabalhandoS: 7000, transporteS: 2000, ociosoS: 1000 }] as UtilizacaoDia[];
+    const colheita = [{ dia: "2026-12-29", maquina: "CL 054 - S780", colhendoS: 5500, manobraS: 1000, descargaParadoS: 500, ociosoS: 1000, deslocamentoS: 2000 }] as UtilizacaoColheitaDia[];
+    expect(motorDaMaquina("CL 054 - S780", linhas, util, colheita)).toMatchObject({ trabalhando: 7000, manobra: 1000, descarga: 500, total: 10000 });
+    const html = htmlRelatorioOperacao(resumir(linhas)!, mapa(["WetMass"]), [img([[0, 50]])], { principal: 0, outras: [], utilizacao: util, colheita });
+    expect(html).toContain("Colhendo · manobra · descarga · ocioso · deslocamento");
+    expect(html).toContain("width:55.0%");
+    expect(html).toContain("Descarregando parado</b>");
+    expect(html).toContain("70 %");
+    // sem o detalhe, a barra continua com os três estados
+    expect(htmlRelatorioOperacao(resumir(linhas)!, mapa(["WetMass"]), [img([[0, 50]])], { principal: 0, outras: [], utilizacao: util })).toContain("Trabalhando · transporte · ocioso");
   });
 
   it("textos da legenda", () => {

@@ -7,7 +7,7 @@ import { listGeoTalhoes, listProdutosJd } from "@/lib/adubacao";
 import { ArquivoGrande, COR_SEM_DADO, ESPERA_JD, EsperaLonga, MAX_OPS, carregarMapaTalhao, gravarCache, guardadoVale, lerCache, lerImagemGuardada, ordenarOps, renderizarCamada, renderizarLocalizacao, type Imagem, type MapaGuardado, type MapaOperacao } from "@/lib/mapa-operacao";
 import { CSS, NOME_ATIV, dataHora, ehMovel, entregarPdf, fmt, fmtUnid, resumir } from "@/lib/relatorio-html";
 import { CSS_OPERACAO, DOSE_SOMADA, SEM_DADO, faixaTexto, fmtTaxa, haTexto, htmlRelatorioOperacao, semRegistro, tituloCamada } from "@/lib/relatorio-operacao";
-import { listUtilizacao } from "@/lib/utilizacao";
+import { listUtilizacao, listUtilizacaoColheita } from "@/lib/utilizacao";
 import { acharTrabalho, agruparTrabalhos, deparaDe, porMaquina } from "@/lib/trabalho-talhao";
 import { baixarArquivo, compartilharArquivos, gerarPdf, type PdfPronto } from "@/lib/pdf-arquivo";
 import { cancelarAvisoMapa, pedirAvisoMapa, type PedidoDeMapa } from "@/lib/mapa-pedido";
@@ -151,16 +151,18 @@ export function RelatorioOperacao({ dia, fazenda, talhao, atividade, produto, on
   const alternar = (i: number) => setEscolhidas(outras.includes(i) ? outras.filter((x) => x !== i) : [...outras, i]);
   // o motor vem da mesma fonte da tela Analisar Máquina; se falhar, o PDF sai com "—" nessas colunas
   const utilQ = useQuery({ queryKey: ["utilizacao", resumo?.ini, resumo?.fim], queryFn: () => listUtilizacao(resumo!.ini, resumo!.fim), enabled: !!resumo && comMaquinas, retry: 1 });
-  const utilPronta = !comMaquinas || utilQ.isSuccess || utilQ.isError;
+  const comColheita = !!resumo && comMaquinas && resumo.atividade === "COLHEITA";
+  const colhQ = useQuery({ queryKey: ["utilizacao-colheita", resumo?.ini, resumo?.fim], queryFn: () => listUtilizacaoColheita(resumo!.ini, resumo!.fim), enabled: comColheita, retry: 1 });
+  const utilPronta = (!comMaquinas || utilQ.isSuccess || utilQ.isError) && (!comColheita || colhQ.isSuccess || colhQ.isError);
   const nome = resumo ? nomeArquivoPdf("Relatório de Operação", [talhao, ativ, trabalho?.produto].filter(Boolean).join(" · "), resumo.fim.split("-").reverse().join("-")) : "";
-  const chave = `${opsChave}|${camada}|${outras.join(",")}|${comMaquinas}|${comDetalhes}|${linhasQ.dataUpdatedAt}|${utilQ.dataUpdatedAt}`;
+  const chave = `${opsChave}|${camada}|${outras.join(",")}|${comMaquinas}|${comDetalhes}|${linhasQ.dataUpdatedAt}|${utilQ.dataUpdatedAt}|${colhQ.dataUpdatedAt}`;
 
   const montar = useCallback(async () => {
     if (!mapa || !resumo || !utilPronta) return null;
     const usadas = [camada, ...outras], todasImgs: (Imagem | null)[] = [];
     for (const i of usadas) { const im = await obter(i); if (!im) return null; todasImgs[i] = im; }
-    return htmlRelatorioOperacao(resumo, mapa, todasImgs, { principal: camada, outras, localizacao, maquinas: comMaquinas, detalhes: comDetalhes, utilizacao: utilQ.data });
-  }, [mapa, resumo, camada, outras, obter, localizacao, comMaquinas, comDetalhes, utilPronta, utilQ.data]);
+    return htmlRelatorioOperacao(resumo, mapa, todasImgs, { principal: camada, outras, localizacao, maquinas: comMaquinas, detalhes: comDetalhes, utilizacao: utilQ.data, colheita: colhQ.data });
+  }, [mapa, resumo, camada, outras, obter, localizacao, comMaquinas, comDetalhes, utilPronta, utilQ.data, colhQ.data]);
 
   // o PDF fica pronto antes do toque: o botão já abre o compartilhar
   useEffect(() => {
