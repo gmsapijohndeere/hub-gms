@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { filtrarColheita, resumir, type PontoColheita } from "./filtro-colheita";
 
 const passada = (n: number, y: number, trilha: number): PontoColheita[] =>
-  Array.from({ length: n }, (_, i) => ({ x: i * 1.4, y, v: 4, vel: 5, trilha, t: i, area: 15, dentro: true }));
+  Array.from({ length: n }, (_, i) => ({ x: i * 1.4, y, v: 4, vel: 5, trilha, t: i, area: 15, largura: 12, dentro: true }));
 
 describe("filtro de mapa de colheita", () => {
   it("dá o motivo de cada ponto ruim e mantém os bons", () => {
@@ -13,8 +13,9 @@ describe("filtro de mapa de colheita", () => {
     p[20]!.vel = 7;
     p[30]!.v = 11;
     p[40]!.v = 5.5;
+    p[45]!.largura = 4;
     const m = filtrarColheita(p);
-    expect([m[5], m[10], m[15], m[20], m[30], m[40]]).toEqual([2, 3, 4, 5, 6, 7]);
+    expect([m[5], m[10], m[15], m[20], m[30], m[40], m[45]]).toEqual([2, 3, 4, 5, 6, 7, 9]);
     expect(m[50]).toBe(0);
   });
 

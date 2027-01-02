@@ -16,12 +16,16 @@ export interface PontoColheita {
   t: number;
   /** área do registro (largura × distância), para as médias */
   area: number;
+  /** largura colhida no registro, em metros (plataforma cheia ou só parte dela) */
+  largura: number;
   /** false quando o ponto está fora do contorno do talhão */
   dentro: boolean;
 }
 
 export interface Limites {
   velMin: number; velMax: number;
+  /** largura mínima, em fração da plataforma cheia (a mais comum no talhão) */
+  larguraMin: number;
   /** mudança de velocidade em relação ao registro anterior da trilha (fração) */
   saltoVel: number;
   /** distância máxima da mediana do talhão (fração) */
@@ -32,9 +36,9 @@ export interface Limites {
   janela: number; passada: number;
 }
 
-export const LIMITES_SOJA: Limites = { velMin: 2, velMax: 9, saltoVel: 0.2, global: 0.6, raioM: 25, local: 0.3, janela: 5, passada: 0.25 };
+export const LIMITES_SOJA: Limites = { velMin: 2, velMax: 9, larguraMin: 0.5, saltoVel: 0.2, global: 0.6, raioM: 25, local: 0.3, janela: 5, passada: 0.25 };
 
-export const MOTIVOS = ["", "Sem coordenada válida", "Fora do talhão", "Produtividade zero ou nula", "Velocidade fora da faixa", "Mudança brusca de velocidade", "Longe da mediana do talhão", "Destoa da mesma passada", "Destoa dos vizinhos"] as const;
+export const MOTIVOS = ["", "Sem coordenada válida", "Fora do talhão", "Produtividade zero ou nula", "Velocidade fora da faixa", "Mudança brusca de velocidade", "Longe da mediana do talhão", "Destoa da mesma passada", "Destoa dos vizinhos", "Plataforma parcial"] as const;
 
 export interface Resumo { pontos: number; media: number; min: number; max: number; cv: number }
 
@@ -59,6 +63,9 @@ export function resumir(p: PontoColheita[], usar: (i: number) => boolean): Resum
 export function filtrarColheita(p: PontoColheita[], lim: Limites = LIMITES_SOJA): Uint8Array {
   const motivo = new Uint8Array(p.length);
   const trilhas = new Map<number, number[]>();
+  // plataforma cheia: a maior largura entre as bem frequentes (as colheitadeiras do talhão costumam ter a mesma)
+  const larguras = p.map((q) => q.largura).filter((w) => w > 0).sort((a, b) => a - b);
+  const cheia = larguras.length ? larguras[Math.floor(larguras.length * 0.75)]! : 0;
   for (let i = 0; i < p.length; i++) {
     const q = p[i]!;
     let a = trilhas.get(q.trilha);
@@ -68,6 +75,7 @@ export function filtrarColheita(p: PontoColheita[], lim: Limites = LIMITES_SOJA)
     else if (!q.dentro) motivo[i] = 2;
     else if (!(q.v > 0)) motivo[i] = 3;
     else if (!(q.vel >= lim.velMin && q.vel <= lim.velMax)) motivo[i] = 4;
+    else if (q.largura < lim.larguraMin * cheia) motivo[i] = 9;
   }
   for (const a of trilhas.values()) {
     a.sort((i, j) => p[i]!.t - p[j]!.t);
